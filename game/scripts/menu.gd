@@ -83,4 +83,4 @@ func _draw() -> void:
 		_line("Micro", st.get("mic", false), "")
 		_line("Son du tir appris", st.get("learned", false), "")
 		_line("Calibration", not st.get("calibrated", []).is_empty(), ", ".join(PackedStringArray(st.get("calibrated", []))))
-	text("Aucune bille ni gaz pendant les séances. Échap : quitter ou revenir au menu.", Vector2(140, size.y - 60), 24, MUTED)
+	text("Aucune bille ni gaz pendant les séances. L : laser pendant un exercice. Échap : quitter ou revenir au menu.", Vector2(140, size.y - 60), 24, MUTED)

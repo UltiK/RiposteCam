@@ -1,5 +1,5 @@
 extends Control
-## Enchaîne les écrans. Échap revient au menu.
+## Enchaîne les écrans. Échap revient au menu, L allume ou éteint le laser pendant un exercice.
 
 const SCREENS := {
 	"menu": preload("res://scripts/menu.gd"),
@@ -10,9 +10,13 @@ const SCREENS := {
 	"vue2d": preload("res://scripts/vue2d.gd"),
 	"debrief": preload("res://scripts/debrief.gd"),
 }
+const EXERCISES := ["precision", "decision", "assaut"]
 var current: Control
+var laser := Laser.new()
 
 func _ready() -> void:
+	laser.set_anchors_preset(PRESET_FULL_RECT)
+	add_child(laser)
 	var first := "menu"
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--ecran="):
@@ -28,9 +32,12 @@ func go(screen: String, args := {}) -> void:
 	current.set_anchors_preset(PRESET_FULL_RECT)
 	current.set_meta("args", args)
 	current.connect("goto", go)
+	laser.start(screen in EXERCISES)
 	add_child(current)
 
 func _input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_L and laser.active:
+		laser.toggle()
 	if e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE:
 		if current is Menu_:
 			get_tree().quit()

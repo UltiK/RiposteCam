@@ -7,6 +7,8 @@ var distance_cm := 150.0
 var mode := "auto"
 var volume := 60.0          # % du niveau maximal, pour les détonations
 var headphones := false     # au casque, le micro n'entend pas le jeu
+var laser := false          # point laser à l'endroit visé (touche L)
+var laser_used := false     # allumé à un moment de l'exercice en cours
 var last := {}
 var keep_files := true
 
@@ -18,11 +20,12 @@ func _ready() -> void:
 			distance_cm = d.get("distance_cm", distance_cm)
 			mode = d.get("mode", mode)
 			volume = d.get("volume", volume)
+			laser = d.get("laser", laser)
 			headphones = d.get("headphones", headphones)
 
 func save_settings() -> void:
 	FileAccess.open(PATH, FileAccess.WRITE).store_string(JSON.stringify(
-		{"screen_w_cm": screen_w_cm, "distance_cm": distance_cm, "mode": mode, "volume": volume, "headphones": headphones}))
+		{"screen_w_cm": screen_w_cm, "distance_cm": distance_cm, "mode": mode, "volume": volume, "laser": laser, "headphones": headphones}))
 	send_screen()
 
 func screen_h_cm() -> float:
@@ -39,6 +42,7 @@ func px_per_cm(view: Vector2) -> Vector2:
 	return Vector2(view.x / screen_w_cm, view.y / screen_h_cm())
 
 func store(result: Dictionary) -> void:
+	result.laser = laser_used
 	last = result
 	if not keep_files:
 		return

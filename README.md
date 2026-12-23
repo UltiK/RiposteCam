@@ -37,6 +37,9 @@ Stand, sur macOS :
 Dans le menu, renseignez la largeur visible de l'écran et votre distance, puis faites la calibration.
 Sans suivi lancé, la souris remplace l'arme.
 
+Pendant un exercice, la touche **L** allume ou éteint un point laser à l'endroit visé. Le réglage est conservé, et le bilan
+indique les séances faites avec le laser.
+
 ## Deux modes de suivi
 
 - **Marqueurs** : planche `docs/marqueurs-a4.pdf` montée comme sur `docs/montage-marqueurs.png`. Le plus précis.

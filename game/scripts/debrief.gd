@@ -16,7 +16,7 @@ func _draw() -> void:
 		_assault()
 	else:
 		_decision()
-	text("Échap : menu", Vector2(120, size.y - 50), 24, MUTED)
+	text("Échap : menu" + ("     Séance avec laser" if r.get("laser", false) else ""), Vector2(120, size.y - 50), 24, MUTED)
 
 func _rows(rows: Array) -> void:
 	var y := 260.0
