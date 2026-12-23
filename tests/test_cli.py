@@ -35,6 +35,9 @@ class FakeCap:
         pass
 
 
+CLICKS = []
+
+
 class FakeMic:
     """Un claquement toutes les 0,3 s, envoyé en temps réel au vrai détecteur."""
     def __init__(self, detector, on_event, device=None):
@@ -44,11 +47,13 @@ class FakeMic:
         self.detector.model = model
 
     def _loop(self):
-        x, n = RNG.normal(0, 0.001, int(0.3 * RATE)), 480
+        x, n = RNG.normal(0, 0.001, int(0.3 * RATE)), 96
         shot = click(np.random.default_rng(1))
         x[4800:4800 + len(shot)] += shot[:len(x) - 4800]
         t, i = time.monotonic(), 0
         while self.go:
+            if i == 4800:
+                CLICKS.append(t)
             for ev in self.detector.feed(x[i:i + n].astype(np.float32), t):
                 self.on_event(ev)
             i, t = (i + n) % len(x), t + n / RATE
@@ -64,6 +69,7 @@ class FakeMic:
 def test_jouer_de_bout_en_bout(tmp_path, monkeypatch):
     monkeypatch.setattr(live, "open_camera", lambda cfg: FakeCap(7))
     monkeypatch.setattr(trigger, "Microphone", FakeMic)
+    monkeypatch.setattr(trigger, "current_devices", lambda: (None, {"name": "Haut-parleurs", "ms": 9, "wireless": False}))
     game = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     game.bind(cli.TO_GAME)
     game.settimeout(0.5)
@@ -96,6 +102,10 @@ def test_jouer_de_bout_en_bout(tmp_path, monkeypatch):
     learned = kinds["learn_done"][0]["_recu"]
     after = [m for m in kinds["shot"] if m["_recu"] > learned]
     assert len(after) >= 5 and all(m["valid"] for m in after)
+    late = {k: [1000 * min(m["_recu"] - c for c in CLICKS if c <= m["_recu"]) for m in kinds[k] if m["_recu"] > learned] for k in ("bang", "shot")}
+    print({k: f"médiane {np.median(v):.1f} ms, maximum {max(v):.1f}" for k, v in late.items()})
+    assert abs(len(late["bang"]) - len(after)) <= 1 and np.median(late["bang"]) < 12 and np.median(late["shot"]) < 80
+    assert kinds["status"][-1]["speaker"]["ms"] == 9 and len(kinds["aim"]) > 5 * kinds["status"][-1]["fps"]
     assert kinds["status"][-1]["seen"] and kinds["status"][-1]["fps"] > 15
     assert json.loads((tmp_path / "c.json").read_text())["click"]
     assert LEARN_SHOTS == 8

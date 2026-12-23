@@ -81,6 +81,9 @@ func _draw() -> void:
 		_line("Arme (marqueurs)", seen.get("marqueurs", false), "")
 		_line("Arme (photo)", seen.get("photo", false), "" if not seen.get("marqueurs", false) else "en réserve")
 		_line("Micro", st.get("mic", false), "")
+		var out = st.get("speaker")
+		if out is Dictionary and out.wireless:
+			_line("Sortie son", false, "sans fil, en retard : préférez un casque filaire")
 		_line("Son du tir appris", st.get("learned", false), "")
 		_line("Calibration", not st.get("calibrated", []).is_empty(), ", ".join(PackedStringArray(st.get("calibrated", []))))
 	text("Aucune bille ni gaz pendant les séances. L : laser pendant un exercice. Échap : quitter ou revenir au menu.", Vector2(140, size.y - 60), 24, MUTED)

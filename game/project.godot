@@ -18,6 +18,10 @@ texture={
 "mipmaps/generate": true
 }
 
+[audio]
+driver/output_latency=5
+driver/mix_rate=48000
+
 [display]
 window/size/viewport_width=1920
 window/size/viewport_height=1080

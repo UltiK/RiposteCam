@@ -16,7 +16,9 @@ from .trigger import ClickModel, pick_shots
 LEARN_SHOTS = 8
 PHOTO_MAX_ERROR = 0.05   # m, au-delà le mode photo ferait sauter la visée au lieu de la secourir
 BANG_GUARD = 0.2      # s, durée pendant laquelle une détonation jouée par le stand peut tromper le micro
+BANG_LATE = 0.03     # s, retard possible de cette annonce, lue entre deux images
 SHOT_WAIT = 0.12     # attente maximale d'une image postérieure au tir
+AHEAD = 0.020        # s, une image prise si peu avant le tir suffit (1,3 mm d'écart en visée, 4 mm en mouvement)
 
 
 class Engine:
@@ -33,6 +35,7 @@ class Engine:
         self.click = ClickModel(**cfg.click) if cfg.click else ClickModel()
         self.on_click_model = lambda model: None
         self._bang = -1e9
+        self._seen_until = -1e9      # heure de la dernière image traitée, arme visible ou non
         self.aim = AimHistory()
         self.poses = {n: deque(maxlen=90) for n in self.trackers}
         self.seen = {n: False for n in self.trackers}
@@ -61,6 +64,7 @@ class Engine:
             xy = self.cal[src].aim(self.poses[src][-1][1])
             if xy is not None:
                 self.aim.add(t, xy)
+        self._seen_until = t
         return src
 
     def _allowed(self, name):
@@ -78,10 +82,22 @@ class Engine:
         return name == "marqueurs" or (self._allowed(name) and not self.seen["marqueurs"])
 
     # --- tir --------------------------------------------------------------------
+    def shot(self, t):
+        """Tir reconnu. Appelé depuis le fil audio : le stand tonne aussitôt, l'impact suit dès que la visée est connue."""
+        if self._learning is not None or self._echo(t):
+            return
+        if self._samples is None:
+            self.send({"type": "bang", "age": round(time.monotonic() - t, 4)})
+        self._shots.append(t)
+
+    def _echo(self, t):
+        """Détonation jouée par le stand, reprise par le micro. L'annonce du stand peut être lue un peu après le son."""
+        return self._bang - BANG_LATE <= t < self._bang + BANG_GUARD
+
     def sound(self, event):
-        """Événement du détecteur sonore (t, ratio, signature, similarité, accepté, niveau)."""
+        """Bruit sec, tir ou non : (heure, ratio, signature, similarité, tir, niveau)."""
         t, _, _, sim, ok, _ = event
-        if self._bang <= t < self._bang + BANG_GUARD:   # détonation jouée par le stand, reprise par le micro
+        if self._echo(t):
             return
         if self._learning is not None:
             self._learning.append(event)
@@ -91,9 +107,9 @@ class Engine:
                 self.set_click(ClickModel.from_events(self._learning))
                 self._learning = None
                 self.send({"type": "learn_done"})
-        elif ok:
-            self._shots.append(t)
-        else:
+        elif not self.click.template:      # son du tir pas encore appris : tout bruit sec compte
+            self.shot(t)
+        elif not ok:
             self.send({"type": "noise", "similarity": round(sim, 2)})
 
     def set_click(self, model):
@@ -105,7 +121,7 @@ class Engine:
     def flush_shots(self, now):
         """Résout les tirs dont l'image correspondante est arrivée. Renvoie les messages envoyés."""
         out = []
-        while self._shots and (self.aim.last_time >= self._shots[0] or now - self._shots[0] > SHOT_WAIT):
+        while self._shots and (self._seen_until >= self._shots[0] - AHEAD or now - self._shots[0] > SHOT_WAIT):
             t = self._shots.popleft()
             if self._samples is not None:
                 self._calibration_shot(t)

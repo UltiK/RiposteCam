@@ -35,6 +35,7 @@ while time.monotonic() - t0 < duration:
         elif calib:
             send({"type": "calib_shot", "valid": True, "seen": ["marqueurs"]})
         else:
+            send({"type": "bang", "age": 0.005})
             send({"type": "shot", "valid": True, "x": pos[0], "y": pos[1], "age": 0.03,
                   "trace": [[h[0] - now, h[1], h[2]] for h in hist if now - h[0] < 1]})
             send({"type": "noise", "similarity": 0.21})

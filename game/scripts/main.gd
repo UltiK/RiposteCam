@@ -33,6 +33,7 @@ func go(screen: String, args := {}) -> void:
 	current.set_meta("args", args)
 	current.connect("goto", go)
 	laser.start(screen in EXERCISES)
+	Sons.live = screen in EXERCISES
 	add_child(current)
 
 func _input(e: InputEvent) -> void:

@@ -9,7 +9,7 @@ from ripostecam.config import Config
 from ripostecam.engine import LEARN_SHOTS, Engine
 from ripostecam.geometry import Pose, aim_pose, camera_in_screen
 from ripostecam.live import analyse, save
-from ripostecam.trigger import RATE
+from ripostecam.trigger import N_BANDS, RATE
 from ripostecam.weapon import chevron
 from scene import render
 from test_trigger import click, knock
@@ -30,7 +30,7 @@ def test_calibration_puis_tirs_par_les_messages_du_jeu():
     eng = Engine(Config(mode="marqueurs"), sent.append, photo=False)
     true_cam, bore = camera_in_screen((0.03, -0.20, 0.01), 9, -2), (0.010, 0.014)
     eng.command({"cmd": "learn"})
-    sig = rng.normal(size=72)
+    sig = rng.normal(size=N_BANDS)
     for i in range(LEARN_SHOTS):
         eng.sound((i, 50, sig / np.linalg.norm(sig), 1.0, True, -20.0))
     assert sent[-1]["type"] == "learn_done"
@@ -40,8 +40,9 @@ def test_calibration_puis_tirs_par_les_messages_du_jeu():
         eng.command({"cmd": "calib_target", "x": g[0], "y": g[1]})
         t += 1
         eng.frame(frame_for(eng, rng, g, true_cam, bore), t)
-        eng.sound((t - 0.005, 50, sig, 1.0, True, -20.0))
+        eng.shot(t - 0.005)
         eng.flush_shots(t + 0.01)
+    assert not [m for m in sent if m["type"] == "bang"]      # pas de détonation pendant la calibration
     eng.command({"cmd": "calib_finish"})
     done = sent[-1]
     assert done["type"] == "calib_done" and done["ok"]
@@ -50,7 +51,8 @@ def test_calibration_puis_tirs_par_les_messages_du_jeu():
         t += 1
         for k in range(4):
             eng.frame(frame_for(eng, np.random.default_rng(9), g, true_cam, bore), t + k / 60)
-        eng.sound((t + 0.03, 50, sig, 1.0, True, -20.0))
+        eng.shot(t + 0.03)
+        assert sent[-1]["type"] == "bang"
         shot = eng.flush_shots(t + 0.06)[0]
         assert shot["valid"] and shot["trace"]
         err.append(np.hypot((shot["x"] - g[0]) * 60, (shot["y"] - g[1]) * 34))
@@ -62,9 +64,26 @@ def test_calibration_puis_tirs_par_les_messages_du_jeu():
 def test_tir_sans_arme_visible_est_signale_invalide():
     sent = []
     eng = Engine(Config(mode="marqueurs"), sent.append, photo=False)
-    eng.sound((10.0, 50, np.zeros(72), 1.0, True, -20.0))
+    eng.sound((10.0, 50, np.zeros(N_BANDS), 1.0, True, -20.0))
+    assert sent[0]["type"] == "bang"
     assert eng.flush_shots(10.05) == []
     assert eng.flush_shots(10.2)[0]["valid"] is False
+
+
+def test_impact_sans_attendre_une_image_de_plus():
+    """La détonation part tout de suite ; l'impact dès qu'une image couvre l'instant du tir, à 20 ms près."""
+    rng, sent = np.random.default_rng(6), []
+    eng = Engine(Config(mode="marqueurs"), sent.append, photo=False)
+    cam = camera_in_screen((0, -0.2, 0), 5)
+    for k in range(4):
+        eng.frame(frame_for(eng, rng, (.5, .5), cam), 10 + k / 30)
+    eng.shot(10.115)                     # 15 ms après la dernière image
+    assert [m["type"] for m in sent] == ["bang"]
+    assert eng.flush_shots(10.12)[0]["valid"]
+    eng.shot(10.125)                     # 25 ms après : on attend la suivante
+    assert eng.flush_shots(10.13) == []
+    eng.frame(np.zeros_like(frame_for(eng, rng, (.5, .5), cam)), 10 + 4 / 30)      # arme sortie du champ : on conclut quand même
+    assert eng.flush_shots(10.14)[0]["valid"]
 
 
 @pytest.mark.parametrize("ok", [True])
@@ -98,11 +117,10 @@ def test_analyse_d_une_seance_live(tmp_path, ok):
 def test_detonation_du_stand_ignoree_par_le_micro():
     import time
     eng = Engine(Config(mode="marqueurs"), photo=False)
-    ev = lambda t: (t, 50, np.zeros(72), 1.0, True, -20.0)
     eng.command({"cmd": "bang"})
     now = time.monotonic()
-    eng.sound(ev(now - 0.05))      # le vrai tir, entendu juste avant : gardé
-    eng.sound(ev(now + 0.09))      # la détonation des haut-parleurs : ignorée
+    eng.shot(now - 0.05)      # le vrai tir, entendu juste avant : gardé
+    eng.shot(now + 0.09)      # la détonation des haut-parleurs : ignorée
     assert len(eng._shots) == 1
-    eng.sound(ev(now + 0.30))      # tir suivant : gardé
+    eng.shot(now + 0.30)      # tir suivant : gardé
     assert len(eng._shots) == 2

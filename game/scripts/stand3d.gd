@@ -24,6 +24,8 @@ var _cam := Camera3D.new()
 var _decor := Decor.new()
 var _tan := 0.3
 var _checked := -10.0
+var _flash := OmniLight3D.new()      # lueur du tir sur la scène
+var _flash_at := -10.0
 
 ## fov : champ vertical en degrés ; back : mur du fond ; focus : hauteur et distance du point au centre de l'image.
 func _open(fov: float, back: float, focus: Vector2) -> void:
@@ -48,6 +50,12 @@ func _open(fov: float, back: float, focus: Vector2) -> void:
 		p.process_mode = PROCESS_MODE_DISABLED
 		_cast[id] = p
 	next_at = Tracker.now() + 2.5
+	_flash.light_color = Color("ffca8a")
+	_flash.omni_range = 9.0
+	_flash.position = EYE + Vector3(0.12, -0.12, -0.7)
+	_flash.visible = false
+	add_child(_flash)
+	Tracker.bang.connect(func(): _flash_at = Tracker.now())
 	Tracker.shot.connect(_on_shot)
 
 ## Champ vertical réel de l'écran vu par le tireur, en degrés.
@@ -89,6 +97,7 @@ func _enter(item: String, hesitates: bool, x: float, dist: float, t: float) -> v
 func _process(delta: float) -> void:
 	super(delta)
 	var t := Tracker.now()
+	_flash.visible = t - _flash_at < 0.04
 	if cur.is_empty():
 		if t >= next_at and rounds.size() < count:
 			_spawn(t)
@@ -129,7 +138,6 @@ func ray(p: Vector2) -> Vector3:
 	return (_cam.basis * Vector3((p.x * 2 - 1) * _tan * _aspect(), (1 - p.y * 2) * _tan, -1)).normalized()
 
 func _on_shot(s: Dictionary) -> void:
-	Sons.shot()
 	if not s.valid:
 		_say("Tir entendu, mais arme non vue par la caméra", false, Vector2(.35, .85))
 		return

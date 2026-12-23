@@ -46,6 +46,15 @@ indique les séances faites avec le laser.
 - **Photo** : sans rien sur l'arme. Réseau entraîné sur un modèle 3D texturé avec les photos de l'arme.
 - **Auto** : marqueurs s'ils sont visibles ; la photo ne prend le relais que si sa calibration est bonne (moins de 5 cm d'erreur).
 
+## Du clic à la détonation
+
+Une pression s'entend en deux temps : le déclic de la gâchette, puis le chien, plus fort. Le tir est reconnu à son niveau, à son
+attaque et à la forme de son spectre, appris sur huit tirs à sec.
+
+1. Environ 5 ms après le claquement, le suivi annonce le tir ; le stand joue la détonation aussitôt, sans attendre l'image suivante.
+2. L'impact suit 30 à 60 ms plus tard, dès qu'une image de la caméra montre où l'arme pointait à l'instant du tir. Une caméra à
+   60 images/s réduit ce délai.
+
 ## Séances live
 
 Chaque séance est dans `data/seances/<date>/`, ignoré par git : `video.mp4`, `son.wav`, `rapport.json` et
@@ -62,7 +71,7 @@ Douze manches, une personne à la fois : elle sort une arme, sort un téléphone
   Chaque impact la fait plier et retarde son tir, prévu 1,5 à 2,2 s après avoir montré l'arme.
 - Un tir plus de 0,5 s après la chute est compté « de trop ».
 - Avec des haut-parleurs, le micro ignore 0,2 s après chaque détonation. Un casque filaire évite cette coupure : réglez
-  « Son du jeu » sur Casque.
+  « Son du jeu » sur Casque. Évitez le sans-fil : il ajoute 150 à 250 ms de retard au son.
 - Origine et licences des personnages et des sons : `game/assets/CREDITS.md`.
 
 ## Attaque au couteau

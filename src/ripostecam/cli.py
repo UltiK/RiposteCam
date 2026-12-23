@@ -15,7 +15,7 @@ def run(cfg, path, photo=True, body=True):
     """Suivi en direct, envoyé au stand par UDP local."""
     from .engine import Engine
     from .live import open_camera
-    from .trigger import ClickDetector, Microphone
+    from . import trigger
     tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     rx.bind(FROM_GAME)
@@ -23,8 +23,10 @@ def run(cfg, path, photo=True, body=True):
     send = lambda m: tx.sendto(json.dumps(m).encode(), TO_GAME)
     cap = open_camera(cfg)
     eng = Engine(cfg, send, photo=photo)
-    lock, sounds, latest, new = threading.Lock(), [], [None, 0.0], threading.Event()
+    # « wake » : une image ou un tir vient d'arriver. Le fil audio passe devant les calculs au bout de 1 ms au plus.
+    lock, sounds, latest, wake = threading.Lock(), [], [None, 0.0], threading.Event()
     stop = threading.Event()
+    sys.setswitchinterval(0.001)
 
     def grab():  # ne garde que la dernière image : aucune file d'attente, donc aucun retard accumulé
         while not stop.is_set():
@@ -34,16 +36,25 @@ def run(cfg, path, photo=True, body=True):
                 break
             with lock:
                 latest[:] = [img, time.monotonic() - cfg.camera_delay_ms / 1000]
-            new.set()
+            wake.set()
+
+    def shot(t):
+        eng.shot(t)
+        wake.set()
 
     threading.Thread(target=grab, daemon=True).start()
-    mic = None
+    mic = speaker = None
     try:
-        mic = Microphone(ClickDetector(eng.click), sounds.append, cfg.microphone)
+        found, speaker = trigger.current_devices()
+        device = cfg.microphone if cfg.microphone is not None else found and found["index"]
+        mic = trigger.Microphone(trigger.ClickDetector(eng.click, shot), sounds.append, device)
         eng.on_click_model = mic.set_model
         mic.start()
+        print("Micro :", "choisi dans config.json" if cfg.microphone is not None else found and found["name"])
     except Exception as e:
         print("Micro indisponible, aucun tir ne sera détecté :", e)
+    if speaker and speaker["wireless"]:
+        print(f"Sortie son sans fil ({speaker['name']}) : la détonation arrivera en retard. Préférez un casque filaire.")
     bt = None
     if body:
         try:
@@ -56,11 +67,13 @@ def run(cfg, path, photo=True, body=True):
     n, t_status, spent = 0, time.monotonic(), []
     try:
         while not stop.is_set():
-            got = new.wait(0.004)
+            wake.wait(0.004)
+            wake.clear()
+            with lock:
+                img, t = latest
+                latest[0] = None
+            got = img is not None
             if got:
-                new.clear()
-                with lock:
-                    img, t = latest
                 a = time.perf_counter()
                 eng.frame(img, t, bt.hint((cfg.width, cfg.height)) if bt else None)
                 spent.append(time.perf_counter() - a)
@@ -71,8 +84,7 @@ def run(cfg, path, photo=True, body=True):
                 eng.sound(sounds.pop(0))
             now = time.monotonic()
             eng.flush_shots(now)
-            if got:
-                send(eng.aim_message(now))
+            send(eng.aim_message(now))      # à chaque tour, pas seulement à chaque image : la visée affichée reste fluide
             try:
                 while True:
                     m = json.loads(rx.recv(65536))
@@ -82,7 +94,7 @@ def run(cfg, path, photo=True, body=True):
             except (BlockingIOError, ValueError):
                 pass
             if now - t_status > 0.5:
-                send({"type": "status", "mode": cfg.mode, "seen": eng.seen, "mic": mic is not None,
+                send({"type": "status", "mode": cfg.mode, "seen": eng.seen, "mic": mic is not None, "speaker": speaker,
                       "learned": bool(eng.click.template), "calibrated": list(cfg.calibrations),
                       "fps": round(n / (now - t_status)), "compute_ms": round(1000 * sum(spent) / max(len(spent), 1), 1),
                       "body": {k: [round(c, 3) for c in v] for k, v in bt.points.items()} if bt else {}})
@@ -115,12 +127,18 @@ def check(cfg):
     try:
         import numpy as np
         import sounddevice as sd
-        x = sd.rec(24000, samplerate=48000, channels=1, device=cfg.microphone, blocking=True)
+
+        from .trigger import current_devices
+        found, speaker = current_devices()
+        device = cfg.microphone if cfg.microphone is not None else found and found["index"]
+        x = sd.rec(24000, samplerate=48000, channels=1, device=device, blocking=True)
         if float(np.abs(x).max()) == 0:
             ok = False
             print("[échec] micro muet : autorisez le micro pour votre terminal (Réglages > Confidentialité > Micro)")
         else:
-            print("[ok] micro")
+            print("[ok] micro :", sd.query_devices(device, "input")["name"])
+        if speaker:
+            print("[à changer] sortie son sans fil, préférez un casque filaire :" if speaker["wireless"] else "[ok] sortie son :", speaker["name"])
     except Exception as e:
         ok = False
         print("[échec] micro :", e)

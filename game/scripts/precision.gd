@@ -28,7 +28,6 @@ func from_cm(c: Vector2) -> Vector2:
 	return size / 2 + c * scale_px()
 
 func _on_shot(s: Dictionary) -> void:
-	Sons.shot()
 	if not s.valid:
 		missed += 1
 		return
