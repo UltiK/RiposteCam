@@ -33,7 +33,11 @@ def test_calibration_puis_tirs_par_les_messages_du_jeu():
     eng.command({"cmd": "learn"})
     sig = rng.normal(size=N_BANDS)
     noise = lambda t, level, verdict="tir": Click(t, level, 25.0, sig / np.linalg.norm(sig), 15.0, verdict=verdict)
-    for i in range(LEARN_SHOTS):
+    for i in range(6):
+        eng.sound(noise(i, -41.0))      # arme prise en main, hors de l'image : rien à apprendre
+    assert sent[-1] == {"type": "learn", "count": 0, "total": LEARN_SHOTS}
+    for i in range(10, 10 + LEARN_SHOTS):
+        eng.frame(frame_for(eng, rng, (.5, .5), true_cam, bore), i - 0.1)
         eng.sound(noise(i, -20.0))
     assert sent[-1]["type"] == "learn_done" and eng.click.level == -20
     t = 100.0
@@ -154,6 +158,7 @@ def test_un_apprentissage_par_micro():
     eng.use_mic("Micro du Mac")
     eng.command({"cmd": "learn"})
     for i in range(LEARN_SHOTS):
+        eng.poses["marqueurs"].append((i, None))
         eng.sound(Click(i, -12.0, 25.0, np.eye(N_BANDS)[3], 15.0))
     assert eng.click.level == -12
     eng.use_mic("Casque sans fil")

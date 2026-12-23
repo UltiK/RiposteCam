@@ -119,6 +119,9 @@ class Engine:
     def sound(self, c):
         """Bruit sec, tir ou non (voir trigger.Click)."""
         if self._learning is not None:
+            # Sans l'arme à l'image, c'est qu'on la prend en main ou qu'on touche au clavier.
+            if not any(p and p[-1][0] > c.t - AIMED[0] for p in self.poses.values()):
+                return
             self._learning.append(c)
             count = len(pick_shots(self._learning))
             self.send({"type": "learn", "count": count, "total": LEARN_SHOTS})
@@ -126,10 +129,11 @@ class Engine:
                 self._lesson, self._learning = self._learning, None
                 self.set_click(ClickModel.learn(self._lesson))
                 self.send({"type": "learn_done"})
-        elif c.verdict == "tir":
-            if self._samples is not None:
-                self._lesson.append(c)
-        elif self.click.shape and c.level > self.click.level - 20:      # plus faible, c'est l'armement du chien ou le retour de détente
+            return
+        if self._samples is not None and c.verdict in ("tir", "trop fort"):      # les tirs sur cibles complètent l'apprentissage
+            self._lesson.append(c)
+            self.set_click(ClickModel.learn(self._lesson))
+        if c.verdict != "tir" and self.click.shape and c.level > self.click.level - 20:      # plus faible : armement ou retour de détente
             self.send({"type": "noise", "why": c.verdict, "gap": round(c.level - self.click.level)})
 
     def set_click(self, model):
@@ -197,6 +201,7 @@ class Engine:
             self._case = time.monotonic()
         elif cmd == "learn":
             self._learning = []
+            self.send({"type": "learn", "count": 0, "total": LEARN_SHOTS})
         elif cmd == "calib_start":
             self._samples, self._target = {n: ([], []) for n in self.trackers}, None
         elif cmd == "calib_target":
@@ -208,8 +213,6 @@ class Engine:
 
     def _finish_calibration(self):
         res = {}
-        if self._lesson:
-            self.set_click(ClickModel.learn(self._lesson))
         for name, (poses, targets) in self._samples.items():
             if len(poses) >= MIN_SHOTS:
                 c = solve(poses, targets, default_calibration(self.cfg.screen_h_m))
