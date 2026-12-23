@@ -10,7 +10,8 @@ var look_w := 0.0
 var kneel := 0.0                     # 0 debout, 1 à genoux
 var body: Chute = null               # corps qui tombe ; nul tant qu'il tient debout ou à genoux
 var bend := Vector3.ZERO             # inclinaison du buste (avant, vers sa gauche, roulis), en radians
-var nod := Vector3.ZERO              # idem pour la tête, en plus du buste
+var nod := Vector3.ZERO              # idem pour la tête, en plus du buste ; le regard l'emporte
+var jolt := Vector3.ZERO             # secousse de la tête, en plus du regard
 var drop := 0.0                      # fléchissement des genoux, en m
 var lean := 0.0                      # roulis du bassin, en radians
 var at := {}                         # poses finales des os utiles, relues par la détection d'impact et les accessoires
@@ -72,6 +73,8 @@ func _process_modification() -> void:
 		var turn := Quaternion(_turn(fwd, look - h.origin))
 		h.basis = Basis(Quaternion.IDENTITY.slerp(turn, look_w * 0.85)) * h.basis
 		sk.set_bone_global_pose(_id.Head, h)
+	if jolt != Vector3.ZERO and not body:
+		_rotate(sk, g, "Head", jolt)
 	var sway: Vector3 = g.call("Spine2").origin - rest.Spine2.origin      # les mains suivent le buste
 	for s in SIDES:
 		var c: Dictionary = hands[s]

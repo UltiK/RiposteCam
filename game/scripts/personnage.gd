@@ -130,6 +130,7 @@ func begin(what: String, hesitate: bool, rng: RandomNumberGenerator) -> void:
 	gestes.lean = 0.0
 	gestes.bend = Vector3.ZERO
 	gestes.nod = Vector3.ZERO
+	gestes.jolt = Vector3.ZERO
 	gestes.drop = 0.0
 	gestes.look_w = 0.0
 	gestes.hands = {"R": {}, "L": {}}
@@ -305,6 +306,7 @@ func _process(delta: float) -> void:
 		return
 	var t := (now - act_at) * speed if act_at < INF else 0.0
 	gestes.nod = Vector3.ZERO
+	gestes.jolt = Vector3.ZERO
 	gestes.bend = Vector3.ZERO
 	gestes.lean = 0.0
 	gestes.drop = 0.0
@@ -439,12 +441,11 @@ func _react(now: float) -> void:
 			continue
 		var x: float = h.side      # +1 si touché à sa gauche
 		var free := quit_at < INF
-		gestes.look_w *= 1.0 - 0.8 * e
 		match h.zone:
 			"thorax":      # épaules rejetées en arrière, puis il se recroqueville, main à la poitrine
 				var c := _swell(age, 0.18, 0.35, 0.3)
 				gestes.bend += Vector3(-0.28, 0.36 * x, 0) * e + Vector3(0.22, 0, 0) * c
-				gestes.nod += Vector3(0.36 * e, 0, 0)
+				gestes.jolt += Vector3(0.30, -0.12 * x, 0) * e
 				gestes.drop += 0.05 * c
 				_lower(0.16 * e + 0.10 * c)
 				_press("L", h, c)
@@ -452,7 +453,7 @@ func _react(now: float) -> void:
 			"ventre":      # plié en deux, main au ventre ; il ne se redresse pas complètement
 				var c := _swell(age, 0.14, 0.5, 0.5, 0.45)
 				gestes.bend += Vector3(0.66, 0.12 * x, 0) * c
-				gestes.nod += Vector3(-0.3, 0, 0) * c
+				gestes.jolt += Vector3(0.30, 0, 0) * _swell(age, 0.10, 0.1, 0.3)
 				gestes.drop += 0.10 * c
 				_lower(0.28 * _swell(age, 0.14, 0.25, 0.3))
 				_press("L", h, smoothstep(0.05, 0.25, age))
@@ -462,6 +463,7 @@ func _react(now: float) -> void:
 			"bassin":
 				var c := _swell(age, 0.12, 0.3, 0.5, 0.3)
 				gestes.bend += Vector3(0.34, 0, -0.16 * x) * c
+				gestes.jolt += Vector3(0.25, 0, 0) * _swell(age, 0.10, 0.1, 0.3)
 				gestes.lean += -0.10 * x * c
 				_lower(0.30 * _swell(age, 0.12, 0.3, 0.3))
 				_press("L", h, smoothstep(0.1, 0.4, age))
@@ -481,7 +483,12 @@ func _react(now: float) -> void:
 					_press("L", h, smoothstep(0.1, 0.4, age))
 			"bras":
 				gestes.bend += Vector3(-0.06, 0.48 * x, 0) * e
-				gestes.nod += Vector3(0.12 * e, 0, 0)
+				gestes.jolt += Vector3(0.15, 0.2 * x, 0) * e
+				if free and h.get("armed", false):      # penché sur son bras, il regarde sa main, puis le tireur
+					var c := _swell(age, 0.45, 1.2, 0.6, 0.6)
+					gestes.bend += Vector3(0.30, 0.12, -0.08) * c
+					gestes.drop += 0.05 * c
+					gestes.look = gestes.look.lerp(Vector3(-.1, 1.0, .5) * _k, _swell(age, 0.3, 0.7, 0.3))
 				var own := "L" if x > 0.0 else "R"
 				_fling(own, _swell(age, 0.07, 0.06, 0.2))
 				if own == "L":
@@ -490,7 +497,9 @@ func _react(now: float) -> void:
 				elif free:       # bras blessé ramené contre lui, l'autre main dessus
 					gestes.hands.R = _between(gestes.hands.R, {"w": 1.0, "pos": Vector3(-.06, 1.10, .24) * _k, "f": Vector3(.8, .1, .55).normalized(),
 						"k": Vector3(-.3, .9, .3).normalized(), "elbow": Vector3(-.5, 1.02, -.05) * _k, "curl": 0.5, "index": 0.45}, smoothstep(0.15, 0.55, age))
-					_press("L", h, smoothstep(0.3, 0.7, age))
+					gestes.hands.L = _between(gestes.hands.L, {"w": 1.0, "pos": Vector3(.09, 1.12, .27) * _k, "f": Vector3(-1, .1, .15).normalized(),
+						"k": Vector3(.1, 1, .1).normalized(), "elbow": Vector3(.52, 1.0, -.05) * _k, "curl": 0.4, "index": 0.35}, smoothstep(0.0, 0.25, age))
+					_press("L", h, smoothstep(0.3, 0.6, age))
 	if item == "arme" and quit_at == INF and gestes.hands.R.has("pos"):
 		gestes.hands.R.pos += Vector3(-.09, .02, .12) * _k * alone
 		gestes.hands.R.elbow += Vector3(.02, .13, .05) * _k * alone
