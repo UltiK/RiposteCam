@@ -39,8 +39,9 @@ Sans suivi lancé, la souris remplace l'arme.
 ## Deux modes de suivi
 
 - **Marqueurs** : planche `docs/marqueurs-a4.pdf` montée comme sur `docs/montage-marqueurs.png`. Le plus précis.
-- **Photo** : sans rien sur l'arme. Réseau entraîné sur un modèle 3D texturé avec les photos de l'arme.
-- **Auto** : marqueurs s'ils sont visibles, photo sinon.
+- **Photo (expérimental)** : sans rien sur l'arme. Réseau entraîné sur un modèle 3D texturé avec les photos de l'arme.
+  Bon en synthèse, mais pas encore fiable sur la vraie arme vue de face : à réentraîner avec les images d'une séance live.
+- **Auto** : marqueurs s'ils sont visibles, photo sinon. Mêmes réserves que le mode photo. Mode par défaut : marqueurs.
 
 ## Séances live
 

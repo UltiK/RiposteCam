@@ -18,7 +18,7 @@ class Config:
     microphone: int | None = None
     screen_w_m: float = 0.60
     screen_h_m: float = 0.34
-    mode: str = "auto"                  # marqueurs, photo ou auto
+    mode: str = "marqueurs"                  # marqueurs, photo ou auto
     calibrations: dict = field(default_factory=dict)
     click: dict = field(default_factory=dict)
 

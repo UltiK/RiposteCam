@@ -4,7 +4,7 @@ extends Node
 const PATH := "user://reglages.json"
 var screen_w_cm := 60.0
 var distance_cm := 150.0
-var mode := "auto"
+var mode := "marqueurs"
 var last := {}
 
 func _ready() -> void:
