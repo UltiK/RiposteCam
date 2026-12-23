@@ -1,8 +1,8 @@
 # RiposteCam
 
 Simulateur d'entraînement local. Une caméra suit l'arme d'airsoft (KWA M9 Tactical), un micro détecte le tir à sec,
-un stand Godot affiche les exercices. Rien n'est envoyé sur Internet, sauf un téléchargement unique du modèle de
-suivi du corps au premier lancement.
+un stand Godot affiche les exercices. Aucune image et aucun son ne quittent l'ordinateur : Internet ne sert qu'à recevoir les
+mises à jour et, au premier lancement, le modèle de suivi du corps.
 
 **Sécurité : ni bille ni gaz pendant les séances. Vérifiez que l'arme est vide avant chaque utilisation.**
 
@@ -15,13 +15,32 @@ python3 -m venv .venv && source .venv/bin/activate && pip install -e ".[body]"
 Installez aussi [Godot 4.4](https://godotengine.org/download). Sur un PC Nvidia, remplacez `onnxruntime` par
 `onnxruntime-gpu` pour utiliser la carte graphique.
 
-Après l'installation, puis après chaque mise à jour (`git pull`), préparez les fichiers du stand. Sans cela, il ne démarre pas :
+## Lancer RiposteCam
+
+Sur Mac, double-cliquez sur **`RiposteCam.command`**, dans le dossier de RiposteCam. Il cherche une mise à jour, prépare le jeu s'il
+a changé, puis ouvre le suivi et le jeu. Quitter le jeu arrête tout.
+
+- Pour l'avoir sous la main, glissez-le dans le Dock, à droite, près de la corbeille.
+- Sans Internet, la version déjà installée s'ouvre.
+- Si quelque chose bloque, la fenêtre du Terminal dit quoi et reste ouverte.
+
+Pour tout faire à la main, préparez d'abord les fichiers du stand, après l'installation puis après chaque mise à jour (`git pull`).
+Sans cela, il ne démarre pas :
 
 ```bash
 /Applications/Godot.app/Contents/MacOS/Godot --headless --path game --import
 ```
 
-## Utilisation
+Lancez ensuite le suivi (`ripostecam jouer`, une fois `.venv` activé), puis le stand dans une autre fenêtre :
+
+```bash
+/Applications/Godot.app/Contents/MacOS/Godot --path game
+```
+
+Dans le menu, renseignez la largeur visible de l'écran et votre distance, puis faites la calibration.
+Sans suivi lancé, la souris remplace l'arme.
+
+## Commandes
 
 | Commande | Rôle |
 |---|---|
@@ -32,16 +51,7 @@ Après l'installation, puis après chaque mise à jour (`git pull`), préparez l
 | `ripostecam jouer` | Lance le suivi, à garder ouvert pendant que le stand tourne |
 
 Options utiles : `--camera 1`, `--taille 1920x1080`, `--fps 60`, `--champ 78` (champ horizontal de la webcam),
-`--mode marqueurs|photo|auto`.
-
-Stand, sur macOS :
-
-```bash
-/Applications/Godot.app/Contents/MacOS/Godot --path game
-```
-
-Dans le menu, renseignez la largeur visible de l'écran et votre distance, puis faites la calibration.
-Sans suivi lancé, la souris remplace l'arme.
+`--mode marqueurs|photo|auto`, `--stand <programme Godot>` (`jouer` ouvre aussi le stand et s'arrête avec lui).
 
 Pendant un exercice, la touche **L** allume ou éteint un point laser à l'endroit visé. Le réglage est conservé, et le bilan
 indique les séances faites avec le laser.

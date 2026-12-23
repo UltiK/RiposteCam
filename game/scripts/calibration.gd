@@ -59,7 +59,7 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), BG)
 	if not Tracker.connected:
 		centered("Le programme de suivi n'est pas lancé", size.y * .45, 44)
-		centered("Terminal : ripostecam jouer", size.y * .52, 30, MUTED)
+		centered("Quittez le jeu, puis double-cliquez sur « RiposteCam.command »", size.y * .52, 30, MUTED)
 		return
 	match step:
 		"son":
@@ -110,6 +110,6 @@ func _microphone() -> void:
 		centered("Micro indisponible : regardez le message du Terminal", size.y * .75, 28, BAD)
 	elif st.get("wireless", false):
 		centered("Micro sans fil : %s" % mic, size.y * .75, 28, BAD)
-		centered("Choisissez celui de l'ordinateur dans les réglages du son, puis relancez « ripostecam jouer »", size.y * .79, 26, MUTED)
+		centered("Choisissez celui de l'ordinateur dans les réglages du son, puis relancez RiposteCam", size.y * .79, 26, MUTED)
 	else:
 		centered("Micro : %s" % mic, size.y * .75, 26, MUTED)

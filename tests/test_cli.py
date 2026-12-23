@@ -8,6 +8,7 @@ import types
 
 import cv2
 import numpy as np
+import pytest
 
 from ripostecam import cli, live, trigger
 from ripostecam.config import Config
@@ -108,6 +109,34 @@ def test_jouer_de_bout_en_bout(tmp_path, monkeypatch):
     assert kinds["status"][-1]["seen"] and kinds["status"][-1]["fps"] > 15
     assert kinds["status"][-1]["mic"] == "Micro" and kinds["status"][-1]["learned"]
     assert len(json.loads((tmp_path / "c.json").read_text())["clicks"]["Micro"]["shape"]) == N_BANDS
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="le faux jeu est un script Unix")
+def test_jouer_ouvre_le_stand_et_s_arrete_avec_lui(tmp_path, monkeypatch, capfd):
+    monkeypatch.setattr(live, "open_camera", lambda cfg: FakeCap(20))
+    monkeypatch.setattr(trigger, "Microphone", FakeMic)
+    monkeypatch.setattr(trigger, "choose", lambda cfg: ({"name": "Micro", "index": 0}, None))
+    game = tmp_path / "Godot"
+    game.write_text(f"""#!{sys.executable}
+import socket, sys
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.bind({cli.TO_GAME})
+s.settimeout(5)
+print("jeu ouvert", sys.argv[1:], s.recv(65536)[:20], flush=True)
+""")
+    game.chmod(0o755)
+    play = lambda: cli.run(Config(width=1280, height=720, mode="marqueurs"), tmp_path / "c.json", photo=False, body=False, godot=str(game))
+    t = time.monotonic()
+    play()
+    out = capfd.readouterr().out
+    assert "jeu ouvert" in out and str(cli.STAND) in out and "caméra ne répond plus" not in out
+    assert time.monotonic() - t < 8 and (tmp_path / "c.json").exists()
+    for port in (cli.TO_GAME, cli.FROM_GAME):      # jeu ou suivi déjà ouvert : rien d'autre ne démarre
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.bind(port)
+            with pytest.raises(SystemExit, match="déjà ouvert"):
+                play()
+    assert "jeu ouvert" not in capfd.readouterr().out
 
 
 def test_live_enregistre_puis_analyse(tmp_path, monkeypatch):

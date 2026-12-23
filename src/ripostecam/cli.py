@@ -2,6 +2,7 @@
 import argparse
 import json
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -13,16 +14,23 @@ from .config import DEFAULT, Config
 
 TO_GAME, FROM_GAME = ("127.0.0.1", 5005), ("127.0.0.1", 5006)
 CALIBRATION_SOUND = Path("data/calibration/son.wav")
+STAND = Path(__file__).parents[2] / "game"
 
 
-def run(cfg, path, photo=True, body=True):
-    """Suivi en direct, envoyé au stand par UDP local."""
+def run(cfg, path, photo=True, body=True, godot=None):
+    """Suivi en direct, envoyé au stand par UDP local. Avec godot, ouvre aussi le stand et s'arrête quand on le quitte."""
     from . import trigger
     from .engine import Engine
     from .live import open_camera, save_sound
     tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    rx.bind(FROM_GAME)
+    try:
+        if godot:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.bind(TO_GAME)
+        rx.bind(FROM_GAME)
+    except OSError:
+        raise SystemExit("RiposteCam est déjà ouvert. Quittez le jeu et fermez les autres fenêtres du Terminal, puis relancez.")
     rx.settimeout(0.2)
     send = lambda m: tx.sendto(json.dumps(m).encode(), TO_GAME)
     cap = open_camera(cfg)
@@ -86,10 +94,13 @@ def run(cfg, path, photo=True, body=True):
             bt.start()
         except Exception as e:
             print("Suivi du corps désactivé :", e)
-    print(f"Suivi actif ({cfg.width}x{cfg.height}, mode {cfg.mode}). Lancez le stand. Ctrl+C pour arrêter.")
-    n, t_status, spent = 0, time.monotonic(), []
+    print(f"Suivi actif ({cfg.width}x{cfg.height}, mode {cfg.mode}).",
+          "Quittez le jeu pour tout arrêter." if godot else "Lancez le stand. Ctrl+C pour arrêter.", flush=True)
+    game, n, t_status, spent = None, 0, time.monotonic(), []
     try:
-        while not stop.is_set():
+        if godot:
+            game = subprocess.Popen([godot, "--path", str(STAND)])
+        while not stop.is_set() and (game is None or game.poll() is None):
             wake.wait(0.004)
             wake.clear()
             with lock:
@@ -126,8 +137,11 @@ def run(cfg, path, photo=True, body=True):
                       "fps": round(n / (now - t_status)), "compute_ms": round(1000 * sum(spent) / max(len(spent), 1), 1),
                       "body": {k: [round(c, 3) for c in v] for k, v in bt.points.items()} if bt else {}})
                 n, t_status, spent = 0, now, []
+        if stop.is_set():
+            print("La caméra ne répond plus : le suivi est arrêté. Vérifiez-la, puis relancez.", flush=True)
     except KeyboardInterrupt:
-        pass
+        if game:
+            game.terminate()
     finally:
         stop.set()
         cfg.save(path)
@@ -140,6 +154,8 @@ def run(cfg, path, photo=True, body=True):
         rx.close()
         tx.close()
         cap.release()
+    if game:
+        game.wait()
 
 
 def check(cfg):
@@ -237,6 +253,7 @@ def main(argv=None):
     p.add_argument("--champ", type=float, help="champ horizontal de la caméra, en degrés")
     p.add_argument("--mode", choices=["marqueurs", "photo", "auto"])
     p.add_argument("--sans-corps", action="store_true")
+    p.add_argument("--stand", metavar="GODOT", help="jouer : ouvre aussi le stand avec ce programme Godot, et s'arrête quand on le quitte")
     a = p.parse_args(argv)
     cfg = Config.load(a.config)
     if a.taille:
@@ -249,7 +266,7 @@ def main(argv=None):
     if a.commande == "support":
         return support(cfg, a.config, a.dossier)
     if a.commande == "jouer":
-        return run(cfg, a.config, body=not a.sans_corps)
+        return run(cfg, a.config, body=not a.sans_corps, godot=a.stand)
     from .live import analyse, record
     folder = a.dossier
     if a.commande == "live":
