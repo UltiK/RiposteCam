@@ -2,7 +2,10 @@ extends SceneTree
 ## Convertit les personnages et attitudes Rocketbox (FBX) en ressources Godot légères.
 ## godot --headless --path game --script ../tools/assets/bake_animations.gd -- <microsoft-rocketbox>
 
-const NAMES := ["idle_neutral_01", "idle_nervous_01", "idle_waiting_01", "idle_look_around_01", "run_fast_01"]
+const NAMES := ["idle_neutral_01", "idle_nervous_01", "idle_waiting_01", "idle_look_around_01", "idle_waiting_02", "cell_phone_talk_01",
+	"cell_phone_textmessage", "gestic_talk_neutral_01", "gestic_listen_neutral_01", "crouch_idle", "crouch_in", "run_fast_01", "run_neutral_01",
+	"run_injured", "walk_neutral_01", "walk_slow_01", "walk_fast_01", "walk_stroll_01", "walk_bruised"]
+const LONGEST := 10.0      # s, au-delà une attitude est coupée (elle repart en sens inverse)
 
 func read(path: String) -> Node:
 	var doc := FBXDocument.new()
@@ -48,7 +51,7 @@ func people(src: String) -> void:
 		ResourceSaver.save(p, "res://assets/personnages/%s/modele.scn" % d, ResourceSaver.FLAG_COMPRESS)
 		print(d)
 
-## Avec « animations » en second argument, ne refait pas les personnages.
+## Avec « animations » en second argument, ne refait pas les personnages. Une animation déjà convertie n'est pas refaite.
 func _init() -> void:
 	if OS.get_cmdline_user_args().size() < 2:
 		people(OS.get_cmdline_user_args()[0])
@@ -58,7 +61,12 @@ func _init() -> void:
 		var model: Node = load("res://assets/personnages/%s/modele.scn" % ("male_adult_01" if g == "m" else "female_adult_01")).instantiate()
 		var skel: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
 		for n in NAMES:
-			var scene := read((src.replace("_static", "_xy") if n.begins_with("run") else src) + "%s_%s.max.fbx" % [g, n])
+			var out := "res://assets/animations/%s_%s.res" % [g, n]
+			var moves: bool = n.begins_with("run") or n.begins_with("walk")
+			var path := (src.replace("_static", "_xy") if moves or n == "crouch_in" else src) + "%s_%s.max.fbx" % [g, n]
+			if FileAccess.file_exists(out) or not FileAccess.file_exists(path):
+				continue
+			var scene := read(path)
 			var player: AnimationPlayer = scene.find_children("*", "AnimationPlayer", true, false)[0]
 			var a: Animation = player.get_animation(player.get_animation_list()[0]).duplicate(true)
 			for i in range(a.get_track_count() - 1, -1, -1):
@@ -70,8 +78,14 @@ func _init() -> void:
 					a.track_set_path(i, NodePath("Skeleton3D:" + bone))
 				else:
 					a.remove_track(i)
-			a.loop_mode = Animation.LOOP_LINEAR if n.begins_with("run") else Animation.LOOP_PINGPONG
-			if n.begins_with("run"):      # l'avance est retirée : le jeu déplace lui-même le personnage
+			if not moves and a.length > LONGEST:
+				for tr in a.get_track_count():
+					for k in range(a.track_get_key_count(tr) - 1, -1, -1):
+						if a.track_get_key_time(tr, k) > LONGEST:
+							a.track_remove_key(tr, k)
+				a.length = LONGEST
+			a.loop_mode = Animation.LOOP_LINEAR if moves else (Animation.LOOP_NONE if n == "crouch_in" else Animation.LOOP_PINGPONG)
+			if moves:      # l'avance est retirée : le jeu déplace lui-même le personnage
 				var tr := a.find_track(NodePath("Skeleton3D:Bip01"), Animation.TYPE_POSITION_3D)
 				var first: Vector3 = a.track_get_key_value(tr, 0)
 				var total: Vector3 = a.position_track_interpolate(tr, a.length) - first
@@ -81,7 +95,7 @@ func _init() -> void:
 					a.track_set_key_value(tr, k, Vector3(p.x - first.x - total.x * u, p.y, p.z - first.z - total.z * u))
 				print("  avance : %.2f m/s" % (total.z / a.length))
 			a.optimize(0.002, 0.004)
-			ResourceSaver.save(a, "res://assets/animations/%s_%s.res" % [g, n], ResourceSaver.FLAG_COMPRESS)
+			ResourceSaver.save(a, out, ResourceSaver.FLAG_COMPRESS)
 			print(g, " ", n, " : ", a.get_track_count(), " pistes, ", a.length, " s")
 			scene.free()
 		model.free()

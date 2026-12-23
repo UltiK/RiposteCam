@@ -5,7 +5,8 @@ extends Node3D
 
 const IDLES := ["idle_neutral_01", "idle_nervous_01", "idle_waiting_01", "idle_look_around_01"]
 const RUN := "run_fast_01"
-const RUN_SPEED := {"m": 5.84, "f": 5.30}   # m/s, vitesse d'origine de la course capturée
+const JOG := "run_neutral_01"
+const RUN_SPEED := {RUN: {"m": 5.84, "f": 5.30}, JOG: {"m": 2.88, "f": 2.77}}   # m/s, vitesse d'origine des courses capturées
 const REACH := 0.42        # s, main à la ceinture
 const CONTACT := 1.25      # m, distance à laquelle le couteau touche
 const HISTORY := 0.4       # s de poses gardées : un tir est connu avec un léger retard
@@ -20,6 +21,8 @@ var act_at := INF          # début du geste (horloge du jeu)
 var fall_at := INF
 var pause := 0.0
 var speed := 1.0
+var pace := 1.0            # allure de la course, 1 = vitesse réelle
+var hold := 0.0            # s, couteau montré avant de courir
 var held := {}             # objet -> Node3D
 var resist := 1            # impacts au torse nécessaires pour l'arrêter
 var taken := 0
@@ -35,7 +38,7 @@ var _skin := {}
 var _marks: Array = []
 var _sex := "m"
 
-func setup(id: String) -> void:
+func setup(id: String, clips := IDLES + [RUN, JOG]) -> void:
 	_sex = id[0]
 	var dir := "res://assets/personnages/%s/" % id
 	var model: Node3D = load(dir + "modele.scn").instantiate()
@@ -46,7 +49,7 @@ func setup(id: String) -> void:
 		_mesh.set_surface_override_material(i, _material(dir, _mesh.mesh.surface_get_material(i).resource_name))
 	_k = skel.get_bone_global_rest(skel.find_bone("Bip01 Head")).origin.y / 1.587
 	var lib := AnimationLibrary.new()
-	for n in IDLES + [RUN]:
+	for n in clips:
 		lib.add_animation(n, load("res://assets/animations/%s_%s.res" % [_sex, n]))
 	model.add_child(anim)
 	anim.add_animation_library("", lib)
@@ -85,6 +88,8 @@ func begin(what: String, hesitate: bool, rng: RandomNumberGenerator) -> void:
 	fall_at = INF
 	pause = rng.randf_range(0.9, 2.0) if hesitate else 0.0
 	speed = rng.randf_range(0.85, 1.2)
+	pace = 1.0
+	hold = 0.0
 	resist = 1
 	taken = 0
 	velocity = 0.0
@@ -239,25 +244,27 @@ func _process(delta: float) -> void:
 			gestes.look = gestes.look.lerp(Vector3(-.08, 1.25, .5) * _k, smoothstep(drawn + 0.2, drawn + 0.6, t))
 		if held.has(item):
 			held[item].visible = t >= drawn
-		if item == "couteau" and t > drawn:
-			_rush(t - drawn, now, delta)
+		if item == "couteau" and t > drawn + hold * speed:
+			_rush(t - drawn - hold * speed, now, delta)
 	_react(now)
 
 ## Course vers le tireur, couteau en main, levé sur les derniers mètres.
 func _rush(t: float, now: float, delta: float) -> void:
-	if anim.current_animation != RUN:
-		anim.play(RUN, 0.22)
+	var clip := RUN if pace > 0.75 else JOG
+	var own: float = RUN_SPEED[clip][_sex]
+	if anim.current_animation != clip:
+		anim.play(clip, 0.22)
 	gestes.planted = false
 	var slow := 1.0
 	for h in _hurts:       # chaque impact casse l'élan un instant
 		slow -= (0.65 if h.zone == "jambe" else 0.45) * exp(-maxf(now - h.t, 0.0) / (0.5 if h.zone == "jambe" else 0.3))
-	var top: float = RUN_SPEED[_sex] * clampf(speed, 0.9, 1.1)
+	var top: float = RUN_SPEED[RUN][_sex] * clampf(speed, 0.9, 1.1) * pace
 	var dist := Vector2(position.x, position.z).length()
 	velocity = move_toward(velocity, top * clampf(slow, 0.2, 1.0), 13.0 * delta) if dist > CONTACT else 0.0
 	var dir := Vector3(-position.x, 0, -position.z).normalized()
 	position += dir * minf(velocity * delta, maxf(dist - CONTACT, 0.0))
 	rotation.y = atan2(dir.x, dir.z)
-	anim.speed_scale = clampf(velocity / RUN_SPEED[_sex], 0.25, 1.2) if dist > CONTACT else 0.0
+	anim.speed_scale = clampf(velocity / own, 0.25, 1.4) if dist > CONTACT else 0.0
 	gestes.bend = Vector3(0.16 * (1.0 - smoothstep(0.0, 0.9, t)), 0, 0)
 	# Bras libre pendant la course, puis coup porté.
 	var raised := smoothstep(4.2, 2.6, dist)
@@ -310,7 +317,7 @@ func _fall_step(now: float, delta: float) -> void:
 	gestes.fall = maxf(t, 0.0001)
 	gestes.planted = false
 	gestes.drop = 0.0
-	anim.speed_scale = maxf(0.6 * (1.0 - t / 0.35), 0.0) if anim.current_animation == RUN else 0.1
+	anim.speed_scale = maxf(0.6 * (1.0 - t / 0.35), 0.0) if anim.current_animation in RUN_SPEED else 0.1
 	if velocity > 0.0:           # l'élan de la course continue pendant la chute
 		var dir := Vector3(-position.x, 0, -position.z).normalized()
 		if Vector2(position.x, position.z).length() > 2.6:
