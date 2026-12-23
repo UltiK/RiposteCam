@@ -14,7 +14,8 @@ func _ready() -> void:
 		b.text = e[0]
 		b.custom_minimum_size = Vector2(620, 84)
 		b.add_theme_font_size_override("font_size", 34)
-		b.pressed.connect(func(): goto.emit(e[1], {}))
+		var in_3d: bool = e[1] in ["decision", "assaut"]
+		b.pressed.connect(func(): goto.emit("preparation" if in_3d else e[1], {"exercise": e[1]}))
 		box.add_child(b)
 	var s := GridContainer.new()
 	s.columns = 2

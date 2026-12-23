@@ -3,7 +3,7 @@ extends Node3D
 ## Lampe torche fixée sous le canon : elle éclaire là où l'arme vise. Faisceau serré, avec ombres, et halo large.
 
 const COLOR := Color(1.0, .97, .90)
-const CONE := [[4.2, 10.0, 0.9], [0.45, 34.0, 0.8]]      # énergie, demi-angle, adoucissement du bord
+const CONE := [[2.6, 10.0, 0.9], [0.5, 36.0, 0.8]]      # énergie, demi-angle, adoucissement du bord
 const DECAY := 1.0
 const FOCUS := 7.0         # m, distance où le faisceau croise la ligne de visée
 var lit := false

@@ -4,6 +4,7 @@ extends Control
 const SCREENS := {
 	"menu": preload("res://scripts/menu.gd"),
 	"calibration": preload("res://scripts/calibration.gd"),
+	"preparation": preload("res://scripts/preparation.gd"),
 	"precision": preload("res://scripts/precision.gd"),
 	"decision": preload("res://scripts/decision.gd"),
 	"assaut": preload("res://scripts/assaut.gd"),
