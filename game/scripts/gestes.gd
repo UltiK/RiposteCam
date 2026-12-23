@@ -13,7 +13,6 @@ var bend := Vector3.ZERO             # inclinaison du buste (avant, vers sa gauc
 var nod := Vector3.ZERO              # idem pour la tête, en plus du buste
 var drop := 0.0                      # fléchissement des genoux, en m
 var lean := 0.0                      # roulis du bassin, en radians
-var planted := true                  # pieds fixes au sol ; faux pendant la course
 var at := {}                         # poses finales des os utiles, relues par la détection d'impact et les accessoires
 var rest := {}                       # les mêmes au repos
 var after := Callable()              # appelé quand la pose finale est prête
@@ -139,7 +138,7 @@ func _fingers(sk: Skeleton3D, s: String, c: Dictionary, w: float) -> void:
 
 ## Buste et genoux. L'os Spine porte aussi les cuisses : on ne tourne que les vertèbres au-dessus.
 func _body(sk: Skeleton3D, g: Callable) -> void:
-	if drop > 0.0005 or kneel > 0.0:
+	if drop > 0.0005 or kneel > 0.0 or lean != 0.0:
 		var root: Transform3D = g.call("Bip01")
 		var feet := [g.call("RFoot"), g.call("LFoot")]
 		var size: float = rest.Bip01.origin.y / 0.895
@@ -148,14 +147,13 @@ func _body(sk: Skeleton3D, g: Callable) -> void:
 		root.origin = root.origin.lerp(Vector3(root.origin.x, 0.455 * size, root.origin.z - 0.02 * size), kneel)
 		root.basis = Basis(Vector3.BACK, lean) * Basis(Vector3.RIGHT, 0.10 * kneel) * root.basis
 		sk.set_bone_global_pose(_id.Bip01, root)
-		if planted or kneel > 0.0:
-			for i in 2:
-				var foot: Transform3D = feet[i]      # à genoux, sur la pointe des pieds
-				foot.origin = foot.origin.lerp(Vector3(foot.origin.x, 0.17 * size, foot.origin.z - 0.30 * size), kneel)
-				foot.basis = Basis(Vector3.RIGHT, 1.3 * kneel) * foot.basis
-				_plant(sk, g, SIDES[i], foot)
-				if kneel > 0.0:
-					_rotate(sk, g, SIDES[i] + "Toe0", Vector3(-1.3 * kneel, 0, 0))
+		for i in 2:      # les pieds restent où ils étaient ; à genoux, sur la pointe des pieds
+			var foot: Transform3D = feet[i]
+			foot.origin = foot.origin.lerp(Vector3(foot.origin.x, 0.17 * size, foot.origin.z - 0.30 * size), kneel)
+			foot.basis = Basis(Vector3.RIGHT, 1.3 * kneel) * foot.basis
+			_plant(sk, g, SIDES[i], foot)
+			if kneel > 0.0:
+				_rotate(sk, g, SIDES[i] + "Toe0", Vector3(-1.3 * kneel, 0, 0))
 	if bend != Vector3.ZERO:
 		for b in ["Spine1", "Spine2"]:
 			_rotate(sk, g, b, bend * 0.5)

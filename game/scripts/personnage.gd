@@ -131,7 +131,6 @@ func begin(what: String, hesitate: bool, rng: RandomNumberGenerator) -> void:
 	gestes.bend = Vector3.ZERO
 	gestes.nod = Vector3.ZERO
 	gestes.drop = 0.0
-	gestes.planted = true
 	gestes.look_w = 0.0
 	gestes.hands = {"R": {}, "L": {}}
 	for o in held.values():
@@ -340,7 +339,6 @@ func _rush(t: float, now: float, delta: float) -> void:
 	var own: float = RUN_SPEED[clip][_sex]
 	if anim.current_animation != clip:
 		anim.play(clip, 0.22)
-	gestes.planted = false
 	var slow := 1.0
 	for h in _hurts:       # chaque impact casse l'élan un instant
 		slow -= (0.75 if h.zone == "jambe" else 0.45) * exp(-maxf(now - h.t, 0.0) / (0.5 if h.zone == "jambe" else 0.3))
@@ -365,6 +363,12 @@ func _rush(t: float, now: float, delta: float) -> void:
 		arm.elbow = Vector3(-.62, 1.40, .05).lerp(Vector3(-.45, 1.15, .15), stab) * _k
 		arm.f = Vector3(.05, .75, .65).slerp(Vector3(.1, -.15, 1).normalized(), stab)
 		arm.k = Vector3(.1, .65, -.75).lerp(Vector3(.1, 1, .35), stab).normalized()
+	elif _legs > 0:      # l'allure blessée tient les deux mains au ventre : l'arme s'en écarte
+		arm.w = 0.85
+		arm.pos = Vector3(-.36, 1.04, .12) * _k
+		arm.elbow = Vector3(-.60, 1.22, -.30) * _k
+		arm.f = Vector3(-.05, -.35, 1).normalized()
+		arm.k = Vector3(.1, 1, .35).normalized()
 	arm.curl = 1.0
 	arm.index = 1.0
 
@@ -376,11 +380,10 @@ func _quit_step(t: float, delta: float) -> void:
 	var brake := maxf(8.0, velocity * velocity / (2.0 * maxf(dist - NEAR, 0.1))) if velocity > 0.0 else 2.5
 	velocity = move_toward(velocity, goal, brake * delta)
 	position += Vector3(-position.x, 0, -position.z).normalized() * velocity * delta
-	gestes.planted = absf(velocity) < 0.05
 	var clip := anim.current_animation
 	if velocity > 1.0:
 		clip = clip if clip in RUN_SPEED else JOG
-	elif stands and not gestes.planted:
+	elif stands and absf(velocity) > 0.05:
 		clip = BACK
 	else:
 		clip = IDLES[0]
@@ -469,6 +472,13 @@ func _react(now: float) -> void:
 				gestes.lean += -0.16 * x * c
 				gestes.bend += Vector3(0.34, 0, 0.10 * x) * c
 				_lower(0.18 * c)
+				if velocity > 0.5 and not gestes.at.is_empty():      # il boite : il s'affaisse quand cette jambe porte
+					var feet := [gestes.at.LFoot.origin.y, gestes.at.RFoot.origin.y]
+					var bears := smoothstep(0.0, 0.12 * _k, (feet[1] - feet[0]) * x)
+					gestes.drop += 0.07 * bears
+					gestes.bend += Vector3(0.05, 0, -0.10 * x) * bears
+				if item == "couteau" and x > 0.0 and skel.get_bone_name(h.bone).contains("Thigh"):
+					_press("L", h, smoothstep(0.1, 0.4, age))
 			"bras":
 				gestes.bend += Vector3(-0.06, 0.48 * x, 0) * e
 				gestes.nod += Vector3(0.12 * e, 0, 0)
@@ -758,7 +768,7 @@ const SPREAD := 0.55       # s, la tache s'étend aux deux tiers
 func mark(h: Dictionary) -> void:
 	var size := 0.013
 	if Session.blood and h.zone != "tête":
-		size = _rng.randf_range(0.042, 0.055) if h.zone != "bras" else 0.03
+		size = _rng.randf_range(0.028, 0.036) if h.zone != "bras" else 0.022
 	_marks.append({"rest": h.rest, "size": size, "t": Tracker.now()})
 	if _marks.size() > MARKS:
 		_marks.pop_front()
