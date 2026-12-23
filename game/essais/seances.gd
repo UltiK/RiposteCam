@@ -56,6 +56,9 @@ func _bystander() -> Vector3:
 			return at
 	return Vector3.INF
 
+func _scared() -> bool:
+	return game._crowd.present().all(func(p): return p.fear_at < INF)
+
 func _process(_d: float) -> void:
 	if game == null:
 		return
@@ -105,6 +108,8 @@ func _process(_d: float) -> void:
 				_shoot(_part("Spine2"))
 		"annoncé en retard":
 			if step.n == 0 and c.struck_at > 0 and t - c.struck_at > 0.04:
+				if game._crowd:
+					check(_scared(), "le tir adverse effraie les passants")
 				_next(0.0)
 				_shoot(_part("Spine2"), 0.12)
 		"à tort":
@@ -117,8 +122,7 @@ func _process(_d: float) -> void:
 				expected[-1] = step.plan
 				_shoot(_bystander())
 				var there: Array = game._crowd.present()
-				check(there.filter(func(p): return p.down()).size() == 1 and there.all(func(p): return p.fear_at < INF),
-					"un passant s'effondre, les %d autres prennent peur" % (there.size() - 1))
+				check(there.filter(func(p): return p.down()).size() == 1 and _scared(), "un passant touché s'effondre, %d autre(s) prennent peur" % (there.size() - 1))
 
 func _next(wait: float) -> void:
 	step.n += 1
