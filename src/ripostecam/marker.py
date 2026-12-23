@@ -96,7 +96,10 @@ class MarkerTracker:
             return None
         self._roi = self._around(found, w, h)
         img = np.concatenate([found[i] for i in found])
-        pose = self._solve(np.concatenate([self.tags[i] for i in found]), img)
+        try:
+            pose = self._solve(np.concatenate([self.tags[i] for i in found]), img)
+        except cv2.error:  # géométrie dégénérée
+            pose = None
         self._last = pose
         return pose
 

@@ -95,7 +95,10 @@ class PhotoTracker:
         order = np.argsort(sigma)
         keep = order[:max(6, int((sigma < 0.05 * side).sum()))]
         starts = [] if self._last is None else [np.r_[self._last.rvec, self._last.t]]
-        ok, rv, tv, _ = cv2.solvePnPGeneric(KEYPOINT_XYZ[keep], xy[keep], K, D, flags=cv2.SOLVEPNP_SQPNP)
+        try:
+            ok, rv, tv, _ = cv2.solvePnPGeneric(KEYPOINT_XYZ[keep], xy[keep], K, D, flags=cv2.SOLVEPNP_SQPNP)
+        except cv2.error:  # points confondus : ce n'est pas une arme
+            return None
         starts += [np.r_[r.ravel(), t.ravel()] for r, t in zip(rv, tv)] if ok else []
         best = None
         for p in starts:
