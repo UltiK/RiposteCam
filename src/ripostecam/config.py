@@ -13,6 +13,8 @@ class Config:
     height: int = 1080
     fps: int = 60
     hfov_deg: float = 70.0
+    fold_deg: float = 90.0              # pli réel de la planche, mesuré par « ripostecam support »
+    fold_margin_mm: float = 6.0         # du bord noir des marqueurs à l'arête du pli, idem
     camera_delay_ms: float = 30.0       # délai capture -> réception, voir tools/measure_latency.py
     display_delay_ms: float = 25.0      # sert à prédire le point affiché
     microphone: int | None = None

@@ -20,6 +20,7 @@ Installez aussi [Godot 4.4](https://godotengine.org/download). Sur un PC Nvidia,
 | Commande | Rôle |
 |---|---|
 | `ripostecam verifier` | Teste caméra, micro et réseau embarqué ; déclenche les demandes d'autorisation |
+| `ripostecam support` | Mesure le pli réel de la planche et le champ de la caméra. À faire après chaque montage, avant la calibration ; accepte aussi une vidéo filmée par la même caméra |
 | `ripostecam live` | Séance guidée de 2 min 20 : enregistre image et son, puis les analyse |
 | `ripostecam analyser <dossier>` | Relance l'analyse d'une séance |
 | `ripostecam jouer` | Lance le suivi, à garder ouvert pendant que le stand tourne |

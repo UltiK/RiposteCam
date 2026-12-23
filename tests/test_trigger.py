@@ -1,6 +1,6 @@
 import numpy as np
 
-from ripostecam.trigger import RATE, ClickDetector, ClickModel
+from ripostecam.trigger import RATE, ClickDetector, ClickModel, pick_shots
 
 
 def burst(rng, freqs, decay, gain):
@@ -35,3 +35,15 @@ def test_apprentissage_puis_tri_des_bruits():
     print(f"{len(times)} tirs détectés sur 30, 30 leurres")
     assert len(times) == 30
     assert np.abs(np.array(times) - expected).max() < 0.005
+
+
+def test_un_seul_tir_par_pression():
+    """Armement, chute du chien, retour de détente : même timbre, seul le deuxième (+20 dB) compte."""
+    rng = np.random.default_rng(5)
+    pulls = lambda n: [s for _ in range(n) for s in (click(rng, 0.01), click(rng, 0.15), click(rng, 0.01), np.zeros(1),
+                                                    np.zeros(1), np.zeros(1), np.zeros(1))]
+    heard = run(ClickDetector(), rng, pulls(8), gap=0.2)
+    assert len(heard) == 24 and len(pick_shots(heard)) == 8
+    times = [e[0] for e in run(ClickDetector(ClickModel.from_events(heard)), rng, pulls(20), gap=0.2) if e[4]]
+    expected = [100 + (7 * i + 1.5) * 0.2 for i in range(20)]
+    assert len(times) == 20 and np.abs(np.array(times) - expected).max() < 0.005

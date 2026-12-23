@@ -1,7 +1,9 @@
 """Détection du tir à sec par le claquement du chien.
 
 1. attaque : l'énergie au-dessus de 1,5 kHz dépasse nettement le bruit ambiant ;
-2. signature : le spectre du bruit est comparé à celui appris sur vos propres tirs à sec.
+2. signature : le spectre du bruit est comparé à celui appris sur vos propres tirs à sec ;
+3. niveau : une pression produit trois claquements (armement, chute du chien, retour de détente). Seul le
+   deuxième est le tir ; il est environ 20 dB plus fort que les autres, dont le spectre est trop proche.
 """
 import threading
 import time
@@ -15,6 +17,7 @@ HOP = 96                  # 2 ms
 SIG_LEN = 1440            # 30 ms analysées après l'attaque
 REFRACTORY = 0.15         # s, deux tirs ne peuvent être plus proches
 N_BANDS = 24
+NEIGHBOUR = 0.55          # s, un claquement plus faible à moins de cela du tir fait partie de la même pression
 
 
 def signature(x):
@@ -30,11 +33,22 @@ def signature(x):
     return v / (np.linalg.norm(v) + 1e-9)
 
 
+def pick_shots(events):
+    """Parmi des événements d'apprentissage, garde le claquement principal de chaque pression."""
+    tops = [e for e in events if all(e[5] >= o[5] for o in events if abs(o[0] - e[0]) < NEIGHBOUR)]
+    if not tops:
+        return []
+    # Pression lente : l'armement est isolé, donc retenu lui aussi. Le quartile haut reste au niveau des vrais tirs.
+    ref = np.percentile([e[5] for e in tops], 75)
+    return [e for e in tops if abs(e[5] - ref) < 10]
+
+
 @dataclass
 class ClickModel:
     template: list = field(default_factory=list)
     min_similarity: float = 0.0
     min_ratio: float = 12.0
+    min_level: float = -200.0     # dB, sous ce niveau ce n'est pas la chute du chien
 
     @staticmethod
     def learn(signatures):
@@ -44,12 +58,21 @@ class ClickModel:
         sims = S @ mean
         return ClickModel(mean.tolist(), float(max(0.3, sims.mean() - 4 * sims.std() - 0.03)))
 
+    @staticmethod
+    def from_events(events):
+        shots = pick_shots(events)
+        model = ClickModel.learn([e[2] for e in shots])
+        low = min(e[5] for e in shots)
+        weaker = [e[5] for e in events if e[5] < low]
+        model.min_level = float(max([low - 12] + [(low + w) / 2 for w in weaker]))
+        return model
+
     def score(self, sig):
         return float(np.dot(self.template, sig)) if self.template else 1.0
 
 
 class ClickDetector:
-    """Traite un flux audio par blocs ; feed() renvoie les événements (t, ratio, signature, similarité, accepté)."""
+    """Traite un flux audio par blocs ; feed() renvoie les événements (t, ratio, signature, similarité, accepté, niveau)."""
 
     def __init__(self, model=None):
         self.model = model or ClickModel()
@@ -79,8 +102,10 @@ class ClickDetector:
                 seg = self._buf[self._pos + on:self._pos + on + SIG_LEN]
                 sig = signature(seg)
                 sim = self.model.score(sig)
-                ok = sim >= self.model.min_similarity
-                events.append((t + on / RATE, e / self._noise, sig, sim, ok))
+                # Tranche de 2 ms la plus forte : le choc du chien culmine 10 à 20 ms après l'attaque.
+                level = 10 * np.log10(float((seg.reshape(-1, HOP) ** 2).mean(1).max()) + 1e-12)
+                ok = sim >= self.model.min_similarity and level >= self.model.min_level
+                events.append((t + on / RATE, e / self._noise, sig, sim, ok, level))
                 if ok:
                     self._last = t
                     self._pos += SIG_LEN

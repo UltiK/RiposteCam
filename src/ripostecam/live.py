@@ -14,7 +14,7 @@ from .body import BodyTracker
 from .calibration import default_calibration
 from .engine import Engine
 from .geometry import Camera
-from .trigger import RATE, ClickDetector, ClickModel
+from .trigger import RATE, ClickDetector, ClickModel, pick_shots
 
 # (identifiant, durée en s, consigne, cible à viser ou None)
 SCRIPT = [
@@ -183,14 +183,12 @@ def analyse(folder, cfg=None, video=True, use_body=True):
         return ev
 
     raw = clicks(ClickModel())
-    sig = [e[2] for e in raw if (x := step_of(e[0])) and x["name"] == "tir"]
-    report = {"son": {"attaques_pendant_tir": len(sig)}}
+    heard = [e for e in raw if (x := step_of(e[0])) and x["name"] == "tir"]
+    shots = pick_shots(heard)
+    report = {"son": {"attaques_pendant_tir": len(heard), "tirs_reconnus": len(shots)}}
     accepted = []
-    if len(sig) >= 4:
-        # Écarte les bruits isolés avant d'apprendre la signature.
-        S = np.array(sig)
-        med = np.median(S @ S.T, axis=1)
-        eng.set_click(ClickModel.learn(S[med > np.median(med) - 0.15]))
+    if len(shots) >= 4:
+        eng.set_click(ClickModel.from_events(heard))
         accepted = [e[0] for e in clicks(eng.click) if e[4]]
         report["son"]["acceptes_par_etape"] = {n: sum(1 for t in accepted if (x := step_of(t)) and x["name"] == n)
                                                for n in dict.fromkeys(x["name"] for x in s["steps"])}

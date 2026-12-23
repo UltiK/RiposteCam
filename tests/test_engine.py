@@ -32,7 +32,7 @@ def test_calibration_puis_tirs_par_les_messages_du_jeu():
     eng.command({"cmd": "learn"})
     sig = rng.normal(size=72)
     for i in range(LEARN_SHOTS):
-        eng.sound((i, 50, sig / np.linalg.norm(sig), 1.0, True))
+        eng.sound((i, 50, sig / np.linalg.norm(sig), 1.0, True, -20.0))
     assert sent[-1]["type"] == "learn_done"
     t = 100.0
     eng.command({"cmd": "calib_start"})
@@ -40,7 +40,7 @@ def test_calibration_puis_tirs_par_les_messages_du_jeu():
         eng.command({"cmd": "calib_target", "x": g[0], "y": g[1]})
         t += 1
         eng.frame(frame_for(eng, rng, g, true_cam, bore), t)
-        eng.sound((t - 0.005, 50, sig, 1.0, True))
+        eng.sound((t - 0.005, 50, sig, 1.0, True, -20.0))
         eng.flush_shots(t + 0.01)
     eng.command({"cmd": "calib_finish"})
     done = sent[-1]
@@ -50,7 +50,7 @@ def test_calibration_puis_tirs_par_les_messages_du_jeu():
         t += 1
         for k in range(4):
             eng.frame(frame_for(eng, np.random.default_rng(9), g, true_cam, bore), t + k / 60)
-        eng.sound((t + 0.03, 50, sig, 1.0, True))
+        eng.sound((t + 0.03, 50, sig, 1.0, True, -20.0))
         shot = eng.flush_shots(t + 0.06)[0]
         assert shot["valid"] and shot["trace"]
         err.append(np.hypot((shot["x"] - g[0]) * 60, (shot["y"] - g[1]) * 34))
@@ -62,7 +62,7 @@ def test_calibration_puis_tirs_par_les_messages_du_jeu():
 def test_tir_sans_arme_visible_est_signale_invalide():
     sent = []
     eng = Engine(Config(mode="marqueurs"), sent.append, photo=False)
-    eng.sound((10.0, 50, np.zeros(72), 1.0, True))
+    eng.sound((10.0, 50, np.zeros(72), 1.0, True, -20.0))
     assert eng.flush_shots(10.05) == []
     assert eng.flush_shots(10.2)[0]["valid"] is False
 

@@ -1,4 +1,4 @@
-"""Commandes : ripostecam verifier | jouer | live | analyser"""
+"""Commandes : ripostecam verifier | support | jouer | live | analyser"""
 import argparse
 import json
 import socket
@@ -140,10 +140,52 @@ def check(cfg):
     return ok
 
 
+def support(cfg, path, video=None, seconds=20):
+    """Mesure le pli de la planche et le champ de la caméra, puis les enregistre."""
+    import cv2
+
+    from .live import open_camera
+    from .mount import measure
+    if video:
+        cap = cv2.VideoCapture(video)
+        size = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        if not size[0]:
+            raise SystemExit(f"Vidéo illisible : {video}")
+        end = float("inf")
+    else:
+        cap = open_camera(cfg)
+        size = cfg.width, cfg.height
+        end = time.monotonic() + seconds
+        print(f"Pendant {seconds} s, visez lentement tous les bords de l'écran, en avançant et en reculant un peu.")
+
+    def images():
+        while time.monotonic() < end:
+            ok, img = cap.read()
+            if not ok:
+                return
+            yield img
+
+    try:
+        fold, margin, fov, err, n = measure(images(), size)
+    except ValueError as e:
+        raise SystemExit(f"Mesure impossible : {e}")
+    finally:
+        cap.release()
+    print(f"Pli {fold:.1f}°, marge {margin:.1f} mm, champ {fov:.1f}°, écart {err:.2f} px sur {n} images")
+    if err > 1.5:
+        raise SystemExit("Écart trop grand, rien n'est enregistré : vérifiez que la planche est rigide et imprimée à 100 %.")
+    if cfg.calibrations and max(
+            abs(fold - cfg.fold_deg), abs(margin - cfg.fold_margin_mm), abs(fov - cfg.hfov_deg)) > 0.5:
+        cfg.calibrations = {}
+        print("La calibration de l'écran dépendait des anciennes valeurs : refaites-la dans le stand.")
+    cfg.fold_deg, cfg.fold_margin_mm, cfg.hfov_deg = fold, margin, fov
+    cfg.save(path)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="ripostecam")
-    p.add_argument("commande", choices=["verifier", "jouer", "live", "analyser"])
-    p.add_argument("dossier", nargs="?", help="séance à analyser")
+    p.add_argument("commande", choices=["verifier", "support", "jouer", "live", "analyser"])
+    p.add_argument("dossier", nargs="?", help="séance à analyser, ou vidéo pour support")
     p.add_argument("--config", default=str(DEFAULT))
     p.add_argument("--camera", type=int)
     p.add_argument("--fps", type=int)
@@ -160,6 +202,8 @@ def main(argv=None):
             setattr(cfg, k, v)
     if a.commande == "verifier":
         sys.exit(0 if check(cfg) else 1)
+    if a.commande == "support":
+        return support(cfg, a.config, a.dossier)
     if a.commande == "jouer":
         return run(cfg, a.config, body=not a.sans_corps)
     from .live import analyse, record

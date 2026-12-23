@@ -8,8 +8,9 @@ from .aim import AimHistory
 from .calibration import MIN_SHOTS, Calibration, default_calibration, solve
 from .geometry import Camera
 from .marker import MarkerTracker
+from .mount import tags_for
 from .photo import MODEL, PhotoTracker
-from .trigger import ClickModel
+from .trigger import ClickModel, pick_shots
 
 LEARN_SHOTS = 8
 SHOT_WAIT = 0.12     # attente maximale d'une image postérieure au tir
@@ -19,7 +20,7 @@ class Engine:
     def __init__(self, cfg, send=lambda m: None, camera=None, photo=True):
         self.cfg, self.send = cfg, send
         self.camera = camera or Camera.from_fov(cfg.width, cfg.height, cfg.hfov_deg)
-        self.trackers = {"marqueurs": MarkerTracker(self.camera)}
+        self.trackers = {"marqueurs": MarkerTracker(self.camera, tags_for(cfg.fold_deg, cfg.fold_margin_mm))}
         if photo and MODEL.exists():
             self.trackers["photo"] = PhotoTracker(self.camera)
         self.cal = {}
@@ -67,13 +68,14 @@ class Engine:
 
     # --- tir --------------------------------------------------------------------
     def sound(self, event):
-        """Événement du détecteur sonore (t, ratio, signature, similarité, accepté)."""
-        t, _, sig, sim, ok = event
+        """Événement du détecteur sonore (t, ratio, signature, similarité, accepté, niveau)."""
+        t, _, _, sim, ok, _ = event
         if self._learning is not None:
-            self._learning.append(sig)
-            self.send({"type": "learn", "count": len(self._learning), "total": LEARN_SHOTS})
-            if len(self._learning) >= LEARN_SHOTS:
-                self.set_click(ClickModel.learn(self._learning))
+            self._learning.append(event)
+            count = len(pick_shots(self._learning))
+            self.send({"type": "learn", "count": count, "total": LEARN_SHOTS})
+            if count >= LEARN_SHOTS:
+                self.set_click(ClickModel.from_events(self._learning))
                 self._learning = None
                 self.send({"type": "learn_done"})
         elif ok:
@@ -83,7 +85,8 @@ class Engine:
 
     def set_click(self, model):
         self.click = model
-        self.cfg.click = {"template": model.template, "min_similarity": model.min_similarity, "min_ratio": model.min_ratio}
+        self.cfg.click = {"template": model.template, "min_similarity": model.min_similarity, "min_ratio": model.min_ratio,
+                          "min_level": model.min_level}
         self.on_click_model(model)
 
     def flush_shots(self, now):
