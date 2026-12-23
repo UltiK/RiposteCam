@@ -17,7 +17,7 @@ var _wait := 0.0
 func _ready() -> void:
 	count = 10
 	intro = "Arme au holster. Dégainez et tirez si on vous attaque au couteau"
-	_open(clampf(real_fov(), FOV, 60.0), MAX_M + 4.0, Vector2(1.05, 5.0))
+	_open(_fit(clampf(real_fov(), FOV, 60.0)), MAX_M + 4.0, Vector2(1.05, 5.0))
 	for i in count:
 		_deck.append("couteau" if i < 7 else ("telephone" if i == 7 else "mains"))
 	_deck = shuffled(_deck)
@@ -28,7 +28,7 @@ func stowed() -> bool:
 
 func _spawn(t: float) -> void:
 	var item: String = _deck[rounds.size()]
-	_enter(item, false, rng.randf_range(-.18, .18) * start_m, start_m, t)
+	_enter(item, false, _spot(start_m, .18 * start_m, start_m - 1.8), start_m, t)
 	cur.drawn = null
 	_wait = rng.randf_range(1.5, 5.0)
 	_armed_from = -1.0

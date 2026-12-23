@@ -10,7 +10,7 @@ var _near := 5.0           # distance à laquelle une personne tient juste dans 
 
 func _ready() -> void:
 	intro = "Tirez uniquement si la personne présente une arme, jusqu'à l'arrêter"
-	var fov := clampf(real_fov(), 5.0, 60.0)
+	var fov := _fit(clampf(real_fov(), 5.0, 60.0))
 	_near = maxf(2.15 / (2.0 * tan(deg_to_rad(fov / 2.0))), 3.0)
 	_open(fov, _near * 1.45 + 3.5, Vector2(1.0, _near * 1.15))
 	_his.light_color = Color("ffd9a0")
@@ -25,13 +25,14 @@ func _ready() -> void:
 func _spawn(t: float) -> void:
 	var d: Dictionary = _deck[rounds.size()]
 	var dist := _near * rng.randf_range(1.0, 1.45)
-	_enter(d.item, d.hesitates, rng.randf_range(-.55, .55) * dist * _tan * _aspect(), dist, t)
+	_enter(d.item, d.hesitates, _spot(dist, .55 * dist * _tan * _aspect()), dist, t)
 	person.act_at = t + rng.randf_range(1.2, 3.8)
 	cur.fires_in = rng.randf_range(1.5, 2.2)
 
 func _process(delta: float) -> void:
 	super(delta)
 	_his.visible = Tracker.now() - _his_at < 0.05
+	_decor.glow(1, _his.position, 5.0 if _his.visible else 0.0)
 
 func _advance(t: float) -> void:
 	if not cur.threat:

@@ -1,7 +1,7 @@
 extends Control
 ## Un tireur automatique joue une séance complète et vérifie chaque issue (environ 50 s). Pas en --headless : la silhouette
 ## n'y est pas chargée.
-## godot --path game res://essais/seances.tscn -- decision      (ou assaut)
+## godot --path game res://essais/seances.tscn -- decision [lieu]      (ou assaut)
 
 const DECISION := ["torse", "deux impacts", "jambe puis torse", "à côté", "trop tôt", "annoncé en retard"]
 const ASSAUT := ["torse", "deux impacts", "tête", "à côté", "trop tôt", "trois impacts", "tir de trop"]
@@ -24,6 +24,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a in ["decision", "assaut"]:
 			mode = a
+		elif a in Decor.PLACES:
+			Session.place = a
 	Session.keep_files = false
 	Session.volume = 0.0
 	get_window().mode = Window.MODE_WINDOWED
@@ -34,7 +36,7 @@ func _ready() -> void:
 	add_child(game)
 
 func _shoot(world: Vector3, age := 0.03) -> void:
-	var d: Vector3 = game._cam.basis.inverse() * (world - game.EYE)
+	var d: Vector3 = game._cam.basis.inverse() * (world - game._decor.eye)
 	var p := Vector2(d.x / -d.z / (game._tan * game._aspect()), -d.y / -d.z / game._tan) * 0.5 + Vector2(.5, .5)
 	Tracker.shot.emit({"valid": true, "time": Tracker.now() - age, "trace": [], "pos": p})
 

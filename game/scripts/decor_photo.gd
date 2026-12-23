@@ -1,0 +1,190 @@
+class_name DecorPhoto
+extends Decor
+## Lieu réel : photo panoramique plaquée sur le relief de la scène (assets/decors, fabriqués par tools/assets/decors.py).
+## La caméra du jeu reste à l'endroit de la prise de vue. Le shader pose sur la photo les ombres des personnages et la torche ;
+## les personnages, eux, reçoivent de vraies lumières placées comme les lampes du lieu.
+
+const SPAN := Rect2(-52, 32, 104, 70)      # degrés : cap et hauteur du coin haut gauche, largeur, hauteur
+const PEOPLE := 6                          # au plus, dans les ombres
+const PARTS := [["Pelvis", "Spine2", .155], ["Neck", "Head", .095], ["RUpperArm", "LUpperArm", .085], ["RUpperArm", "RForearm", .05],
+	["LUpperArm", "LForearm", .05], ["RForearm", "RHand", .042], ["LForearm", "LHand", .042], ["RThigh", "RCalf", .08], ["LThigh", "LCalf", .08],
+	["RCalf", "RFoot", .052], ["LCalf", "LFoot", .052], ["RFoot", "RToe0", .042], ["LFoot", "LToe0", .042]]
+## expo : exposition ; ambient, power : part de chaque lampe dans la lumière du sol, pour les ombres ; sunny : lumière du sol
+## à l'ombre et au soleil. sky, energy : lumière du ciel et des lampes sur les personnages.
+## left : bord du quai, en m à gauche du tireur.
+const LIGHTS := {
+	"ruelle": {"expo": .42, "night": true, "ambient": .20, "sky": .7, "lamps": [
+		{"at": Vector3(-1.7, 3.6, -7.5), "size": .2, "power": 6.0, "energy": 1.9, "color": Color(1, .82, .58)},
+		{"at": Vector3(-2.6, 3.4, 1.0), "size": .4, "power": 1.5, "energy": 1.7, "color": Color(1, .86, .68)}]},
+	"parking": {"expo": 1.5, "night": true, "ambient": .0018, "sky": .5, "lamps": [
+		{"at": Vector3(.65, 2.5, -13), "size": .6, "power": .42, "energy": 2.2, "color": Color(.96, 1, .8)},
+		{"at": Vector3(.05, 2.4, -.75), "size": .6, "power": .25, "energy": 1.3, "color": Color(.96, 1, .8)},
+		{"at": Vector3(-4, 2.5, -12.5), "size": .6, "power": .12, "energy": .6, "color": Color(.96, 1, .8)}]},
+	"gare": {"left": -2.9, "expo": .38, "night": false, "ambient": .55, "sunny": [.6, 1.0], "sky": .5, "lamps": [
+		{"at": Vector3(620, 260, -520), "size": 30.0, "power": 1.6e6, "energy": 1.2, "color": Color(1, .95, .8)}]},
+}
+var _mat := ShaderMaterial.new()
+var _relief: Image
+var _normals: Image
+var _light: Image
+var _tint := Vector3.ONE
+var _expo := 1.0
+var _left := -INF
+var _flash := PackedVector4Array([Vector4.ZERO, Vector4.ZERO])
+
+func _init(place: String) -> void:
+	var dir := "res://assets/decors/%s/" % place
+	var info: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(dir + "lieu.json"))
+	eye.y = info.eye
+	least_fov = 30.0
+	most_width = 98.0
+	var l: Dictionary = LIGHTS[place]
+	night = l.night
+	_expo = l.expo
+	_left = l.get("left", -INF)
+	_tint = Vector3(info.tint[0], info.tint[1], info.tint[2])
+	var maps := {"photo": "photo.jpg", "light_map": "lumiere.exr", "relief": "relief.exr", "normals": "normales.png"}
+	for k in maps:
+		_mat.set_shader_parameter(k, load(dir + maps[k]))
+	_relief = (load(dir + "relief.exr") as Texture2D).get_image()
+	_normals = (load(dir + "normales.png") as Texture2D).get_image()
+	_light = (load(dir + "lumiere.exr") as Texture2D).get_image()
+	_mat.shader = load("res://scripts/decor_photo.gdshader")
+	_mat.set_shader_parameter("span", Vector4(SPAN.position.x, SPAN.position.y, SPAN.size.x, SPAN.size.y))
+	_mat.set_shader_parameter("eye", eye)
+	_mat.set_shader_parameter("tint", _tint)
+	_mat.set_shader_parameter("expo", _expo)
+	_mat.set_shader_parameter("ambient", l.ambient)
+	var sunny: Array = l.get("sunny", [-2.0, -1.0])
+	_mat.set_shader_parameter("sunny", Vector2(sunny[0], sunny[1]))
+	var lamps := PackedVector4Array()
+	var power := PackedFloat32Array()
+	for i in 3:
+		var on: bool = i < l.lamps.size()
+		var at: Vector3 = l.lamps[i].at if on else Vector3.UP
+		lamps.append(Vector4(at.x, at.y, at.z, l.lamps[i].size if on else 1.0))
+		power.append(l.lamps[i].power if on else 0.0)
+	_mat.set_shader_parameter("lamp", lamps)
+	_mat.set_shader_parameter("power", power)
+	_mat.set_shader_parameter("flash", _flash)
+	var cones := PackedVector4Array()
+	for c in Torche.CONE:
+		cones.append(Vector4(c[0], cos(deg_to_rad(c[1])), c[2], Torche.DECAY))
+	_mat.set_shader_parameter("torch_cone", cones)
+	_mat.set_shader_parameter("torch_color", Vector3(Torche.COLOR.r, Torche.COLOR.g, Torche.COLOR.b))
+
+	var screen := MeshInstance3D.new()
+	screen.mesh = QuadMesh.new()
+	screen.material_override = _mat
+	screen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	screen.custom_aabb = AABB(Vector3.ONE * -100, Vector3.ONE * 200)
+	add_child(screen)
+	_light_people(l, load(dir + "ciel.exr"))
+
+func _light_people(l: Dictionary, sky_map: Texture2D) -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color.BLACK
+	env.sky = Sky.new()
+	var sky := PanoramaSkyMaterial.new()
+	sky.panorama = sky_map
+	env.sky.sky_material = sky
+	env.sky.radiance_size = Sky.RADIANCE_SIZE_64
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = l.sky
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_white = 6.0
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	for q in l.lamps:
+		var o: Light3D
+		if q.at.length() > 100.0:
+			o = DirectionalLight3D.new()
+			o.look_at_from_position(q.at, Vector3.ZERO)
+			o.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+			o.directional_shadow_max_distance = 25.0
+		else:
+			o = OmniLight3D.new()
+			o.position = q.at
+			o.omni_range = 40.0
+			o.omni_attenuation = 1.0
+		o.light_color = q.color
+		o.light_energy = q.energy
+		o.shadow_enabled = q == l.lamps[0]
+		add_child(o)
+
+# --- relief -----------------------------------------------------------------------
+
+## Pixel d'une carte du lieu dans une direction donnée ; négatif hors de la photo.
+func _pixel(map: Image, dir: Vector3) -> Color:
+	var u := (rad_to_deg(atan2(dir.x, -dir.z)) - SPAN.position.x) / SPAN.size.x
+	var v := (SPAN.position.y - rad_to_deg(atan2(dir.y, Vector2(dir.x, dir.z).length()))) / SPAN.size.y
+	if u < 0.0 or u >= 1.0 or v < 0.0 or v >= 1.0:
+		return Color(-1, -1, -1)
+	return map.get_pixel(int(u * map.get_width()), int(v * map.get_height()))
+
+func is_free(p: Vector3) -> bool:
+	if p.x < _left:
+		return false
+	for side in [-.3, 0.0, .3]:
+		var foot := p + Vector3(side, 0, 0) - eye
+		if absf(_pixel(_relief, foot).r - foot.length()) > .04 * foot.length() + .1:      # le sol doit y être visible
+			return false
+		for h in [.5, 1.1, 1.75]:
+			var q := foot + Vector3(0, h, 0)
+			if _pixel(_relief, q).r < q.length() + .15:                                    # et rien devant le corps
+				return false
+	return true
+
+func impact(origin: Vector3, dir: Vector3) -> void:
+	var d := _pixel(_relief, dir).r
+	if d <= 0.0 or d > 60.0:
+		return
+	var c := _pixel(_normals, dir)
+	var normal := (Vector3(c.r, c.g, c.b) * 2.0 - Vector3.ONE).normalized()
+	var l := _pixel(_light, dir).r * _expo * 1.3
+	var dust := Color(_tint.x * l, _tint.y * l, _tint.z * l).clamp(Color(0, 0, 0), Color(.8, .8, .8)).linear_to_srgb()
+	pierce(origin + dir * d, normal, Color(dust * .25, 1.0), dust)
+
+# --- ombres et lumières posées sur la photo ---------------------------------------
+
+func shade(people: Array) -> void:
+	var a := PackedVector4Array()
+	var b := PackedVector4Array()
+	var balls := PackedVector4Array()
+	for p: Personnage in people.slice(0, PEOPLE):
+		var at := p.gestes.at
+		if at.is_empty():
+			continue
+		var world := p.skel.global_transform
+		var c := world * (at.Pelvis.origin as Vector3)
+		balls.append(Vector4(c.x, c.y, c.z, 1.15))
+		for part in PARTS:
+			var from: Vector3 = at[part[0]].origin
+			var to: Vector3 = at[part[1]].origin
+			if part[1] == "Head":      # l'os s'arrête à la base du crâne
+				from = to
+				to += (to - at.Neck.origin).normalized() * .11
+			from = world * from
+			to = world * to
+			a.append(Vector4(from.x, from.y, from.z, part[2]))
+			b.append(Vector4(to.x, to.y, to.z, 0))
+	_mat.set_shader_parameter("people", balls.size())
+	balls.resize(PEOPLE)
+	a.resize(PEOPLE * PARTS.size())
+	b.resize(PEOPLE * PARTS.size())
+	_mat.set_shader_parameter("ball", balls)
+	_mat.set_shader_parameter("part_a", a)
+	_mat.set_shader_parameter("part_b", b)
+
+func glow(place: int, at: Vector3, energy: float) -> void:
+	var f := Vector4(at.x, at.y, at.z, energy)
+	if _flash[place] != f:
+		_flash[place] = f
+		_mat.set_shader_parameter("flash", _flash)
+
+func light_up(torch: Torche) -> void:
+	var at := torch.global_position
+	_mat.set_shader_parameter("torch_at", Vector4(at.x, at.y, at.z, float(torch.lit)))
+	_mat.set_shader_parameter("torch_dir", -torch.global_basis.z)

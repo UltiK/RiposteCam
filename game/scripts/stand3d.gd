@@ -1,9 +1,8 @@
 class_name Stand3D
 extends ScreenBase
-## Socle des exercices en 3D : salle, caméra, personnages, tirs, impacts, enchaînement des manches.
+## Socle des exercices en 3D : lieu, caméra, personnages, tirs, impacts, enchaînement des manches.
 ## Les exercices redéfinissent _spawn, _advance, _resolve et _result.
 
-const EYE := Vector3(0, 1.6, 0)
 const PEOPLE := ["male_adult_01", "male_adult_05", "male_adult_08", "male_adult_14", "male_adult_18",
 	"female_adult_01", "female_adult_05", "female_adult_11"]
 const LATE := 0.2          # s, un tir est connu avec un léger retard : on attend avant de conclure
@@ -21,11 +20,17 @@ var feedback := {"t": -10.0, "text": "", "ok": true, "pos": Vector2.ZERO}
 var _cast := {}
 var _order: Array = []
 var _cam := Camera3D.new()
-var _decor := Decor.new()
+var _decor := Decor.create(Session.place)
 var _tan := 0.3
 var _checked := -10.0
 var _flash := OmniLight3D.new()      # lueur du tir sur la scène
 var _flash_at := -10.0
+var _torch := Torche.new()
+var _beam := Vector2(.5, .5)         # point éclairé par la torche, à l'écran
+
+## Champ vertical adapté au lieu : assez large pour la photo, sans dépasser ses bords.
+func _fit(fov: float) -> float:
+	return clampf(maxf(fov, _decor.least_fov), 5.0, rad_to_deg(2.0 * atan(tan(deg_to_rad(_decor.most_width / 2.0)) / _aspect())))
 
 ## fov : champ vertical en degrés ; back : mur du fond ; focus : hauteur et distance du point au centre de l'image.
 func _open(fov: float, back: float, focus: Vector2) -> void:
@@ -33,13 +38,14 @@ func _open(fov: float, back: float, focus: Vector2) -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--graine="):
 			rng.seed = int(a.get_slice("=", 1))
+	Sons.place = Session.place
 	_tan = tan(deg_to_rad(fov / 2.0))
 	_decor.build(back, back * _tan * _aspect())
 	add_child(_decor)
 	_cam.fov = fov
 	_cam.far = 200.0
-	_cam.position = EYE
-	_cam.rotation.x = -atan((EYE.y - focus.x) / focus.y)
+	_cam.position = _decor.eye
+	_cam.rotation.x = -atan((_decor.eye.y - focus.x) / focus.y)
 	add_child(_cam)
 	_cam.make_current()
 	for id in PEOPLE:
@@ -52,9 +58,10 @@ func _open(fov: float, back: float, focus: Vector2) -> void:
 	next_at = Tracker.now() + 2.5
 	_flash.light_color = Color("ffca8a")
 	_flash.omni_range = 9.0
-	_flash.position = EYE + Vector3(0.12, -0.12, -0.7)
+	_flash.position = _decor.eye + Vector3(0.12, -0.12, -0.7)
 	_flash.visible = false
 	add_child(_flash)
+	add_child(_torch)
 	Tracker.bang.connect(func(): _flash_at = Tracker.now())
 	Tracker.shot.connect(_on_shot)
 
@@ -80,6 +87,19 @@ func _resistance() -> int:
 	var x := rng.randf()
 	return 1 if x < 0.4 else (2 if x < 0.8 else 3)
 
+## Écart latéral au hasard parmi les endroits libres, à une distance donnée ; path : chemin à dégager vers le tireur.
+func _spot(dist: float, spread: float, path := 0.0) -> float:
+	var free := []
+	for i in range(-16, 17):
+		var x := spread * i / 16.0
+		var ok := true
+		for step in int(path / .6) + 1:
+			var k := 1.0 - step * .6 / dist
+			ok = ok and _decor.is_free(Vector3(x * k, 0, -dist * k))
+		if ok:
+			free.append(x)
+	return free[rng.randi() % free.size()] if free else 0.0
+
 func _enter(item: String, hesitates: bool, x: float, dist: float, t: float) -> void:
 	if _order.is_empty():
 		_order = shuffled(PEOPLE)
@@ -88,6 +108,7 @@ func _enter(item: String, hesitates: bool, x: float, dist: float, t: float) -> v
 	person.rotation.y = atan2(-x, dist)
 	person.process_mode = PROCESS_MODE_INHERIT
 	person.visible = true
+	person.eye = _decor.eye
 	person.begin(item, hesitates, rng)
 	cur = {"item": item, "hesitates": hesitates, "threat": item in ["arme", "couteau"], "dist": dist, "start": t, "seen": -1.0,
 		"struck_at": -1.0, "outcome": "", "end": INF, "stopped_at": -1.0, "shots": [], "zone": null, "reaction": null, "stop": null}
@@ -98,6 +119,9 @@ func _process(delta: float) -> void:
 	super(delta)
 	var t := Tracker.now()
 	_flash.visible = t - _flash_at < 0.04
+	_decor.glow(0, _flash.position, 7.0 if _flash.visible else 0.0)
+	_decor.shade(_present())
+	_aim_torch(delta)
 	if cur.is_empty():
 		if t >= next_at and rounds.size() < count:
 			_spawn(t)
@@ -105,12 +129,31 @@ func _process(delta: float) -> void:
 	# Test exact mais coûteux : au plus toutes les 15 ms, et seulement pendant que l'arme sort.
 	if cur.threat and cur.seen < 0 and t - _checked > 0.015:
 		_checked = t
-		if person.exposed(EYE):
+		if person.exposed(_decor.eye):
 			cur.seen = t
 	if cur.outcome == "":
 		_advance(t)
 	if t > cur.end:
 		_close()
+
+func _present() -> Array:
+	return _cast.values().filter(func(p): return p.visible)
+
+## La torche suit l'arme ; elle s'éteint quand l'arme n'est plus vue.
+func _aim_torch(delta: float) -> void:
+	if not _decor.night:
+		return
+	if Session.torch and Tracker.valid:
+		_beam = _beam.lerp(Tracker.aim, 1.0 - exp(-delta / .025)) if _torch.lit else Tracker.aim
+		_torch.aim(_decor.eye, ray(_beam))
+	else:
+		_torch.off()
+	_decor.light_up(_torch)
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_T and _decor.night:
+		Session.torch = not Session.torch
+		Session.save_settings()
 
 func _conclude(outcome: String, t: float, hold: float) -> void:
 	cur.outcome = outcome
@@ -143,9 +186,9 @@ func _on_shot(s: Dictionary) -> void:
 		return
 	var dir := ray(s.pos)
 	var live: bool = not cur.is_empty() and s.time >= cur.start
-	var h := person.hit(EYE, dir, s.time) if live else {}
+	var h := person.hit(_decor.eye, dir, s.time) if live else {}
 	if h.is_empty():
-		_decor.impact(EYE, dir)
+		_decor.impact(_decor.eye, dir)
 	else:
 		person.mark(h)
 		_decor.puff(h.world, -dir, Color("8d8782"))

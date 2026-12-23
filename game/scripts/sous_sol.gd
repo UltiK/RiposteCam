@@ -1,29 +1,6 @@
-class_name Decor
-extends Node3D
+class_name SousSol
+extends Decor
 ## Sous-sol en béton, construit à la taille du champ de vision : tout ce qui compte reste dans l'image.
-
-static func hole(radius: float, color: Color) -> MeshInstance3D:
-	var g := GradientTexture2D.new()
-	g.width = 64
-	g.height = 64
-	g.fill = GradientTexture2D.FILL_RADIAL
-	g.fill_from = Vector2(.5, .5)
-	g.fill_to = Vector2(1, .5)
-	g.gradient = Gradient.new()
-	g.gradient.offsets = PackedFloat32Array([0, .45, .6, 1])
-	g.gradient.colors = PackedColorArray([Color.BLACK, color, Color(color, .5), Color(color, 0)])
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = g
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.roughness = 1.0
-	var q := QuadMesh.new()
-	q.size = Vector2(radius * 2, radius * 2)
-	var n := MeshInstance3D.new()
-	n.mesh = q
-	n.material_override = m
-	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return n
 
 static func _noise(freq: float, octaves: int, seed_: int, lo: float, hi: float, normal := false) -> ImageTexture:
 	var f := FastNoiseLite.new()
@@ -183,7 +160,6 @@ func _light() -> void:
 			add_child(o)
 		z += 4.5
 
-## Trou et poussière là où une balle perdue frappe la salle.
 func impact(origin: Vector3, dir: Vector3) -> void:
 	var best := INF
 	var normal := Vector3.ZERO
@@ -197,34 +173,4 @@ func impact(origin: Vector3, dir: Vector3) -> void:
 				normal = w[1]
 	if best == INF:
 		return
-	var p := origin + dir * best + normal * .014
-	var h := hole(.035, Color("4a4742"))
-	h.look_at_from_position(p, p - normal, Vector3.FORWARD if absf(normal.y) > .9 else Vector3.UP)
-	add_child(h)
-	puff(p, normal, Color("b9b5ab"))
-	get_tree().create_timer(20.0).timeout.connect(h.queue_free)
-
-func puff(p: Vector3, normal: Vector3, color: Color) -> void:
-	var c := CPUParticles3D.new()
-	c.one_shot = true
-	c.explosiveness = 1.0
-	c.amount = 14
-	c.lifetime = .45
-	c.direction = normal
-	c.spread = 45
-	c.gravity = Vector3(0, -2, 0)
-	c.initial_velocity_min = .4
-	c.initial_velocity_max = 1.6
-	c.scale_amount_min = .5
-	c.scale_amount_max = 1.4
-	var q := hole(.03, color)
-	var m: StandardMaterial3D = q.material_override
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	(m.albedo_texture as GradientTexture2D).gradient.colors = PackedColorArray([Color(color, .7), Color(color, .5), Color(color, .25), Color(color, 0)])
-	c.mesh = q.mesh
-	c.material_override = m
-	q.free()
-	c.position = p
-	add_child(c)
-	c.emitting = true
-	c.finished.connect(c.queue_free)
+	pierce(origin + dir * best, normal, Color("4a4742"), Color("b9b5ab"))

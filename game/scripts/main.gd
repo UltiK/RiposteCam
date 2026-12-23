@@ -21,6 +21,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--ecran="):
 			first = a.get_slice("=", 1)
+		elif a.begins_with("--lieu="):
+			Session.place = a.get_slice("=", 1)
 		elif a.begins_with("--capture="):
 			_capture(a.get_slice("=", 1))
 	go(first)

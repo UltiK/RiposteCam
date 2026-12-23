@@ -24,6 +24,7 @@ var held := {}             # objet -> Node3D
 var resist := 1            # impacts au torse nécessaires pour l'arrêter
 var taken := 0
 var velocity := 0.0        # m/s vers le tireur
+var eye := Vector3(0, 1.6, 0)      # œil du tireur, qu'il regarde
 var _hurts: Array = []     # encaissements en cours : {t, zone, side}
 var _drop_from := Vector3.INF
 var _drop_push := Vector3.ZERO
@@ -65,7 +66,8 @@ func _material(dir: String, kind: String) -> StandardMaterial3D:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		m.alpha_scissor_threshold = 0.35
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		m.roughness = 0.8
+		m.roughness = 1.0
+		m.metallic_specular = 0.0      # sinon les mèches scintillent à contre-jour
 		return m
 	m.albedo_texture = load(dir + kind + "_color.jpg")
 	m.normal_enabled = true
@@ -230,7 +232,7 @@ func _process(delta: float) -> void:
 		_posture(t)
 		var drawn := REACH + pause
 		gestes.look_w = smoothstep(0.0, 0.3, t)
-		gestes.look = to_local(Vector3(0, 1.6, 0))
+		gestes.look = to_local(eye)
 		if hesitates and t < drawn:      # regard fuyant pendant l'hésitation
 			gestes.look = Vector3(2.2 * sin(t * 1.9), 1.3, 3)
 		elif item == "telephone":        # il regarde son écran, plus le tireur

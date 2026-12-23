@@ -14,7 +14,7 @@ func _ready() -> void:
 	get_window().mode = Window.MODE_WINDOWED
 	get_window().size = Vector2i(W, H)
 	get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
-	var d := Decor.new()
+	var d := SousSol.new()
 	add_child(d)
 	d.build(18.0, 2.4)
 	var cam := Camera3D.new()

@@ -15,6 +15,7 @@ Sons="*res://scripts/sons.gd"
 [importer_defaults]
 texture={
 "compress/mode": 0,
+"detect_3d/compress_to": 0,
 "mipmaps/generate": true
 }
 
