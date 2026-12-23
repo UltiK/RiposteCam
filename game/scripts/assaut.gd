@@ -5,16 +5,16 @@ extends Stand3D
 ## Sur un petit écran, le champ est élargi (38° au moins) pour garder l'agresseur dans l'image jusqu'au contact.
 
 ## start : premier départ, en m ; near et far : bornes des suivants. pace : allure, 1 = course réelle ; hold : s, couteau montré
-## avant la course ; hits : impacts au torse nécessaires, au plus ; calm : passants ; help : consignes affichées jusqu'à la première
+## avant la course ; hits : impacts au thorax nécessaires, au plus ; calm : passants ; help : consignes affichées jusqu'à la première
 ## attaque, avant puis après la sortie du couteau.
 const LEVELS := {
 	"decouverte": {"name": "Découverte", "start": 14.0, "near": 10.0, "far": 16.0, "pace": 0.55, "hold": 1.0, "hits": 1, "calm": 2,
-		"about": "Il montre son couteau et court lentement.\nUn impact au torse suffit.",
-		"help": ["Arme rangée, observez ses mains", "Couteau : dégainez et tirez au torse"]},
+		"about": "Il montre son couteau et court lentement.\nUn impact au thorax suffit.",
+		"help": ["Arme rangée, observez ses mains", "Couteau : dégainez et tirez au thorax"]},
 	"entrainement": {"name": "Entraînement", "start": 13.0, "near": 9.0, "far": 15.0, "pace": 1.0, "hold": 0.4, "hits": 2, "calm": 3,
-		"about": "Il sort son couteau et court à vitesse réelle.\nUn ou deux impacts au torse."},
+		"about": "Il sort son couteau et court à vitesse réelle.\nUn ou deux impacts au thorax."},
 	"reel": {"name": "Réel", "start": 10.0, "near": 6.0, "far": 12.0, "pace": 1.0, "hold": 0.0, "hits": 3, "calm": 3,
-		"about": "Il court dès que son couteau sort.\nUn à trois impacts au torse."},
+		"about": "Il court dès que son couteau sort.\nUn à trois impacts au thorax."},
 }
 const ATTACKS := 7
 const FOV := 38.0

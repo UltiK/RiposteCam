@@ -11,6 +11,7 @@ var sensitivity := "normale"        # du micro : basse, normale ou haute
 var laser := false          # point laser à l'endroit visé (touche L)
 var laser_used := false     # allumé à un moment de l'exercice en cours
 var torch := false          # lampe torche dans les lieux sombres (touche T)
+var blood := true           # traces de sang sur les vêtements touchés
 var place := "sous_sol"     # lieu des exercices en 3D
 var level := "decouverte"   # niveau de l'attaque au couteau
 var last := {}
@@ -28,6 +29,7 @@ func _ready() -> void:
 			headphones = d.get("headphones", headphones)
 			sensitivity = d.get("sensitivity", sensitivity)
 			torch = d.get("torch", torch)
+			blood = d.get("blood", blood)
 			if d.get("place") in Decor.PLACES:
 				place = d.place
 			if d.get("level") in Assaut.LEVELS:
@@ -37,7 +39,7 @@ func save_settings() -> void:
 	if keep_files:
 		FileAccess.open(PATH, FileAccess.WRITE).store_string(JSON.stringify(
 			{"screen_w_cm": screen_w_cm, "distance_cm": distance_cm, "mode": mode, "volume": volume, "laser": laser, "headphones": headphones,
-				"torch": torch, "place": place, "level": level, "sensitivity": sensitivity}))
+				"torch": torch, "blood": blood, "place": place, "level": level, "sensitivity": sensitivity}))
 	send_screen()
 
 func screen_h_cm() -> float:

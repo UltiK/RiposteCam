@@ -50,9 +50,9 @@ func _advance(t: float) -> void:
 		_conclude("manquée", t, 1.0)
 		_say("Il a tiré avant d'être arrêté", false, Vector2(.5, .2))
 
-## Un impact dérange sa visée, surtout au bras.
+## Un impact retarde son tir, surtout s'il tombe à genoux ou s'il est touché à un bras.
 func _on_wound(h: Dictionary) -> void:
-	cur.fires_in += 0.55 if h.zone == "bras" else 0.35
+	cur.fires_in += 0.9 if person.kneel_at == h.t else {"bras": 0.55, "ventre": 0.5}.get(h.zone, 0.35)
 
 func _result() -> Dictionary:
 	return {"mode": "decision", "version": 3, "rounds": rounds}

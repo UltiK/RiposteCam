@@ -189,9 +189,8 @@ func take(dir: Vector3, t: float) -> bool:
 			who = p
 	if who == null:
 		return false
-	who.mark(best)
+	who.show_hit(best, dir, _decor)
 	who.hurt(best, Tracker.now())
 	who.fall(Tracker.now())
-	_decor.puff(best.world, -dir, Color("8d8782"))
 	_struck += 1
 	return true

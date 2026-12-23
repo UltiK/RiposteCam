@@ -103,8 +103,7 @@ Douze manches, une personne à la fois : elle sort une arme, sort un téléphone
 - Le sous-sol est à l'échelle réelle vue de votre place : renseignez la largeur de l'écran et votre distance dans le menu.
   Sur un petit écran, les personnes sont donc loin (16 à 24 m pour 31,6 cm à 1,50 m).
 - La réaction part de l'instant où l'arme dépasse du corps. Un tir avant est compté « anticipé ».
-- La tête arrête la menace ; au torse, il faut 1 à 3 impacts, sans que vous le sachiez. Bras et jambes ne l'arrêtent pas.
-  Chaque impact la fait plier et retarde son tir, prévu 1,5 à 2,2 s après avoir montré l'arme.
+- Son tir est prévu 1,5 à 2,2 s après avoir montré l'arme. Chaque impact le retarde, voir « Impacts et réactions ».
 - Un tir plus de 0,5 s après la chute est compté « de trop ».
 - Avec des haut-parleurs, le micro ignore 0,2 s après chaque détonation et devient plus exigeant pendant que la douille tinte. Un
   casque filaire évite cette coupure : réglez « Son du jeu » sur Casque. Évitez le sans-fil : il ajoute 150 à 250 ms de retard au son.
@@ -115,7 +114,7 @@ Douze manches, une personne à la fois : elle sort une arme, sort un téléphone
 Arme au holster ou canon baissé : l'attaque ne part que si l'arme est hors de l'écran depuis un moment. Sept agresseurs sortent un
 couteau et courent vers vous ; deux ou trois passants lèvent les mains ou sortent un téléphone.
 
-| Niveau | Premier départ | Couteau montré avant la course | Course | Impacts au torse | Temps pour réagir |
+| Niveau | Premier départ | Couteau montré avant la course | Course | Impacts au thorax | Temps pour réagir |
 |---|---|---|---|---|---|
 | Découverte | 14 m | 1 s, levé à hauteur d'épaule | lente | 1 | 4 à 6 s |
 | Entraînement | 13 m | 0,4 s | réelle, 5 à 6,5 m/s | 1 ou 2 | 2 à 3 s |
@@ -126,17 +125,36 @@ couteau et courent vers vous ; deux ou trois passants lèvent les mains ou sorte
   niveau suivant dès 5 attaques arrêtées sur 7 sans tir à tort, le précédent en dessous de 2.
 - Sur un petit écran le champ est élargi à 38° pour garder l'agresseur dans l'image : il paraît donc plus loin qu'en vrai.
 
+## Impacts et réactions
+
+La réaction dépend de l'endroit touché, dans les deux exercices en 3D :
+
+| Endroit touché | Effet |
+|---|---|
+| Tête | Arrêt immédiat |
+| Thorax | Arrêt après 1 à 3 impacts, sans que vous sachiez combien ; au couteau, le niveau fixe le maximum |
+| Ventre | Plié en deux ; compte pour un demi-impact |
+| Bassin | Tombe à genoux ; compte pour un demi-impact. Arrête un agresseur au couteau |
+| Main ou avant-bras qui tient l'arme | Lâche son arme : désarmé |
+| Haut du bras armé | Lâche son arme une fois sur deux |
+| Jambe | Boite ; à genoux au deuxième impact, ce qui arrête un agresseur au couteau |
+
+- À genoux avec une arme à feu, la personne peut encore tirer.
+- La chute est calculée : elle dépend de la posture, de l'élan et de l'endroit touché.
+- « Traces de sang », dans le menu : une tache discrète sur le vêtement et une brève brume à l'impact. Sur Non, un simple point sombre et
+  de la poussière.
+
 ## Développement
 
 - Tests : `pip install -e ".[dev]"` puis `python -m pytest -s`
 - Tests du stand : `godot --headless --path game --script tests.gd`
 - Séance jouée par un tireur automatique (environ 50 s) : `godot --path game res://essais/seances.tscn -- decision` (ou `assaut`), suivi au
-  besoin d'un lieu (`parking`) et d'un niveau (`decouverte` ; `reel` par défaut)
+  besoin de `zones` (chaque endroit du corps tour à tour), d'un lieu (`parking`) et d'un niveau (`decouverte` ; `reel` par défaut)
 - Capture d'un écran : `godot --path game -- --ecran=preparation --exercice=assaut --niveau=reel --capture=sortie.png:3` ; pour un bilan,
   `--ecran=debrief --seance=fichier.json`
 - Vue d'un lieu avec des personnages : `godot --path game res://essais/lieu.tscn -- sortie.png parking torche=.6,.4 male_adult_05:arme:.5:6`
   (avec les passants de la ruelle ou de la gare après 3 s : `foule=1:3`)
-- Planche d'images d'un geste : `godot --path game res://essais/planche.tscn -- sortie.png male_adult_05:arme:0:0:.13::`
+- Planche d'images d'un geste ou d'une chute : `godot --path game res://essais/planche.tscn -- sortie.png male_adult_05:arme:0:.6:.2:thorax@.9:0`
 - Stand sans caméra : `python tools/fake_tracker.py`
 - Latence écran + caméra : `python tools/measure_latency.py --camera 0 --fps 60`
 - Mode photo, dans `tools/photo_mode/` : `prepare.py`, `backgrounds.py` et `real_guns.py` (vraies photos Open Images),

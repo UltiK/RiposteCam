@@ -1,16 +1,22 @@
 class_name Personnage
 extends Node3D
-## Un personnage : attitude capturée, geste calculé, objet en main, détection d'impact sur la silhouette exacte.
+## Un personnage : attitude capturée, geste calculé, objet en main, impact sur la silhouette exacte, réaction selon la zone touchée.
 ## Face vers +Z, pieds à l'origine.
 
 const IDLES := ["idle_neutral_01", "idle_nervous_01", "idle_waiting_01", "idle_look_around_01"]
 const RUN := "run_fast_01"
 const JOG := "run_neutral_01"
-const RUN_SPEED := {RUN: {"m": 5.84, "f": 5.30}, JOG: {"m": 2.88, "f": 2.77}}   # m/s, vitesse d'origine des courses capturées
+const LIMP := "run_injured"
+const BACK := "walk_slow_01"      # jouée à l'envers pour reculer
+## m/s, vitesse d'origine des allures capturées
+const RUN_SPEED := {RUN: {"m": 5.84, "f": 5.30}, JOG: {"m": 2.88, "f": 2.77}, LIMP: {"m": 3.45, "f": 2.66}, BACK: {"m": .84, "f": .86}}
 const REACH := 0.42        # s, main à la ceinture
 const CONTACT := 1.25      # m, distance à laquelle le couteau touche
 const HISTORY := 0.4       # s de poses gardées : un tir est connu avec un léger retard
-const EFFECTIVE := ["tête", "torse"]
+const EFFECTIVE := ["tête", "thorax", "ventre", "bassin"]
+const COUNTS := {"tête": INF, "thorax": 1.0, "ventre": 0.5, "bassin": 0.5}      # part d'un impact efficace
+const DOWN := 0.45         # s, temps pour tomber à genoux
+const NEAR := 2.0          # m, il s'arrête ou tombe au plus près à cette distance du tireur
 
 var skel: Skeleton3D
 var gestes := Gestes.new()
@@ -18,35 +24,51 @@ var anim := AnimationPlayer.new()
 var item := ""
 var hesitates := false
 var act_at := INF          # début du geste (horloge du jeu)
-var fall_at := INF
+var fall_at := INF         # il tombe pour de bon
+var kneel_at := INF        # il tombe à genoux
+var quit_at := INF         # il renonce : désarmé, ou à genoux au couteau
+var how := ""              # « arrêté » ou « désarmé », vide tant qu'il est une menace
 var pause := 0.0
 var speed := 1.0
 var pace := 1.0            # allure de la course, 1 = vitesse réelle
 var hold := 0.0            # s, couteau montré avant de courir
 var held := {}             # objet -> Node3D
-var resist := 1            # impacts au torse nécessaires pour l'arrêter
-var taken := 0
+var resist := 1            # impacts au thorax nécessaires pour l'arrêter
+var taken := 0.0
 var velocity := 0.0        # m/s vers le tireur
 var eye := Vector3(0, 1.6, 0)      # œil du tireur, qu'il regarde
-var _hurts: Array = []     # encaissements en cours : {t, zone, side}
-var _drop_from := Vector3.INF
-var _drop_push := Vector3.ZERO
+var _hurts: Array = []     # impacts encaissés, tels que rendus par hit(), avec leur instant « t »
+var _legs := 0             # impacts aux jambes
+var _loose := false        # touché au haut du bras armé, il lâchera son arme
+var _way := ""             # façon de tomber
+var _tip_at := INF         # début de la chute elle-même, après un éventuel appui à genoux
+var _side := 1.0           # côté du dernier impact
+var _hands_then := {}      # position des mains quand il a renoncé
+var _rng := RandomNumberGenerator.new()
+var _drop_at := INF        # l'objet quitte sa main
+var _drop_from: Transform3D
+var _drop_push := Vector3.INF
+var _held_then := []       # instant et position de l'objet tenu à l'image précédente
 var _k := 1.0              # taille par rapport au personnage de référence
 var _mesh: MeshInstance3D
 var _history: Array = []   # [t, poses globales des os, transform du personnage]
 var _skin := {}
-var _marks: Array = []
+var _marks: Array = []     # traces : {rest, size, t}
+var _stains := ShaderMaterial.new()
 var _sex := "m"
 
-func setup(id: String, clips := IDLES + [RUN, JOG]) -> void:
+func setup(id: String, clips := IDLES + [RUN, JOG, LIMP, BACK]) -> void:
 	_sex = id[0]
 	var dir := "res://assets/personnages/%s/" % id
 	var model: Node3D = load(dir + "modele.scn").instantiate()
 	add_child(model)
 	skel = model.get_node("Skeleton3D")
 	_mesh = skel.get_node("Corps")
+	_stains.shader = load("res://scripts/traces.gdshader")
 	for i in _mesh.mesh.get_surface_count():
-		_mesh.set_surface_override_material(i, _material(dir, _mesh.mesh.surface_get_material(i).resource_name))
+		var m := _material(dir, _mesh.mesh.surface_get_material(i).resource_name)
+		m.next_pass = _stains
+		_mesh.set_surface_override_material(i, m)
 	_k = skel.get_bone_global_rest(skel.find_bone("Bip01 Head")).origin.y / 1.587
 	var lib := AnimationLibrary.new()
 	for n in clips:
@@ -54,13 +76,13 @@ func setup(id: String, clips := IDLES + [RUN, JOG]) -> void:
 	model.add_child(anim)
 	anim.add_animation_library("", lib)
 	skel.motion_scale = skel.get_bone_global_rest(skel.find_bone("Bip01")).origin.y / (0.895 if _sex == "m" else 0.923)
+	_prepare_skin()
 	skel.add_child(gestes)
 	gestes.after = _after_pose
 	held = {"arme": Accessoires.pistol(), "telephone": Accessoires.phone(), "couteau": Accessoires.knife()}
 	for o in held.values():
 		o.visible = false
 		add_child(o)
-	_prepare_skin()
 
 func _material(dir: String, kind: String) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -86,36 +108,44 @@ func begin(what: String, hesitate: bool, rng: RandomNumberGenerator) -> void:
 	hesitates = hesitate
 	act_at = INF
 	fall_at = INF
+	kneel_at = INF
+	quit_at = INF
+	how = ""
 	pause = rng.randf_range(0.9, 2.0) if hesitate else 0.0
 	speed = rng.randf_range(0.85, 1.2)
 	pace = 1.0
 	hold = 0.0
 	resist = 1
-	taken = 0
+	taken = 0.0
 	velocity = 0.0
 	_hurts.clear()
-	_drop_from = Vector3.INF
-	gestes.fall = 0.0
-	gestes.fall_side = 1.0 if rng.randf() < 0.5 else -1.0
+	_legs = 0
+	_loose = rng.randf() < 0.5
+	_tip_at = INF
+	_rng.seed = rng.randi()
+	_drop_at = INF
+	_drop_push = Vector3.INF
+	gestes.body = null
+	gestes.kneel = 0.0
+	gestes.lean = 0.0
 	gestes.bend = Vector3.ZERO
 	gestes.nod = Vector3.ZERO
+	gestes.jolt = Vector3.ZERO
 	gestes.drop = 0.0
-	gestes.planted = true
 	gestes.look_w = 0.0
 	gestes.hands = {"R": {}, "L": {}}
 	for o in held.values():
 		o.visible = false
-	for m in _marks:
-		m.node.queue_free()
 	_marks.clear()
+	_show_marks()
 	_history.clear()
 	anim.speed_scale = 1.0
 	anim.play(IDLES[rng.randi() % IDLES.size()], 0.0)
 	anim.seek(rng.randf_range(0.0, 3.0), true)
 
-func fall(t: float) -> void:
-	if fall_at == INF:
-		fall_at = t
+## Tombe d'après son dernier impact. way : façon imposée, voir FALLS ; au hasard sinon.
+func fall(t: float, way := "") -> void:
+	_go_down(_hurts[-1] if _hurts else {"zone": "thorax", "side": 1.0 if _rng.randf() < 0.5 else -1.0}, t, way)
 
 func down() -> bool:
 	return fall_at < INF
@@ -124,21 +154,84 @@ func down() -> bool:
 func done_at() -> float:
 	return act_at + ((0.0 if item == "mains" and not hesitates else REACH) + pause + 0.6) / speed
 
-## Encaisse un impact. Renvoie vrai si la personne est arrêtée : tête, ou assez d'impacts au torse.
+## Encaisse un impact rendu par hit(). Renvoie vrai si la menace est arrêtée ; « how » dit comment.
 func hurt(h: Dictionary, t: float) -> bool:
-	taken += int(h.zone == "torse")
-	_hurts.append({"t": t, "zone": h.zone, "side": h.side})
-	if h.zone == "tête" or taken >= resist:
-		fall(t)
-	return down()
+	h.t = t
+	_hurts.append(h)
+	taken += COUNTS.get(h.zone, 0.0)
+	_legs += int(h.zone == "jambe")
+	if taken >= resist or (h.zone == "bassin" and item == "couteau"):
+		_go_down(h, t)
+	elif h.zone == "bassin" or (h.zone == "jambe" and _legs == 2):
+		kneel_at = minf(kneel_at, t)
+		if item == "couteau":
+			give_up(t)
+	elif h.get("armed", false) and (h.part == "main" or _loose) and quit_at == INF:
+		how = "désarmé"
+		give_up(t)
+	if how == "" and (down() or quit_at < INF):
+		how = "arrêté"
+	return how != ""
+
+## Il n'est plus une menace : il lâche ce qu'il tient, aussitôt s'il est touché au bras, sinon une fois la main baissée.
+func give_up(t: float) -> void:
+	if quit_at == INF:
+		quit_at = t
+		_hands_then = gestes.hands.duplicate(true)
+		_drop_at = t + (0.06 if how == "désarmé" else 0.28)
+
+## Chute définitive : la façon de tomber dépend de la zone, de l'élan et du hasard.
+func _go_down(h: Dictionary, t: float, way := "") -> void:
+	if down():
+		return
+	give_up(t)
+	fall_at = t
+	_tip_at = t
+	_side = h.side
+	var upright: bool = _ground_speed() < 1.5 and kneel_at == INF and gestes.at.Pelvis.origin.y > 0.75 * gestes.rest.Pelvis.origin.y
+	var x := _rng.randf()
+	if way != "":
+		_way = way
+	elif h.zone == "tête":
+		_way = "net"
+	elif not upright:
+		_way = "avant" if x < 0.5 else "côté"
+	elif h.zone == "thorax":
+		_way = "arrière" if x < 0.45 else ("côté" if x < 0.75 else "avant")
+	else:
+		_way = "genoux" if x < 0.6 else "avant"
+	if _way == "arrière" and h.get("back", false):
+		_way = "avant"
+	if upright and _way in ["genoux", "avant"]:      # les genoux touchent le sol d'abord
+		kneel_at = t
+		_tip_at = t + (_rng.randf_range(0.65, 1.0) if _way == "genoux" else 0.3)
+	elif _drop_at > t:      # encore en main : il la garde au début de la chute
+		_drop_at = maxf(_drop_at, t + 0.5)
+
+## Image affichée environ 50 ms avant la dernière.
+func _earlier() -> Array:
+	var r: Array = _history[0]
+	for h in _history:
+		if _history[-1][0] - h[0] > 0.045:
+			r = h
+	return r
+
+## m/s, d'après les dernières images : vaut pour l'agresseur comme pour un passant.
+func _ground_speed() -> float:
+	var old := _earlier()
+	return (_history[-1][2].origin - old[2].origin).length() / maxf(_history[-1][0] - old[0], 0.001)
 
 ## Recul de sa propre arme.
 func recoil(t: float) -> void:
-	_hurts.append({"t": t, "zone": "recul", "side": 0.0})
+	_hurts.append({"t": t, "zone": "recul", "side": 0.0, "back": true})
 
 ## Montée en 60 ms, retour en un tiers de seconde.
 static func _shock(age: float) -> float:
-	return smoothstep(0.0, 0.06, age) * exp(-maxf(age - 0.06, 0.0) / 0.2)
+	return _swell(age, 0.06, 0.0, 0.2)
+
+## Montée, tenue, puis retour jusqu'à une part qui reste.
+static func _swell(age: float, up: float, hold_: float, back: float, stays := 0.0) -> float:
+	return smoothstep(0.0, up, age) * lerpf(stays, 1.0, exp(-maxf(age - up - hold_, 0.0) / back))
 
 # --- geste ------------------------------------------------------------------------
 
@@ -224,14 +317,18 @@ func _process(delta: float) -> void:
 	if skel == null or not visible:
 		return
 	var now := Tracker.now()
-	if down():
-		_fall_step(now, delta)
+	if now >= _tip_at:
+		_fall_step(delta)
 		return
 	var t := (now - act_at) * speed if act_at < INF else 0.0
 	gestes.nod = Vector3.ZERO
+	gestes.jolt = Vector3.ZERO
 	gestes.bend = Vector3.ZERO
+	gestes.lean = 0.0
 	gestes.drop = 0.0
-	if t > 0.0:
+	if quit_at < INF:
+		_quit_step(now - quit_at, delta)
+	elif t > 0.0:
 		var keys := _keys()
 		# La main gauche ne part qu'une fois l'objet saisi : avant, elle trahirait l'arme.
 		var free := 0.0 if item == "mains" and not hesitates else REACH + pause
@@ -248,19 +345,24 @@ func _process(delta: float) -> void:
 			held[item].visible = t >= drawn
 		if item == "couteau" and t > drawn + hold * speed:
 			_rush(t - drawn - hold * speed, now, delta)
+	if kneel_at < INF:
+		var u := clampf((now - kneel_at) / DOWN, 0.0, 1.0)
+		gestes.kneel = u * u * (3.0 - 2.0 * u)
+		gestes.bend += Vector3(0.22, 0, 0) * gestes.kneel
 	_react(now)
 
 ## Course vers le tireur, couteau en main, levé sur les derniers mètres.
 func _rush(t: float, now: float, delta: float) -> void:
-	var clip := RUN if pace > 0.75 else JOG
+	var clip := LIMP if _legs > 0 else (RUN if pace > 0.75 else JOG)
 	var own: float = RUN_SPEED[clip][_sex]
 	if anim.current_animation != clip:
 		anim.play(clip, 0.22)
-	gestes.planted = false
 	var slow := 1.0
 	for h in _hurts:       # chaque impact casse l'élan un instant
-		slow -= (0.65 if h.zone == "jambe" else 0.45) * exp(-maxf(now - h.t, 0.0) / (0.5 if h.zone == "jambe" else 0.3))
+		slow -= (0.75 if h.zone == "jambe" else 0.45) * exp(-maxf(now - h.t, 0.0) / (0.5 if h.zone == "jambe" else 0.3))
 	var top: float = RUN_SPEED[RUN][_sex] * clampf(speed, 0.9, 1.1) * pace
+	if _legs > 0:          # il boite
+		top *= RUN_SPEED[LIMP][_sex] / RUN_SPEED[RUN][_sex]
 	var dist := Vector2(position.x, position.z).length()
 	velocity = move_toward(velocity, top * clampf(slow, 0.2, 1.0), 13.0 * delta) if dist > CONTACT else 0.0
 	var dir := Vector3(-position.x, 0, -position.z).normalized()
@@ -279,64 +381,203 @@ func _rush(t: float, now: float, delta: float) -> void:
 		arm.elbow = Vector3(-.62, 1.40, .05).lerp(Vector3(-.45, 1.15, .15), stab) * _k
 		arm.f = Vector3(.05, .75, .65).slerp(Vector3(.1, -.15, 1).normalized(), stab)
 		arm.k = Vector3(.1, .65, -.75).lerp(Vector3(.1, 1, .35), stab).normalized()
+	elif _legs > 0:      # l'allure blessée tient les deux mains au ventre : l'arme s'en écarte
+		arm.w = 0.85
+		arm.pos = Vector3(-.36, 1.04, .12) * _k
+		arm.elbow = Vector3(-.60, 1.22, -.30) * _k
+		arm.f = Vector3(-.05, -.35, 1).normalized()
+		arm.k = Vector3(.1, 1, .35).normalized()
 	arm.curl = 1.0
 	arm.index = 1.0
 
-## Encaissement : le corps se plie sur l'impact, l'épaule ou la jambe touchée cède, l'arme descend un instant.
-func _react(now: float) -> void:
-	for h in _hurts:
-		var e := _shock(now - h.t)
-		if e < 0.002:
-			continue
-		gestes.look_w *= 1.0 - 0.8 * e
-		if h.zone == "recul":
-			for side in gestes.hands:
-				if gestes.hands[side].has("pos"):
-					gestes.hands[side].pos += Vector3(0, .035, -.05) * e
-					gestes.hands[side].f = (gestes.hands[side].f + Vector3(0, .22 * e, 0)).normalized()
-			continue
-		var s: float = h.side      # +1 si touché à sa gauche
-		match h.zone:
-			"torse":
-				gestes.bend += Vector3(.34, .22 * s, -.10 * s) * e
-				gestes.nod += Vector3(.22, 0, 0) * e
-				gestes.drop += .06 * e
-			"bras":
-				gestes.bend += Vector3(.12, .42 * s, -.12 * s) * e
-				gestes.nod += Vector3(.10, 0, 0) * e
-				gestes.drop += .03 * e
-			"jambe":
-				gestes.bend += Vector3(.30, 0, .16 * s) * e
-				gestes.drop += .15 * e
-		for side in gestes.hands:
-			var arm: Dictionary = gestes.hands[side]
-			if arm.has("pos"):
-				var own: bool = h.zone == "bras" and (side == "L") == (s > 0)
-				arm.pos += Vector3(0, -.30 if own else -.14, -.10) * e
-
-func _fall_step(now: float, delta: float) -> void:
-	var t := now - fall_at
-	gestes.fall = maxf(t, 0.0001)
-	gestes.planted = false
-	gestes.drop = 0.0
-	anim.speed_scale = maxf(0.6 * (1.0 - t / 0.35), 0.0) if anim.current_animation in RUN_SPEED else 0.1
-	if velocity > 0.0:           # l'élan de la course continue pendant la chute
-		var dir := Vector3(-position.x, 0, -position.z).normalized()
-		if Vector2(position.x, position.z).length() > 2.6:
-			position += dir * velocity * delta
-		velocity = maxf(velocity - 7.5 * delta, 0.0)
-	if item == "couteau" and Vector2(position.x, position.z).length() < 3.0:      # tout près : il s'effondre de côté
-		rotation.y += gestes.fall_side * 1.9 * delta * float(t < 0.75)
-	# Les bras lâchent, puis partent vers le sol devant la tête.
-	var reach := smoothstep(0.35, 0.8, t)
+## Il a renoncé : son élan s'éteint, puis il recule de quelques pas s'il tient debout. t : secondes depuis.
+func _quit_step(t: float, delta: float) -> void:
+	var stands := kneel_at == INF and _legs == 0
+	var goal := -0.65 if stands and t > 0.3 and t < 1.9 else 0.0
+	var dist := Vector2(position.x, position.z).length()
+	var brake := maxf(8.0, velocity * velocity / (2.0 * maxf(dist - NEAR, 0.1))) if velocity > 0.0 else 2.5
+	velocity = move_toward(velocity, goal, brake * delta)
+	position += Vector3(-position.x, 0, -position.z).normalized() * velocity * delta
+	var clip := anim.current_animation
+	if velocity > 1.0:
+		clip = clip if clip in RUN_SPEED else JOG
+	elif stands and absf(velocity) > 0.05:
+		clip = BACK
+	else:
+		clip = IDLES[0]
+	if clip != anim.current_animation and anim.has_animation(clip):
+		anim.play(clip, 0.3)
+	anim.speed_scale = velocity / RUN_SPEED[clip][_sex] if clip in RUN_SPEED else 1.0
+	gestes.look = to_local(eye)
+	gestes.look_w = lerpf(gestes.look_w, 0.6 if gestes.look.z > 0.0 else 0.0, 1.0 - exp(-delta / 0.25))
 	for s in gestes.hands:
-		var x := -1.0 if s == "R" else 1.0
-		if reach > 0.0:
-			var far := 0.98 if x == gestes.fall_side else 0.72
-			gestes.hands[s] = {"w": reach, "pos": Vector3(x * .36, .07, far) * _k, "f": Vector3(-x * .2, -.05, 1).normalized(),
-				"k": Vector3(-x, 0, 0), "elbow": Vector3(x * .75, .25, .55) * _k, "curl": .25, "index": .2}
-		elif gestes.hands[s].has("w"):
-			gestes.hands[s].w = gestes.hands[s].w * exp(-delta / 0.08)
+		gestes.hands[s] = _between(_hands_then.get(s, {}), {}, smoothstep(0.05, 0.4, t))
+
+## Passe d'une consigne de main à une autre ; une consigne vide laisse la main à l'attitude capturée.
+static func _between(a: Dictionary, b: Dictionary, u: float) -> Dictionary:
+	if u <= 0.0 or (not a.has("pos") and not b.has("pos")):
+		return a
+	var r := (b if b.has("pos") else a).duplicate()
+	r.w = lerpf(a.get("w", 0.0), b.get("w", 0.0), u)
+	r.erase("grip")
+	if a.has("pos") and b.has("pos"):
+		var v: float = u * b.w / maxf(r.w, 0.001)
+		for c in ["pos", "f", "k", "elbow", "curl", "index"]:
+			r[c] = lerp(a[c], b[c], v)
+		r.f = r.f.normalized()
+		r.k = r.k.normalized()
+	return r
+
+## Porte la main « s » sur une blessure, paume contre le corps ; u : de 0 à 1.
+func _press(s: String, h: Dictionary, u: float, shift := Vector3.ZERO) -> void:
+	if u < 0.01 or h.back:
+		return
+	var pose: Transform3D = _history[-1][1][h.bone]
+	var n: Vector3 = pose.basis.orthonormalized() * h.normal
+	n = (n + Vector3(0, 0, 0.4)).normalized()
+	var x := -1.0 if s == "R" else 1.0
+	var f := Vector3(-x, 0.3, 0.1)
+	f = (f - n * f.dot(n)).normalized()
+	var wrist: Vector3 = pose * h.local + n * 0.028 - f * 0.085 * _k + shift
+	wrist -= gestes.at.Spine2.origin - gestes.rest.Spine2.origin      # les consignes suivent déjà le buste
+	gestes.hands[s] = _between(gestes.hands[s], {"w": 1.0, "pos": wrist, "f": f, "k": f.cross(n) * x, "elbow": Vector3(x * .62, 1.02, -.12) * _k,
+		"curl": 0.35, "index": 0.25}, u)
+
+## Réaction à chaque impact : franche au début, puis ce qu'il en reste.
+func _react(now: float) -> void:
+	var alone := 0.0      # l'arme n'est plus tenue que d'une main
+	for h in _hurts:
+		var age: float = now - h.t
+		var e := _shock(age)
+		if h.zone == "recul":
+			for s in gestes.hands:
+				if gestes.hands[s].has("pos"):
+					gestes.hands[s].pos += Vector3(0, .035, -.05) * e
+					gestes.hands[s].f = (gestes.hands[s].f + Vector3(0, .22 * e, 0)).normalized()
+			continue
+		var x: float = h.side      # +1 si touché à sa gauche
+		var away := 1.0 if h.back else -1.0      # sens du choc : vers l'avant s'il est touché de dos
+		var free := quit_at < INF
+		match h.zone:
+			"thorax":      # épaules rejetées en arrière, puis il se recroqueville, main à la poitrine
+				var c := _swell(age, 0.18, 0.35, 0.3)
+				gestes.bend += Vector3(0.28, -0.36 * x, 0) * away * e + Vector3(0.22, 0, 0) * c
+				gestes.jolt += Vector3(-0.30, 0.12 * x, 0) * away * e
+				gestes.drop += 0.05 * c
+				_lower(0.16 * e + 0.10 * c)
+				_press("L", h, c)
+				alone = maxf(alone, c)
+			"ventre":      # plié en deux, main au ventre ; il ne se redresse pas complètement
+				var c := _swell(age, 0.14, 0.5, 0.5, 0.45)
+				gestes.bend += Vector3(0.66, 0.12 * x, 0) * c
+				gestes.jolt += Vector3(0.30, 0, 0) * _swell(age, 0.10, 0.1, 0.3)
+				gestes.drop += 0.10 * c
+				_lower(0.28 * _swell(age, 0.14, 0.25, 0.3))
+				_press("L", h, smoothstep(0.05, 0.25, age))
+				alone = maxf(alone, smoothstep(0.1, 0.5, age))
+				if free:
+					_press("R", h, smoothstep(0.1, 0.35, age), Vector3(0, -0.07, 0.02))
+			"bassin":
+				var c := _swell(age, 0.12, 0.3, 0.5, 0.3)
+				gestes.bend += Vector3(0.34, 0, -0.16 * x) * c
+				gestes.jolt += Vector3(0.25, 0, 0) * _swell(age, 0.10, 0.1, 0.3)
+				gestes.lean += -0.10 * x * c
+				_lower(0.30 * _swell(age, 0.12, 0.3, 0.3))
+				_press("L", h, smoothstep(0.1, 0.4, age))
+				alone = maxf(alone, smoothstep(0.1, 0.5, age))
+			"jambe":       # l'appui cède, il se rattrape sur l'autre jambe
+				var c := _swell(age, 0.10, 0.10, 0.28, 0.12)
+				gestes.drop += 0.19 * c
+				gestes.lean += -0.16 * x * c
+				gestes.bend += Vector3(0.34, 0, 0.10 * x) * c
+				_lower(0.18 * c)
+				if velocity > 0.5 and not gestes.at.is_empty():      # il boite : il s'affaisse quand cette jambe porte
+					var feet := [gestes.at.LFoot.origin.y, gestes.at.RFoot.origin.y]
+					var bears := smoothstep(0.0, 0.12 * _k, (feet[1] - feet[0]) * x)
+					gestes.drop += 0.07 * bears
+					gestes.bend += Vector3(0.05, 0, -0.10 * x) * bears
+				if item == "couteau" and x > 0.0 and skel.get_bone_name(h.bone).contains("Thigh"):
+					_press("L", h, smoothstep(0.1, 0.4, age))
+			"bras":
+				gestes.bend += Vector3(0.06, -0.48 * x, 0) * away * e
+				gestes.jolt += Vector3(-0.15, -0.2 * x, 0) * away * e
+				if free and h.get("armed", false):      # penché sur son bras, il regarde sa main, puis le tireur
+					var c := _swell(age, 0.45, 1.2, 0.6, 0.6)
+					gestes.bend += Vector3(0.30, 0.12, -0.08) * c
+					gestes.drop += 0.05 * c
+					gestes.look = gestes.look.lerp(Vector3(-.1, 1.0, .5) * _k, _swell(age, 0.3, 0.7, 0.3))
+				var own := "L" if x > 0.0 else "R"
+				_fling(own, _swell(age, 0.07, 0.06, 0.2))
+				if own == "L":
+					gestes.hands.L = _between(gestes.hands.L, {}, smoothstep(0.1, 0.35, age))
+					alone = maxf(alone, smoothstep(0.1, 0.5, age))
+				elif free:       # bras blessé ramené contre lui, l'autre main dessus
+					gestes.hands.R = _between(gestes.hands.R, {"w": 1.0, "pos": Vector3(-.06, 1.10, .24) * _k, "f": Vector3(.8, .1, .55).normalized(),
+						"k": Vector3(-.3, .9, .3).normalized(), "elbow": Vector3(-.5, 1.02, -.05) * _k, "curl": 0.5, "index": 0.45}, smoothstep(0.15, 0.55, age))
+					gestes.hands.L = _between(gestes.hands.L, {"w": 1.0, "pos": Vector3(.09, 1.12, .27) * _k, "f": Vector3(-1, .1, .15).normalized(),
+						"k": Vector3(.1, 1, .1).normalized(), "elbow": Vector3(.52, 1.0, -.05) * _k, "curl": 0.4, "index": 0.35}, smoothstep(0.0, 0.25, age))
+					_press("L", h, smoothstep(0.3, 0.6, age))
+	if item == "arme" and quit_at == INF and gestes.hands.R.has("pos"):
+		gestes.hands.R.pos += Vector3(-.09, .02, .12) * _k * alone
+		gestes.hands.R.elbow += Vector3(.02, .13, .05) * _k * alone
+		gestes.bend.y += 0.22 * alone
+
+## Fait descendre les mains qui visent ou tendent quelque chose.
+func _lower(by: float) -> void:
+	for s in gestes.hands:
+		if gestes.hands[s].has("pos"):
+			gestes.hands[s].pos += Vector3(0, -by, -0.4 * by)
+
+## Bras rejeté en arrière.
+func _fling(s: String, u: float) -> void:
+	if u < 0.01 or gestes.at.is_empty():
+		return
+	var x := -1.0 if s == "R" else 1.0
+	var hand: Transform3D = gestes.at[s + "Hand"]
+	var ax := gestes.hand_axes(s, hand.basis)
+	var arm: Dictionary = gestes.hands[s]
+	if not arm.has("pos") or arm.w < 0.05:
+		arm = {"w": 0.0, "f": ax.x, "k": ax.y, "curl": 0.4, "index": 0.4}
+	arm = arm.duplicate()
+	gestes.hands[s] = _between(arm if arm.has("pos") else {}, {"w": 1.0, "pos": Vector3(x * .42, 1.02, -.30) * _k, "f": Vector3(x * .3, -.75, -.5).normalized(),
+		"k": Vector3(-x * .3, -.4, .8).normalized(), "elbow": Vector3(x * .55, 1.15, -.45) * _k, "curl": 0.4, "index": 0.3}, u)
+
+## Vitesses ajoutées au départ de la chute, en m/s : tronc vers l'avant, vers le côté touché, bassin vers l'avant, genoux vers l'avant ;
+## puis tenue des muscles et temps qu'ils mettent à lâcher.
+const FALLS := {"net": [-0.6, 0.45, -0.2, 1.0, 0.0, 0.1], "arrière": [-1.1, 0.15, -0.5, 0.5, 0.25, 0.2], "avant": [1.7, 0.1, 1.2, 0.0, 0.5, 0.35],
+	"côté": [-0.1, 1.0, 0.0, 0.7, 0.25, 0.2], "genoux": [-0.2, 1.9, -0.6, 0.0, 0.15, 0.3]}
+
+func _fall_step(delta: float) -> void:
+	if gestes.body == null:
+		gestes.body = _body()
+	gestes.body.advance(delta)
+	anim.speed_scale = 0.0
+	for s in gestes.hands:      # les doigts se desserrent
+		var c: Dictionary = gestes.hands[s]
+		if c.has("curl"):
+			c.grip = maxf(c.get("grip", 0.0), c.w) * (1.0 if s == "R" and Tracker.now() < _drop_at else exp(-delta / 0.12))
+			c.w = 0.0
+
+## Corps qui part de la posture affichée, avec son élan et une poussée selon la façon de tomber.
+func _body() -> Chute:
+	var last: Array = _history[-1]
+	var old := _earlier()
+	var b := Chute.new(gestes.rest, _k, _skin.trunk, scale.x)
+	var f: Array = FALLS[_way]
+	b.tone = f[4]
+	b.fade = f[5]
+	b.near = NEAR
+	b.bent = int(_side < 0.0)
+	b.start(gestes.named(last[1]), last[2], gestes.named(old[1]), old[2], maxf(last[0] - old[0], 0.001))
+	var turn := global_basis.orthonormalized()
+	var ahead := 0.3 if _ground_speed() > 1.5 else 1.0      # en course, l'élan suffit
+	b.push([Chute.SL, Chute.SR, Chute.N, Chute.CF, Chute.CB, Chute.H, Chute.W], turn * Vector3(_side * f[1], 0, f[0] * ahead))
+	b.push([Chute.HL, Chute.HR, Chute.PF, Chute.PB], turn * Vector3(_side * f[1] * 0.6, 0, f[2] * ahead))
+	b.push([Chute.KL, Chute.KR], turn * Vector3(0, 0, f[3]))
+	var h: Dictionary = _hurts[-1] if _hurts else {"back": true}
+	if not h.back and h.zone in ["thorax", "ventre"] and _way != "net":
+		b.clutch(h.rest, h.zone == "ventre")
+	return b
 
 ## Appelé une fois la pose finale connue : objet en main, marques d'impact, historique.
 func _after_pose() -> void:
@@ -350,17 +591,19 @@ func _after_pose() -> void:
 		_history.pop_front()
 	if held.has(item) and held[item].visible:
 		var o: Node3D = held[item]
-		if down() and now - fall_at > 0.12:      # l'objet lâché tombe au sol et y reste
-			var world: Transform3D = o.global_transform
-			if _drop_from == Vector3.INF:
-				_drop_from = world.origin
-				_drop_push = Vector3(-position.x, 0, -position.z).normalized() * velocity * 0.8
-			var g := now - fall_at - 0.12
-			var y := maxf(_drop_from.y - 4.9 * g * g, 0.02)
-			var flat := smoothstep(_drop_from.y, 0.02, y)
+		if now >= _drop_at:      # l'objet lâché tombe au sol et y reste
+			if _drop_push == Vector3.INF:
+				_drop_from = o.global_transform.orthonormalized()
+				_drop_push = ((_drop_from.origin - _held_then[1]) / maxf(now - _held_then[0], 0.001)).limit_length(3.0) if _held_then else Vector3.ZERO
+			var g := now - _drop_at
+			var high := maxf(_drop_from.origin.y - 0.02, 0.0)
+			var land := (_drop_push.y + sqrt(_drop_push.y * _drop_push.y + 19.6 * high)) / 9.8
+			var y := high + _drop_push.y * g - 4.9 * g * g if g < land else 0.9 * (g - land) - 4.9 * (g - land) * (g - land)      # un petit rebond
+			var flat := Quaternion(Vector3.UP, 0.7) * Quaternion(Vector3.BACK, PI / 2)
 			o.top_level = true
-			o.global_transform = Transform3D(Basis(Quaternion(world.basis.orthonormalized()).slerp(Quaternion(Vector3.UP, 0.7) * Quaternion(Vector3.BACK, PI / 2), flat)),
-				Vector3(_drop_from.x, y, _drop_from.z) + _drop_push * minf(g, sqrt(_drop_from.y / 4.9)))
+			var slid := _drop_push * minf(g, land + 0.18)
+			o.global_transform = Transform3D(Basis(Quaternion(_drop_from.basis).slerp(flat, minf(g / land, 1.0))),
+				Vector3(_drop_from.origin.x + slid.x, 0.02 + maxf(y, 0.0), _drop_from.origin.z + slid.z))
 		else:
 			var h: Transform3D = poses[skel.find_bone("Bip01 R Hand")]
 			var ax := gestes.hand_axes("R", h.basis)
@@ -372,8 +615,9 @@ func _after_pose() -> void:
 				o.transform = Transform3D(Basis(ax.y.cross(ax.x), ax.y, ax.x), h.origin + ax.x * .075 * _k + palm * .032 + ax.y * .012)
 			else:
 				o.transform = Transform3D(Basis(ax.x.cross(-palm), ax.x, -palm), h.origin + ax.x * .125 * _k + palm * .030)
-	for m in _marks:
-		m.node.transform = poses[m.bone] * m.local
+			_held_then = [now, o.global_position]
+	if not _marks.is_empty():
+		_show_marks()
 
 ## Vrai dès que l'objet dépasse du corps, vu depuis l'œil. Calcul exact sur la silhouette, donc à ne pas faire à chaque image.
 func exposed(eye: Vector3) -> bool:
@@ -414,6 +658,7 @@ func muzzle() -> Vector3:
 
 # --- impact -----------------------------------------------------------------------
 
+## Garde la peau au repos pour les impacts, et la donne aussi au moteur (CUSTOM0) : les traces s'y repèrent et suivent le corps.
 func _prepare_skin() -> void:
 	var binds := []
 	for i in _mesh.skin.get_bind_count():
@@ -423,33 +668,44 @@ func _prepare_skin() -> void:
 		binds.append([b, _mesh.skin.get_bind_pose(i)])
 	_skin.binds = binds
 	_skin.surfaces = []
+	var upright: Transform3D = skel.get_bone_global_rest(binds[0][0]) * binds[0][1]
+	var mesh := ArrayMesh.new()
 	for s in _mesh.mesh.get_surface_count():
 		var a := _mesh.mesh.surface_get_arrays(s)
-		_skin.surfaces.append({"v": a[Mesh.ARRAY_VERTEX], "b": a[Mesh.ARRAY_BONES], "w": a[Mesh.ARRAY_WEIGHTS], "i": a[Mesh.ARRAY_INDEX]})
+		var rest: PackedVector3Array = upright * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+		_skin.surfaces.append({"v": a[Mesh.ARRAY_VERTEX], "rest": rest, "b": a[Mesh.ARRAY_BONES], "w": a[Mesh.ARRAY_WEIGHTS], "i": a[Mesh.ARRAY_INDEX]})
+		a[Mesh.ARRAY_CUSTOM0] = rest.to_byte_array().to_float32_array()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	_mesh.mesh = mesh
+	_skin.trunk = [0.0, 0.0, 0.0, 0.0]      # avant et arrière du bassin, puis du thorax : le corps à terre repose dessus
+	for s in _skin.surfaces:
+		for v: Vector3 in s.rest:
+			var part := 0 if v.y > 0.86 * _k and v.y < 1.0 * _k else (2 if v.y > 1.2 * _k and v.y < 1.42 * _k else -1)
+			if part >= 0 and absf(v.x) < 0.1 * _k:
+				_skin.trunk[part] = maxf(_skin.trunk[part], v.z)
+				_skin.trunk[part + 1] = minf(_skin.trunk[part + 1], v.z)
 
 ## Côté touché : +1 à la gauche du personnage, -1 à sa droite.
-func _side(bone: int, p: Vector3) -> float:
+func _side_of(bone: int, p: Vector3) -> float:
 	var n := skel.get_bone_name(bone)
 	if n.contains(" L "):
 		return 1.0
 	return -1.0 if n.contains(" R ") else signf(p.x - gestes.at.Spine2.origin.x + 0.0001)
 
-func zone_of(bone: int) -> String:
+## Zone d'un point de la peau, d'après l'os qui le porte et sa hauteur debout, au repos.
+func zone_of(bone: int, y: float) -> String:
 	var n := skel.get_bone_name(bone)
-	var b := bone
-	while b >= 0:
-		if skel.get_bone_name(b) == "Bip01 Head":
-			return "tête"
-		b = skel.get_bone_parent(b)
-	if n == "Bip01 Neck":
-		return "tête"
 	for k in ["UpperArm", "Forearm", "Hand", "Finger"]:
 		if n.contains(k):
 			return "bras"
-	for k in ["Thigh", "Calf", "Foot", "Toe"]:
-		if n.contains(k):
-			return "jambe"
-	return "torse"
+	y /= _k
+	if y > 1.51 or n == "Bip01 Neck":
+		return "tête"
+	if y > 1.25:
+		return "thorax"
+	if y > 1.03:
+		return "ventre"
+	return "bassin" if y > 0.82 else "jambe"
 
 ## Sommets du corps pour une pose donnée, par surface, dans le repère du squelette.
 func _skinned(poses: Array) -> Array:
@@ -475,7 +731,7 @@ func _skinned(poses: Array) -> Array:
 	return res
 
 ## Rayon (repère monde) contre la silhouette telle qu'elle était affichée à l'instant t. Vide si à côté.
-## Un tir qui traverse un bras puis le torse compte pour le torse.
+## Un tir qui traverse un bras puis la tête ou le tronc compte pour ce qui est derrière.
 func hit(origin: Vector3, dir: Vector3, t: float) -> Dictionary:
 	if _history.is_empty():
 		return {}
@@ -492,31 +748,101 @@ func hit(origin: Vector3, dir: Vector3, t: float) -> Dictionary:
 	var best := {}
 	for k in skinned.size():
 		var out: PackedVector3Array = skinned[k]
+		var rest: PackedVector3Array = _skin.surfaces[k].rest
 		var bones: PackedInt32Array = _skin.surfaces[k].b
 		var weights: PackedFloat32Array = _skin.surfaces[k].w
 		var idx: PackedInt32Array = _skin.surfaces[k].i
 		var n := bones.size() / out.size()
 		for f in range(0, idx.size(), 3):
-			var r = Geometry3D.ray_intersects_triangle(o, d, out[idx[f]], out[idx[f + 1]], out[idx[f + 2]])
+			var a := out[idx[f]]
+			var b := out[idx[f + 1]]
+			var c := out[idx[f + 2]]
+			var r = Geometry3D.ray_intersects_triangle(o, d, a, b, c)
 			if r == null:
 				continue
-			var i := idx[f]
+			var share := Geometry3D.get_triangle_barycentric_coords(r, a, b, c)
+			var i := idx[f + share.max_axis_index()]
 			var top := i * n
 			for j in range(i * n, i * n + n):
 				if weights[j] > weights[top]:
 					top = j
 			var bone: int = _skin.binds[bones[top]][0]
-			var c := {"zone": zone_of(bone), "bone": bone, "dist": o.distance_to(r), "local": poses[bone].affine_inverse() * (r as Vector3), "world": place * (r as Vector3), "side": _side(bone, r)}
-			var better: bool = best.is_empty() or (c.zone in EFFECTIVE and best.zone not in EFFECTIVE)
-			if better or ((c.zone in EFFECTIVE) == (best.zone in EFFECTIVE) and c.dist < best.dist):
-				best = c
+			var still := rest[idx[f]] * share.x + rest[idx[f + 1]] * share.y + rest[idx[f + 2]] * share.z
+			var h := {"zone": zone_of(bone, still.y), "bone": bone, "dist": o.distance_to(r), "rest": still, "at": r, "normal": (b - a).cross(c - a).normalized()}
+			var better: bool = best.is_empty() or (h.zone in EFFECTIVE and best.zone not in EFFECTIVE)
+			if better or ((h.zone in EFFECTIVE) == (best.zone in EFFECTIVE) and h.dist < best.dist):
+				best = h
+	if best.is_empty():
+		return best
+	var pose: Transform3D = poses[best.bone]
+	best.local = pose.affine_inverse() * (best.at as Vector3)
+	best.normal = pose.basis.orthonormalized().inverse() * (best.normal * -signf((best.normal as Vector3).dot(d)))
+	best.world = place * (best.at as Vector3)
+	best.side = _side_of(best.bone, best.at)
+	best.back = d.z > 0.0      # touché de dos
+	best.part = "haut" if skel.get_bone_name(best.bone).contains("UpperArm") else "main"      # pour un bras : haut, ou main et avant-bras
+	best.armed = best.zone == "bras" and best.side < 0.0 and held.has(item) and held[item].visible and _drop_at == INF
 	return best
 
-## Marque discrète à l'endroit touché, qui suit le corps.
+# --- traces -----------------------------------------------------------------------
+
+const MARKS := 8           # au plus, les plus récentes
+const BLOOD := Color("430c09")
+const PLAIN := Color("191715")      # sans traces de sang : simple point sombre
+const SPREAD := 0.55       # s, la tache s'étend aux deux tiers
+
+## Montre un impact rendu par hit() : trace sur la peau et petite brume, ou poussière neutre sans traces de sang.
+func show_hit(h: Dictionary, dir: Vector3, decor: Decor) -> void:
+	mark(h)
+	if Session.blood:
+		_mist(h.world, -dir)
+	else:
+		decor.puff(h.world, -dir, Color("8d8782"))
+
+## Trace à l'endroit touché ; elle suit la peau.
 func mark(h: Dictionary) -> void:
-	var m := Decor.hole(0.022, Color("2a0806"))
-	add_child(m)
-	var pose: Transform3D = _history[-1][1][h.bone]
-	var facing := Transform3D(Basis.IDENTITY, pose * (h.local as Vector3) + Vector3(0, 0, 0.012))
-	_marks.append({"node": m, "bone": h.bone, "local": pose.affine_inverse() * facing})
-	m.transform = facing
+	var size := 0.013
+	if Session.blood and h.zone != "tête":
+		size = _rng.randf_range(0.028, 0.036) if h.zone != "bras" else 0.022
+	_marks.append({"rest": h.rest, "size": size, "t": Tracker.now()})
+	if _marks.size() > MARKS:
+		_marks.pop_front()
+	_stains.set_shader_parameter("tint", BLOOD if Session.blood else PLAIN)
+	_show_marks()
+
+func _show_marks() -> void:
+	var now := Tracker.now()
+	var a := PackedVector4Array()
+	for m in _marks:
+		var r: float = lerpf(0.010, m.size, 1.0 - exp(-maxf(now - m.t, 0.0) / SPREAD))
+		a.append(Vector4(m.rest.x, m.rest.y, m.rest.z, r))
+	_stains.set_shader_parameter("count", a.size())
+	a.resize(MARKS)
+	_stains.set_shader_parameter("mark", a)
+
+## Petite brume à l'impact, brève et peu dense.
+func _mist(at: Vector3, normal: Vector3) -> void:
+	var c := CPUParticles3D.new()
+	c.one_shot = true
+	c.explosiveness = 1.0
+	c.amount = 9
+	c.lifetime = .32
+	c.direction = normal
+	c.spread = 38
+	c.gravity = Vector3(0, -1.5, 0)
+	c.initial_velocity_min = .2
+	c.initial_velocity_max = 1.0
+	c.scale_amount_min = .6
+	c.scale_amount_max = 1.5
+	var q := Decor.hole(.03, BLOOD)
+	var m: StandardMaterial3D = q.material_override
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	(m.albedo_texture as GradientTexture2D).gradient.colors = PackedColorArray([Color(BLOOD, .30), Color(BLOOD, .20), Color(BLOOD, .08), Color(BLOOD, 0)])
+	c.mesh = q.mesh
+	c.material_override = m
+	q.free()
+	c.top_level = true
+	c.position = at
+	add_child(c)
+	c.emitting = true
+	c.finished.connect(c.queue_free)
