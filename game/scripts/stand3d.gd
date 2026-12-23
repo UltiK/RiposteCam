@@ -276,5 +276,6 @@ func _draw() -> void:
 	text("%d / %d" % [mini(rounds.size() + int(not cur.is_empty()), count), count], Vector2(50, 70), 34, Color(1, 1, 1, .7))
 	if rounds.is_empty() and cur.is_empty():
 		banner(intro, size.y * .12)
+		centered("L : laser" + ("     T : lampe torche" if _decor.night else ""), size.y * .12 + 70, 28)
 	_hud()
 	tracking_banner()
