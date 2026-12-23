@@ -802,8 +802,8 @@ func show_hit(h: Dictionary, dir: Vector3, decor: Decor) -> void:
 ## Trace à l'endroit touché ; elle suit la peau.
 func mark(h: Dictionary) -> void:
 	var size := 0.013
-	if Session.blood and h.zone != "tête":
-		size = _rng.randf_range(0.028, 0.036) if h.zone != "bras" else 0.022
+	if Session.blood:
+		size = {"tête": 0.007, "bras": 0.022}.get(h.zone, _rng.randf_range(0.028, 0.036))
 	_marks.append({"rest": h.rest, "size": size, "t": Tracker.now()})
 	if _marks.size() > MARKS:
 		_marks.pop_front()
@@ -814,7 +814,7 @@ func _show_marks() -> void:
 	var now := Tracker.now()
 	var a := PackedVector4Array()
 	for m in _marks:
-		var r: float = lerpf(0.010, m.size, 1.0 - exp(-maxf(now - m.t, 0.0) / SPREAD))
+		var r: float = lerpf(minf(0.010, m.size), m.size, 1.0 - exp(-maxf(now - m.t, 0.0) / SPREAD))
 		a.append(Vector4(m.rest.x, m.rest.y, m.rest.z, r))
 	_stains.set_shader_parameter("count", a.size())
 	a.resize(MARKS)

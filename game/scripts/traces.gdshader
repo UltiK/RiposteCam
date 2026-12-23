@@ -44,7 +44,7 @@ void fragment() {
 		discard;
 	}
 	ALBEDO = tint;
-	ROUGHNESS = 0.6;
-	SPECULAR = 0.3;
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.0;
 	ALPHA = 0.9 * a;
 }
