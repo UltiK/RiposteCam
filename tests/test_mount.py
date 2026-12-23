@@ -19,7 +19,7 @@ def test_pli_et_champ_retrouves():
     fold, margin, fov, err = fit(seen, cam.size)
     print(f"pli {fold:.1f}, marge {margin:.1f}, champ {fov:.1f}, écart {err:.2f} px")
     assert abs(fold - 100) < 1 and abs(margin - 7.2) < 0.3 and abs(fov - 57.5) < 2
-    measured = MarkerTracker(Camera.from_fov(1620, 1080, fov), tags_for(fold, margin))
+    measured = MarkerTracker(Camera.from_fov(1620, 1080, fov), fold, margin)
     assert sum(measured.track(g) is not None for g in images) >= len(seen)
 
 

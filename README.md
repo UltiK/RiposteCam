@@ -20,7 +20,7 @@ Installez aussi [Godot 4.4](https://godotengine.org/download). Sur un PC Nvidia,
 | Commande | Rôle |
 |---|---|
 | `ripostecam verifier` | Teste caméra, micro et réseau embarqué ; déclenche les demandes d'autorisation |
-| `ripostecam support` | Mesure le pli réel de la planche et le champ de la caméra. À faire après chaque montage, avant la calibration ; accepte aussi une vidéo filmée par la même caméra |
+| `ripostecam support` | Mesure le champ de la caméra et le pli de la planche. À faire une fois par caméra, avant la calibration ; accepte aussi une vidéo filmée par la même caméra |
 | `ripostecam live` | Séance guidée de 2 min 20 : enregistre image et son, puis les analyse |
 | `ripostecam analyser <dossier>` | Relance l'analyse d'une séance |
 | `ripostecam jouer` | Lance le suivi, à garder ouvert pendant que le stand tourne |
@@ -42,16 +42,31 @@ indique les séances faites avec le laser.
 
 ## Deux modes de suivi
 
-- **Marqueurs** : planche `docs/marqueurs-a4.pdf` montée comme sur `docs/montage-marqueurs.png`. Le plus précis.
+- **Marqueurs** : planche `docs/marqueurs-a4.pdf` montée comme sur `docs/montage-marqueurs.png`. Le plus précis. Le carton peut
+  s'ouvrir ou se refermer de quelques degrés avec le temps : le suivi s'y adapte seul.
 - **Photo** : sans rien sur l'arme. Réseau entraîné sur un modèle 3D texturé avec les photos de l'arme.
 - **Auto** : marqueurs s'ils sont visibles ; la photo ne prend le relais que si sa calibration est bonne (moins de 5 cm d'erreur).
+
+## Calibration
+
+Mettez-vous à votre place de tir, au calme. Cinq tirs à sec apprennent le son de l'arme, puis neuf tirs sur cibles règlent la visée
+et complètent l'apprentissage du son. L'écran indique si la caméra voit l'arme et pourquoi un bruit est écarté.
+
+- Le programme prend le micro de l'ordinateur, même si un casque sans fil est connecté : loin de l'arme, son micro étouffe le
+  claquement et le transmet en retard. Pour en choisir un autre, mettez son numéro dans `microphone`, dans `config.json`.
+- Chaque micro garde son propre apprentissage.
+- Des tirs ne passent pas : mettez « Sensibilité du micro » sur Haute. Des bruits passent pour des tirs : sur Basse.
+- « Vue 2D » montre chaque tir reconnu et chaque bruit écarté, avec la raison.
+- Le son de la dernière calibration reste sur l'ordinateur, dans `data/calibration/son.wav`.
 
 ## Du clic à la détonation
 
 Une pression s'entend en deux temps : le déclic de la gâchette, puis le chien, plus fort. Le tir est reconnu à son niveau, à son
-attaque et à la forme de son spectre, appris sur huit tirs à sec.
+attaque et à son timbre.
 
-1. Environ 5 ms après le claquement, le suivi annonce le tir ; le stand joue la détonation aussitôt, sans attendre l'image suivante.
+1. Environ 5 ms après un claquement net, le suivi annonce le tir ; le stand joue la détonation aussitôt, sans attendre l'image
+   suivante. Si le claquement est seulement plausible (vous avez reculé, l'arme est tournée), il attend 34 ms de vérifier que le
+   son s'éteint comme un choc. Quand l'arme ne vise pas l'écran, seul un claquement net compte.
 2. L'impact suit 30 à 60 ms plus tard, dès qu'une image de la caméra montre où l'arme pointait à l'instant du tir. Une caméra à
    60 images/s réduit ce délai.
 
@@ -82,24 +97,34 @@ Douze manches, une personne à la fois : elle sort une arme, sort un téléphone
 - La tête arrête la menace ; au torse, il faut 1 à 3 impacts, sans que vous le sachiez. Bras et jambes ne l'arrêtent pas.
   Chaque impact la fait plier et retarde son tir, prévu 1,5 à 2,2 s après avoir montré l'arme.
 - Un tir plus de 0,5 s après la chute est compté « de trop ».
-- Avec des haut-parleurs, le micro ignore 0,2 s après chaque détonation. Un casque filaire évite cette coupure : réglez
-  « Son du jeu » sur Casque. Évitez le sans-fil : il ajoute 150 à 250 ms de retard au son.
+- Avec des haut-parleurs, le micro ignore 0,2 s après chaque détonation et devient plus exigeant pendant que la douille tinte. Un
+  casque filaire évite cette coupure : réglez « Son du jeu » sur Casque. Évitez le sans-fil : il ajoute 150 à 250 ms de retard au son.
 - Origine et licences des personnages et des sons : `game/assets/CREDITS.md`.
 
 ## Attaque au couteau
 
-Dix manches, arme au holster ou canon baissé : l'attaque ne part que si l'arme est hors de l'écran depuis un moment.
-Sept agresseurs sortent un couteau et courent vers vous, à 5 à 6,5 m/s ; trois passants lèvent les mains ou sortent un téléphone.
+Arme au holster ou canon baissé : l'attaque ne part que si l'arme est hors de l'écran depuis un moment. Sept agresseurs sortent un
+couteau et courent vers vous ; deux ou trois passants lèvent les mains ou sortent un téléphone.
 
-- Départ à 10 m, puis 1 m de moins après un succès et 1 m de plus après un contact (entre 5 et 16 m).
-- Le bilan donne le temps pour remettre l'arme en ligne, le premier impact, l'arrêt et le départ le plus court réussi.
+| Niveau | Premier départ | Couteau montré avant la course | Course | Impacts au torse | Temps pour réagir |
+|---|---|---|---|---|---|
+| Découverte | 14 m | 1 s | lente | 1 | 4 à 6 s |
+| Entraînement | 13 m | 0,4 s | réelle, 5 à 6,5 m/s | 1 ou 2 | 2 à 3 s |
+| Réel | 10 m | 0 s | réelle | 1 à 3 | 1 à 2 s |
+
+- Le départ avance de 1 m après un succès et recule de 1 m après un contact. Le niveau est gardé d'une séance à l'autre.
+- Le bilan donne le temps pour remettre l'arme en ligne, le premier impact, l'arrêt et le départ le plus court réussi. Il conseille le
+  niveau suivant dès 5 attaques arrêtées sur 7 sans tir à tort, le précédent en dessous de 2.
 - Sur un petit écran le champ est élargi à 38° pour garder l'agresseur dans l'image : il paraît donc plus loin qu'en vrai.
 
 ## Développement
 
 - Tests : `pip install -e ".[dev]"` puis `python -m pytest -s`
 - Tests du stand : `godot --headless --path game --script tests.gd`
-- Séance jouée par un tireur automatique (environ 50 s) : `godot --path game res://essais/seances.tscn -- decision` (ou `assaut`, suivi au besoin d'un lieu : `parking`)
+- Séance jouée par un tireur automatique (environ 50 s) : `godot --path game res://essais/seances.tscn -- decision` (ou `assaut`), suivi au
+  besoin d'un lieu (`parking`) et d'un niveau (`decouverte` ; `reel` par défaut)
+- Capture d'un écran : `godot --path game -- --ecran=preparation --exercice=assaut --niveau=reel --capture=sortie.png:3` ; pour un bilan,
+  `--ecran=debrief --seance=fichier.json`
 - Vue d'un lieu avec des personnages : `godot --path game res://essais/lieu.tscn -- sortie.png parking torche=.6,.4 male_adult_05:arme:.5:6`
 - Planche d'images d'un geste : `godot --path game res://essais/planche.tscn -- sortie.png male_adult_05:arme:0:0:.13::`
 - Stand sans caméra : `python tools/fake_tracker.py`

@@ -18,7 +18,7 @@ func _ready() -> void:
 			_log("TIR entendu, arme non vue", ACCENT))
 	Tracker.message.connect(func(m):
 		if m.get("type") == "noise":
-			_log("Bruit ignoré (ressemblance %.2f)" % m.similarity, MUTED)
+			_log("Bruit écarté : %s (%+d dB par rapport à vos tirs)" % [m.why, m.gap], MUTED)
 		elif m.get("type") == "aim" and m.valid and m.source != was_source:
 			was_source = m.source
 			_log("Suivi par %s" % m.source, INK))
@@ -70,7 +70,8 @@ func _draw() -> void:
 		text(e[0] + "  " + e[1], Vector2(40, y), 22, e[2])
 		y += 30
 	var st: Dictionary = Tracker.status
-	var info := "Souris (suivi non lancé)" if not Tracker.connected else "%d images/s   calcul %.1f ms" % [st.get("fps", 0), st.get("compute_ms", 0.0)]
+	var info := "Souris (suivi non lancé)" if not Tracker.connected else "%d images/s   calcul %.1f ms" % [st.get("fps", 0), st.get("compute_ms", 0.0)] \
+		+ ("   coupures du son %d" % st.sound_lost if st.get("sound_lost", 0) else "")
 	text(info, Vector2(40, size.y - 40), 24, MUTED)
 	text("Espace : effacer", Vector2(size.x - 260, size.y - 40), 24, MUTED)
 	_skeleton(st.get("body", {}), Rect2(size.x - 380, 40, 340, 191))

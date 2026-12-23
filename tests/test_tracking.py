@@ -6,7 +6,7 @@ from ripostecam.aim import AimHistory
 from ripostecam.calibration import default_calibration, solve
 from ripostecam.geometry import Camera, Pose, aim_pose, camera_in_screen, hit_screen
 from ripostecam.marker import MarkerTracker
-from ripostecam.weapon import DICT, chevron, marker_sheet
+from ripostecam.weapon import DICT, chevron, marker_sheet, tags_for
 from scene import render
 
 CAM = Camera.from_fov(1920, 1080, 70)
@@ -34,6 +34,44 @@ def test_marqueurs_bout_en_bout(distance, limit_cm):
     med = 100 * np.median(err)
     print(f"{distance} m : {len(err)}/25 images, médiane {med:.2f} cm, p95 {100 * np.percentile(err, 95):.2f} cm")
     assert len(err) == 25 and med < limit_cm
+
+
+def readings(rng, *shapes):
+    """Coins lus par la caméra pendant que l'arme bouge ; une forme de planche (pli, marge) par image."""
+    screen = camera_in_screen((0, -0.45, 0), 8)
+    for shape in shapes:
+        muzzle = np.array([0.05, -0.05, -1.5]) + rng.uniform(-0.1, 0.1, 3)
+        weapon = screen.inv() @ aim_pose(muzzle, rng.uniform([-0.5, -0.28], [0.5, 0.28]), rng.uniform(-5, 5))
+        yield weapon, {i: CAM.project(weapon.apply(c)) + rng.normal(0, 0.25, (4, 2)) for i, c in tags_for(*shape).items()}
+
+
+def turned(a, b):
+    """Degrés entre deux canons."""
+    return np.degrees(np.arccos(np.clip(a.R[:, 2] @ b.R[:, 2], -1, 1)))
+
+
+def test_planche_mal_pliee_suivie_des_la_premiere_image():
+    rng, tracker = np.random.default_rng(6), MarkerTracker(CAM)
+    err = [turned(tracker.locate(found), weapon) for weapon, found in readings(rng, *[(100, 7.5)] * 60)]
+    print(f"planche à 100° crue à 90° : mesurée {tracker.shape.round(1)}, canon à {np.median(err[30:]):.2f}°")
+    assert abs(tracker.shape[0] - 100) < 1 and abs(tracker.shape[1] - 7.5) < 0.5 and np.median(err[30:]) < 0.3
+
+
+def test_planche_qui_s_ouvre_en_cours_de_seance():
+    rng, tracker = np.random.default_rng(8), MarkerTracker(CAM)
+    lost = sum(tracker.locate(found) is None for _, found in readings(rng, *[(90, 6)] * 60, *[(97, 7)] * 90))
+    print(f"planche passée de 90 à 97° : mesurée {tracker.shape.round(1)}, {lost} images perdues sur 150")
+    assert lost == 0 and abs(tracker.shape[0] - 97) < 1
+
+
+def test_coin_mal_lu_ne_deforme_pas_la_planche():
+    rng, tracker = np.random.default_rng(9), MarkerTracker(CAM)
+    for k, (_, found) in enumerate(readings(rng, *[(94, 7)] * 90)):
+        if k >= 60 and k % 3 == 0:
+            found[k % 2][k % 4] += rng.choice([-1, 1], 2) * rng.uniform(6, 25)
+        tracker.locate(found)
+    print(f"un coin faux toutes les 3 images : planche mesurée {tracker.shape.round(1)}")
+    assert abs(tracker.shape[0] - 94) < 1 and abs(tracker.shape[1] - 7) < 0.5
 
 
 def test_calibration_retrouve_l_ecran_et_ecarte_un_tir_rate():
