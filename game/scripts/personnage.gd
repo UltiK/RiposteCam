@@ -48,6 +48,7 @@ var _rng := RandomNumberGenerator.new()
 var _drop_at := INF        # l'objet quitte sa main
 var _drop_from: Transform3D
 var _drop_push := Vector3.INF
+var _held_then := []       # instant et position de l'objet tenu à l'image précédente
 var _k := 1.0              # taille par rapport au personnage de référence
 var _mesh: MeshInstance3D
 var _history: Array = []   # [t, poses globales des os, transform du personnage]
@@ -142,8 +143,9 @@ func begin(what: String, hesitate: bool, rng: RandomNumberGenerator) -> void:
 	anim.play(IDLES[rng.randi() % IDLES.size()], 0.0)
 	anim.seek(rng.randf_range(0.0, 3.0), true)
 
-func fall(t: float) -> void:
-	_go_down({"zone": "thorax", "side": 1.0 if _rng.randf() < 0.5 else -1.0}, t)
+## way : façon de tomber imposée, voir FALLS ; au hasard sinon.
+func fall(t: float, way := "") -> void:
+	_go_down({"zone": "thorax", "side": 1.0 if _rng.randf() < 0.5 else -1.0}, t, way)
 
 func down() -> bool:
 	return fall_at < INF
@@ -166,39 +168,44 @@ func hurt(h: Dictionary, t: float) -> bool:
 		if item == "couteau":
 			give_up(t)
 	elif h.get("armed", false) and (h.part == "main" or _loose) and quit_at == INF:
-		give_up(t)
 		how = "désarmé"
+		give_up(t)
 	if how == "" and (down() or quit_at < INF):
 		how = "arrêté"
 	return how != ""
 
-## Il lâche ce qu'il tient et n'est plus une menace.
+## Il n'est plus une menace : il lâche ce qu'il tient, aussitôt s'il est touché au bras, sinon une fois la main baissée.
 func give_up(t: float) -> void:
 	if quit_at == INF:
 		quit_at = t
 		_hands_then = gestes.hands.duplicate(true)
-		_drop_at = minf(_drop_at, t + 0.06)
+		_drop_at = t + (0.06 if how == "désarmé" else 0.28)
 
 ## Chute définitive : la façon de tomber dépend de la zone, de l'élan et du hasard.
-func _go_down(h: Dictionary, t: float) -> void:
+func _go_down(h: Dictionary, t: float, way := "") -> void:
 	if down():
 		return
 	give_up(t)
 	fall_at = t
 	_tip_at = t
 	_side = h.side
+	var upright := velocity < 1.5 and kneel_at == INF
 	var x := _rng.randf()
-	if h.zone == "tête":
+	if way != "":
+		_way = way
+	elif h.zone == "tête":
 		_way = "net"
-	elif kneel_at < INF or velocity > 1.5:
+	elif not upright:
 		_way = "avant" if x < 0.5 else "côté"
 	elif h.zone == "thorax":
 		_way = "arrière" if x < 0.45 else ("côté" if x < 0.75 else "avant")
 	else:
-		_way = "genoux" if x < 0.6 else "côté"
-	if _way == "genoux":
+		_way = "genoux" if x < 0.6 else "avant"
+	if upright and _way in ["genoux", "avant"]:      # les genoux touchent le sol d'abord
 		kneel_at = t
-		_tip_at = t + _rng.randf_range(0.65, 1.0)
+		_tip_at = t + (_rng.randf_range(0.65, 1.0) if _way == "genoux" else 0.3)
+	else:
+		_drop_at = maxf(_drop_at, t + 0.5)
 
 ## Recul de sa propre arme.
 func recoil(t: float) -> void:
@@ -417,6 +424,7 @@ func _press(s: String, h: Dictionary, u: float, shift := Vector3.ZERO) -> void:
 
 ## Réaction à chaque impact : franche au début, puis ce qu'il en reste.
 func _react(now: float) -> void:
+	var alone := 0.0      # l'arme n'est plus tenue que d'une main
 	for h in _hurts:
 		var age: float = now - h.t
 		var e := _shock(age)
@@ -437,6 +445,7 @@ func _react(now: float) -> void:
 				gestes.drop += 0.05 * c
 				_lower(0.16 * e + 0.10 * c)
 				_press("L", h, c)
+				alone = maxf(alone, c)
 			"ventre":      # plié en deux, main au ventre ; il ne se redresse pas complètement
 				var c := _swell(age, 0.14, 0.5, 0.5, 0.45)
 				gestes.bend += Vector3(0.66, 0.12 * x, 0) * c
@@ -444,6 +453,7 @@ func _react(now: float) -> void:
 				gestes.drop += 0.10 * c
 				_lower(0.28 * _swell(age, 0.14, 0.25, 0.3))
 				_press("L", h, smoothstep(0.05, 0.25, age))
+				alone = maxf(alone, smoothstep(0.1, 0.5, age))
 				if free:
 					_press("R", h, smoothstep(0.1, 0.35, age), Vector3(0, -0.07, 0.02))
 			"bassin":
@@ -452,6 +462,7 @@ func _react(now: float) -> void:
 				gestes.lean += -0.10 * x * c
 				_lower(0.30 * _swell(age, 0.12, 0.3, 0.3))
 				_press("L", h, smoothstep(0.1, 0.4, age))
+				alone = maxf(alone, smoothstep(0.1, 0.5, age))
 			"jambe":       # l'appui cède, il se rattrape sur l'autre jambe
 				var c := _swell(age, 0.10, 0.10, 0.28, 0.12)
 				gestes.drop += 0.19 * c
@@ -465,10 +476,15 @@ func _react(now: float) -> void:
 				_fling(own, _swell(age, 0.07, 0.06, 0.2))
 				if own == "L":
 					gestes.hands.L = _between(gestes.hands.L, {}, smoothstep(0.1, 0.35, age))
+					alone = maxf(alone, smoothstep(0.1, 0.5, age))
 				elif free:       # bras blessé ramené contre lui, l'autre main dessus
 					gestes.hands.R = _between(gestes.hands.R, {"w": 1.0, "pos": Vector3(-.06, 1.10, .24) * _k, "f": Vector3(.8, .1, .55).normalized(),
 						"k": Vector3(-.3, .9, .3).normalized(), "elbow": Vector3(-.5, 1.02, -.05) * _k, "curl": 0.5, "index": 0.45}, smoothstep(0.15, 0.55, age))
 					_press("L", h, smoothstep(0.3, 0.7, age))
+	if item == "arme" and quit_at == INF and gestes.hands.R.has("pos"):
+		gestes.hands.R.pos += Vector3(-.09, .02, .12) * _k * alone
+		gestes.hands.R.elbow += Vector3(.02, .13, .05) * _k * alone
+		gestes.bend.y += 0.22 * alone
 
 ## Fait descendre les mains qui visent ou tendent quelque chose.
 func _lower(by: float) -> void:
@@ -492,18 +508,19 @@ func _fling(s: String, u: float) -> void:
 
 ## Vitesses ajoutées au départ de la chute, en m/s : tronc vers l'avant, vers le côté touché, bassin vers l'avant, genoux vers l'avant ;
 ## puis tenue des muscles et temps qu'ils mettent à lâcher.
-const FALLS := {"net": [0.0, 0.15, 0.0, 1.0, 0.0, 0.1], "arrière": [-1.1, 0.15, -0.5, 0.5, 0.25, 0.2], "avant": [0.7, 0.1, 0.8, 1.3, 0.25, 0.2],
-	"côté": [-0.1, 1.0, 0.0, 0.7, 0.25, 0.2], "genoux": [0.1, 0.9, 0.0, 0.0, 0.15, 0.3]}
+const FALLS := {"net": [-0.6, 0.45, -0.2, 1.0, 0.0, 0.1], "arrière": [-1.1, 0.15, -0.5, 0.5, 0.25, 0.2], "avant": [1.7, 0.1, 1.2, 0.0, 0.5, 0.35],
+	"côté": [-0.1, 1.0, 0.0, 0.7, 0.25, 0.2], "genoux": [-0.2, 1.9, -0.6, 0.0, 0.15, 0.3]}
 
 func _fall_step(delta: float) -> void:
 	if gestes.body == null:
 		gestes.body = _body()
 	gestes.body.advance(delta)
 	anim.speed_scale = 0.0
-	for s in gestes.hands:
-		if gestes.hands[s].has("w"):
-			gestes.hands[s].w *= exp(-delta / 0.08)
-			gestes.hands[s].erase("grip")
+	for s in gestes.hands:      # les doigts se desserrent
+		var c: Dictionary = gestes.hands[s]
+		if c.has("curl"):
+			c.grip = maxf(c.get("grip", 0.0), c.w) * (1.0 if s == "R" and Tracker.now() < _drop_at else exp(-delta / 0.12))
+			c.w = 0.0
 
 ## Corps qui part de la posture affichée, avec son élan et une poussée selon la façon de tomber.
 func _body() -> Chute:
@@ -512,15 +529,17 @@ func _body() -> Chute:
 	for h in _history:
 		if last[0] - h[0] > 0.045:
 			old = h
-	var b := Chute.new(gestes.rest, _k)
+	var b := Chute.new(gestes.rest, _k, _skin.trunk)
 	var f: Array = FALLS[_way]
 	b.tone = f[4]
 	b.fade = f[5]
 	b.near = NEAR
+	b.bent = int(_side < 0.0)
 	b.start(gestes.named(last[1]), last[2], gestes.named(old[1]), old[2], maxf(last[0] - old[0], 0.001))
 	var turn := global_basis
-	b.push([Chute.SL, Chute.SR, Chute.N, Chute.CF, Chute.CB, Chute.H, Chute.W], turn * Vector3(_side * f[1], 0, f[0]))
-	b.push([Chute.HL, Chute.HR, Chute.PF, Chute.PB], turn * Vector3(_side * f[1] * 0.6, 0, f[2]))
+	var ahead := 0.3 if velocity > 1.5 else 1.0      # en course, l'élan suffit
+	b.push([Chute.SL, Chute.SR, Chute.N, Chute.CF, Chute.CB, Chute.H, Chute.W], turn * Vector3(_side * f[1], 0, f[0] * ahead))
+	b.push([Chute.HL, Chute.HR, Chute.PF, Chute.PB], turn * Vector3(_side * f[1] * 0.6, 0, f[2] * ahead))
 	b.push([Chute.KL, Chute.KR], turn * Vector3(0, 0, f[3]))
 	return b
 
@@ -539,14 +558,16 @@ func _after_pose() -> void:
 		if now >= _drop_at:      # l'objet lâché tombe au sol et y reste
 			if _drop_push == Vector3.INF:
 				_drop_from = o.global_transform.orthonormalized()
-				_drop_push = global_basis * Vector3(-.35, 0, .25) + Vector3(-position.x, 0, -position.z).normalized() * velocity * 0.7
+				_drop_push = ((_drop_from.origin - _held_then[1]) / maxf(now - _held_then[0], 0.001)).limit_length(3.0) if _held_then else Vector3.ZERO
 			var g := now - _drop_at
-			var land := sqrt(maxf(_drop_from.origin.y, .05) / 4.9)
-			var y := _drop_from.origin.y - 4.9 * g * g if g < land else 0.9 * (g - land) - 4.9 * (g - land) * (g - land)      # un petit rebond
+			var high := maxf(_drop_from.origin.y - 0.02, 0.0)
+			var land := (_drop_push.y + sqrt(_drop_push.y * _drop_push.y + 19.6 * high)) / 9.8
+			var y := high + _drop_push.y * g - 4.9 * g * g if g < land else 0.9 * (g - land) - 4.9 * (g - land) * (g - land)      # un petit rebond
 			var flat := Quaternion(Vector3.UP, 0.7) * Quaternion(Vector3.BACK, PI / 2)
 			o.top_level = true
+			var slid := _drop_push * minf(g, land + 0.18)
 			o.global_transform = Transform3D(Basis(Quaternion(_drop_from.basis).slerp(flat, minf(g / land, 1.0))),
-				Vector3(_drop_from.origin.x, maxf(y, 0.02), _drop_from.origin.z) + _drop_push * minf(g, land + 0.18))
+				Vector3(_drop_from.origin.x + slid.x, 0.02 + maxf(y, 0.0), _drop_from.origin.z + slid.z))
 		else:
 			var h: Transform3D = poses[skel.find_bone("Bip01 R Hand")]
 			var ax := gestes.hand_axes("R", h.basis)
@@ -558,6 +579,7 @@ func _after_pose() -> void:
 				o.transform = Transform3D(Basis(ax.y.cross(ax.x), ax.y, ax.x), h.origin + ax.x * .075 * _k + palm * .032 + ax.y * .012)
 			else:
 				o.transform = Transform3D(Basis(ax.x.cross(-palm), ax.x, -palm), h.origin + ax.x * .125 * _k + palm * .030)
+			_held_then = [now, o.global_position]
 	if not _marks.is_empty():
 		_show_marks()
 
@@ -619,6 +641,13 @@ func _prepare_skin() -> void:
 		a[Mesh.ARRAY_CUSTOM0] = rest.to_byte_array().to_float32_array()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 	_mesh.mesh = mesh
+	_skin.trunk = [0.0, 0.0, 0.0, 0.0]      # avant et arrière du bassin, puis du thorax : le corps à terre repose dessus
+	for s in _skin.surfaces:
+		for v: Vector3 in s.rest:
+			var part := 0 if v.y > 0.86 * _k and v.y < 1.0 * _k else (2 if v.y > 1.2 * _k and v.y < 1.42 * _k else -1)
+			if part >= 0 and absf(v.x) < 0.1 * _k:
+				_skin.trunk[part] = maxf(_skin.trunk[part], v.z)
+				_skin.trunk[part + 1] = minf(_skin.trunk[part + 1], v.z)
 
 ## Côté touché : +1 à la gauche du personnage, -1 à sa droite.
 func _side_of(bone: int, p: Vector3) -> float:

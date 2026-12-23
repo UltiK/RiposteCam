@@ -7,25 +7,27 @@ const DT := 1.0 / 120.0
 const PASSES := 8          # corrections par pas
 const REST := 2.6          # s, au-delà le corps ne bouge plus
 const GRIP := .8           # frottement au sol
-const CALM := .05          # part des mouvements désordonnés perdue à chaque pas
+const GLIDE := .1          # celui des mains, puis des genoux et des pieds : bras et jambes ne portent plus le corps
+const CALM := .025         # part des mouvements désordonnés perdue à chaque pas
+const SLACK := 14.0        # m/s², tendance des jambes à s'allonger une fois relâchées
 enum {HL, HR, W, PF, PB, SL, SR, N, CF, CB, H, EL, ER, AL, AR, GL, GR, KL, KR, FL, FR, BL, BR, TL, TR}
-## Os porteur, écart au repos (vers sa gauche, haut, avant), rayon, masse.
+## Os porteur, écart au repos (vers sa gauche, haut, avant), rayon, masse. L'épaisseur du tronc est mesurée sur chaque personnage.
 const POINTS := [["LThigh", Vector3.ZERO, .10, 5.0], ["RThigh", Vector3.ZERO, .10, 5.0], ["Spine1", Vector3.ZERO, .09, 6.0],
-	["Pelvis", Vector3(0, .06, .13), .03, 2.0], ["Pelvis", Vector3(0, .02, -.12), .03, 2.0],
+	["Pelvis", Vector3(0, .06, 0), .03, 2.0], ["Pelvis", Vector3(0, .02, 0), .03, 2.0],
 	["LUpperArm", Vector3.ZERO, .085, 4.0], ["RUpperArm", Vector3.ZERO, .085, 4.0], ["Neck", Vector3.ZERO, .07, 3.0],
-	["Spine2", Vector3(0, 0, .14), .03, 4.0], ["Spine2", Vector3(0, .05, -.09), .03, 4.0], ["Head", Vector3(0, .11, .02), .10, 5.0],
-	["LForearm", Vector3.ZERO, .05, 2.0], ["RForearm", Vector3.ZERO, .05, 2.0], ["LHand", Vector3.ZERO, .035, 1.2], ["RHand", Vector3.ZERO, .035, 1.2],
-	["LHand", Vector3(.11, -.12, .01), .02, .4], ["RHand", Vector3(-.11, -.12, .01), .02, .4],
+	["Spine2", Vector3.ZERO, .03, 4.0], ["Spine2", Vector3(0, .05, 0), .03, 4.0], ["Head", Vector3(0, .10, .02), .105, 5.0],
+	["LForearm", Vector3.ZERO, .05, 2.0], ["RForearm", Vector3.ZERO, .05, 2.0], ["LHand", Vector3.ZERO, .04, 1.2], ["RHand", Vector3.ZERO, .04, 1.2],
+	["LHand", Vector3(.075, -.13, .02), .03, .4], ["RHand", Vector3(-.075, -.13, .02), .03, .4],
 	["LCalf", Vector3.ZERO, .065, 5.0], ["RCalf", Vector3.ZERO, .065, 5.0], ["LFoot", Vector3.ZERO, .05, 2.0], ["RFoot", Vector3.ZERO, .05, 2.0],
-	["LFoot", Vector3(-.01, -.08, -.05), .02, 1.0], ["RFoot", Vector3(.01, -.08, -.05), .02, 1.0],
-	["LToe0", Vector3(0, .02, .04), .02, .8], ["RToe0", Vector3(0, .02, .04), .02, .8]]
+	["LFoot", Vector3(-.005, -.06, -.035), .042, 1.0], ["RFoot", Vector3(.005, -.06, -.035), .042, 1.0],
+	["LToe0", Vector3(.01, .043, .04), .045, .8], ["RToe0", Vector3(-.01, .043, .04), .045, .8]]
 const PELVIS := [HL, HR, W, PF, PB]
 const CHEST := [SL, SR, W, N, CF, CB]
 const LIMBS := [[SL, EL], [EL, AL], [AL, GL], [SR, ER], [ER, AR], [AR, GR], [HL, KL], [KL, FL], [FL, BL], [FL, TL], [BL, TL],
 	[HR, KR], [KR, FR], [FR, BR], [FR, TR], [BR, TR], [N, H]]
 ## Distances bornées, en m pour une taille de 1,82 m : les membres ne se replient pas trop et ne traversent pas le corps.
-const BOUNDS := [[KL, TL, .42, .54], [KR, TR, .42, .54], [EL, GL, .30, .5], [ER, GR, .30, .5], [HL, FL, .30, 9.0], [HR, FR, .30, 9.0],
-	[SL, AL, .18, 9.0], [SR, AR, .18, 9.0], [KL, KR, .15, 9.0], [FL, FR, .14, 9.0], [KL, FR, .14, 9.0], [KR, FL, .14, 9.0], [TL, TR, .12, 9.0],
+const BOUNDS := [[KL, TL, .43, .57], [KR, TR, .43, .57], [EL, GL, .30, .5], [ER, GR, .30, .5], [HL, FL, .30, 9.0], [HR, FR, .30, 9.0],
+	[SL, AL, .18, .535], [SR, AR, .18, .535], [KL, KR, .15, 9.0], [FL, FR, .14, 9.0], [KL, FR, .14, 9.0], [KR, FL, .14, 9.0], [TL, TR, .12, 9.0],
 	[AL, W, .20, 9.0], [AR, W, .20, 9.0], [EL, W, .22, 9.0], [ER, W, .22, 9.0], [AL, CF, .08, 9.0], [AR, CF, .08, 9.0],
 	[EL, CB, .20, 9.0], [ER, CB, .20, 9.0], [AL, CB, .20, 9.0], [AR, CB, .20, 9.0], [AL, AR, .10, 9.0], [EL, ER, .16, 9.0],
 	[AL, H, .16, 9.0], [AR, H, .16, 9.0]]
@@ -38,6 +40,7 @@ var chest := Basis.IDENTITY
 var p := PackedVector3Array()
 var tone := 0.0                    # tenue des muscles au départ, 0 = aucune
 var fade := 0.2                    # s, temps que mettent les muscles à lâcher
+var bent := 0                      # jambe qui reste un peu pliée : 0 gauche, 1 droite
 var near := 0.0                    # m, distance de l'origine en deçà de laquelle le corps ne glisse pas
 var pulls: Array = []              # mains portées vers un point : [point, partie du tronc (0 bassin, 1 thorax), endroit au repos, force, fin (s)]
 var _rest := PackedVector3Array()
@@ -56,14 +59,20 @@ var _pelvis_rest: Basis
 var _chest_rest: Basis
 var _late := 0.0
 
-## rest : poses au repos des os, par nom ; size : taille par rapport au personnage de référence.
-func _init(rest: Dictionary, size: float) -> void:
-	for d in POINTS:
+## rest : poses au repos des os, par nom ; size : taille par rapport au personnage de référence ;
+## trunk : avant et arrière du bassin, puis du thorax, au repos.
+func _init(rest: Dictionary, size: float, trunk: Array) -> void:
+	for i in POINTS.size():
+		var d: Array = POINTS[i]
 		var bone: Transform3D = rest[d[0]]
-		_rest.append(bone.origin + d[1] * size)
-		_carried.append(bone.affine_inverse() * _rest[-1])
+		var at: Vector3 = bone.origin + d[1] * size
 		_r.append(d[2] * size)
 		_w.append(1.0 / d[3])
+		var k := [PF, PB, CF, CB].find(i)
+		if k >= 0:
+			at.z = trunk[k] + _r[i] * (-1.0 if k % 2 == 0 else 1.0)
+		_rest.append(at)
+		_carried.append(bone.affine_inverse() * at)
 	for part in [PELVIS, CHEST]:
 		for i in part.size():
 			for j in i:
@@ -114,6 +123,8 @@ func advance(delta: float) -> void:
 func _step() -> void:
 	_reach()
 	_brake()
+	_stretch()
+	var before := _energy()
 	for i in p.size():
 		_v[i].y -= 9.81 * DT
 		_q[i] = p[i]
@@ -148,9 +159,30 @@ func _step() -> void:
 	for i in p.size():
 		if _load[i] > 0.0:
 			var slip := Vector3(p[i].x - _q[i].x, 0, p[i].z - _q[i].z)
-			p[i] -= slip * minf(1.0, GRIP * _load[i] / maxf(slip.length(), 1e-6))
+			var grip := GRIP if i < AL or (i >= KL and age < .5) else GLIDE
+			p[i] -= slip * minf(1.0, grip * _load[i] / maxf(slip.length(), 1e-6))
 		_v[i] = (p[i] - _q[i]) / DT
 	_calm()
+	# Les corrections ne doivent rien ajouter au mouvement : un corps sans force ne se relève pas.
+	var moving := _energy() - _height()
+	var allowed := maxf(before - _height(), 0.0)
+	if moving > allowed:
+		var k := sqrt(allowed / moving)
+		for i in p.size():
+			_v[i] *= k
+
+## Énergie de hauteur, puis totale, en J pour les masses de POINTS.
+func _height() -> float:
+	var e := 0.0
+	for i in p.size():
+		e += p[i].y / _w[i]
+	return e * 9.81
+
+func _energy() -> float:
+	var e := 0.0
+	for i in p.size():
+		e += _v[i].length_squared() / _w[i]
+	return e * .5 + _height()
 
 func _pair(i: int, j: int, goal: float, part: float) -> void:
 	var d := p[j] - p[i]
@@ -204,7 +236,7 @@ func _hip(s: int) -> void:
 	var lift := atan2(t.z, -t.y)
 	var open := asin(clampf(t.x * out, -1, 1))
 	var lift2 := clampf(lift, -.3, 2.1)
-	var open2 := clampf(open, -.25, .75)
+	var open2 := clampf(open, -.4, 1.0)
 	if lift != lift2 or open != open2:
 		var fix := pelvis * Vector3(out * sin(open2), -cos(open2) * cos(lift2), cos(open2) * sin(lift2)) * d.length() - d
 		p[KL + s] += fix * .5
@@ -239,6 +271,17 @@ func _reach() -> void:
 		if age < h[4]:
 			var goal: Vector3 = p[W] + (chest if h[1] == 1 else pelvis) * ((h[2] as Vector3) - _rest[W])
 			_v[h[0]] += ((goal - p[h[0]]) * 90.0 - _v[h[0]] * 6.0) * h[3] * DT
+
+## Une fois le tronc à terre, les jambes repliées ou en l'air s'allongent en prenant appui sur lui.
+func _stretch() -> void:
+	var away := Vector3(-chest.y.x, 0, -chest.y.z) * SLACK * smoothstep(.35, .8, age) * DT
+	for s in 2:
+		var high := maxf(maxf(p[KL + s].y, p[FL + s].y), p[HL + s].y - .08) - (.22 if s == bent else .12)
+		var f := away * clampf(high / .15, 0.0, 1.0)
+		_v[KL + s] += f
+		_v[FL + s] += f
+		for i in CHEST:
+			_v[i] -= f * .28      # masses : une jambe 7 kg, le thorax 25 kg
 
 ## Le corps s'arrête avant d'arriver sur le tireur.
 func _brake() -> void:

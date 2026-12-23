@@ -76,10 +76,7 @@ func _process_modification() -> void:
 	var sway: Vector3 = g.call("Spine2").origin - rest.Spine2.origin      # les mains suivent le buste
 	for s in SIDES:
 		var c: Dictionary = hands[s]
-		if body:
-			if c.get("w", 0.0) > 0.001:
-				_fingers(sk, s, c, c.w)
-		elif c.get("w", 0.0) > 0.001:
+		if c.get("w", 0.0) > 0.001:
 			_limb(sk, s + "UpperArm", s + "Forearm", s + "Hand", c.pos + sway, c.elbow + sway, c.w)
 			var h: Transform3D = g.call(s + "Hand")
 			var goal := _axes(c.f, c.k) * (_frame[s] as Basis)
@@ -87,7 +84,7 @@ func _process_modification() -> void:
 			sk.set_bone_global_pose(_id[s + "Hand"], h)
 			_fingers(sk, s, c, c.w)
 		elif c.get("grip", 0.0) > 0.0:      # bras libre, mais main fermée sur l'objet
-			_fingers(sk, s, c, 1.0)
+			_fingers(sk, s, c, c.grip)
 	for b in rest:
 		at[b] = g.call(b)
 	if after.is_valid():
@@ -148,15 +145,17 @@ func _body(sk: Skeleton3D, g: Callable) -> void:
 		var size: float = rest.Bip01.origin.y / 0.895
 		root.origin.y -= drop
 		root.origin.x += bend.z * -0.05
-		root.origin = root.origin.lerp(Vector3(root.origin.x, 0.43 * size, root.origin.z - 0.10 * size), kneel)
+		root.origin = root.origin.lerp(Vector3(root.origin.x, 0.455 * size, root.origin.z - 0.02 * size), kneel)
 		root.basis = Basis(Vector3.BACK, lean) * Basis(Vector3.RIGHT, 0.10 * kneel) * root.basis
 		sk.set_bone_global_pose(_id.Bip01, root)
 		if planted or kneel > 0.0:
 			for i in 2:
-				var foot: Transform3D = feet[i]      # à genoux, pointes au sol en arrière
-				foot.origin = foot.origin.lerp(Vector3(foot.origin.x, 0.09, foot.origin.z - 0.30 * size), kneel)
-				foot.basis = Basis(Vector3.RIGHT, 0.95 * kneel) * foot.basis
+				var foot: Transform3D = feet[i]      # à genoux, sur la pointe des pieds
+				foot.origin = foot.origin.lerp(Vector3(foot.origin.x, 0.17 * size, foot.origin.z - 0.30 * size), kneel)
+				foot.basis = Basis(Vector3.RIGHT, 1.3 * kneel) * foot.basis
 				_plant(sk, g, SIDES[i], foot)
+				if kneel > 0.0:
+					_rotate(sk, g, SIDES[i] + "Toe0", Vector3(-1.3 * kneel, 0, 0))
 	if bend != Vector3.ZERO:
 		for b in ["Spine1", "Spine2"]:
 			_rotate(sk, g, b, bend * 0.5)
@@ -183,8 +182,10 @@ func _lay(sk: Skeleton3D, g: Callable) -> void:
 		q.append(inv * v)
 	var pelvis := inv.basis * body.pelvis
 	var chest := inv.basis * body.chest
+	var head := _turn(chest * _between("Neck", "Head"), q[Chute.H] - q[Chute.N]) * chest
+	head = Basis(head.y.normalized(), (1.2 if body.bent == 0 else -1.2) * smoothstep(.1, .9, -body.chest.z.y)) * head      # face au sol, la tête se tourne
 	var turns := {"Bip01": pelvis, "Pelvis": pelvis, "Spine": pelvis, "Spine1": Basis(Quaternion(pelvis).slerp(Quaternion(chest), .6)),
-		"Spine2": chest, "Neck": chest, "Head": _turn(chest * _between("Neck", "Head"), q[Chute.H] - q[Chute.N]) * chest}
+		"Spine2": chest, "Neck": chest, "Head": head}
 	var root: Transform3D = g.call("Bip01")
 	root.origin = (q[Chute.HL] + q[Chute.HR]) * .5
 	sk.set_bone_global_pose(_id.Bip01, root)
