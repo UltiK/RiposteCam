@@ -54,5 +54,6 @@ Chaque séance est dans `data/seances/<date>/`, ignoré par git : `video.mp4`, `
 - Tests du stand : `godot --headless --path game --script tests.gd`
 - Stand sans caméra : `python tools/fake_tracker.py`
 - Latence écran + caméra : `python tools/measure_latency.py --camera 0 --fps 60`
-- Mode photo : `tools/photo_mode/` (`prepare.py`, `render.js`, `train.py`, `evaluate.py`). Demande les photos
+- Mode photo, dans `tools/photo_mode/` : `prepare.py`, `backgrounds.py` et `real_guns.py` (vraies photos Open Images),
+  `render.js`, `train.py`, puis `evaluate.py`, `false_alarms.py` et `recall.py` pour les mesures. Demande les photos
   `droite.jpg`, `gauche.jpg` et `face.jpg` dans `data/photos/`, non versionnées.
