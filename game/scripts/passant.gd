@@ -145,7 +145,6 @@ func _flinch(now: float) -> void:
 	gestes.bend = Vector3(.22 * jump + (.14 if _route else .30) * fear, 0, 0)
 	gestes.nod = Vector3(.25 * jump + (.05 if _route else .35) * fear, 0, 0)
 	gestes.drop = .07 * jump
-	gestes.planted = going < .1
 	if fear > 0.0 and _route.is_empty():
 		var head: Transform3D = gestes.at.Head
 		var turn := head.basis.orthonormalized() * _rest("Head").basis.orthonormalized().inverse()
