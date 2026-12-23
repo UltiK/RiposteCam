@@ -60,11 +60,23 @@ attaque et à la forme de son spectre, appris sur huit tirs à sec.
 Chaque séance est dans `data/seances/<date>/`, ignoré par git : `video.mp4`, `son.wav`, `rapport.json` et
 `vue2d.mp4`, qui ne montre que le point visé par le canon et les tirs.
 
+## Lieux
+
+Décision et Attaque au couteau se jouent dans un sous-sol, un parking la nuit, une ruelle la nuit ou une gare le jour. Le lieu se
+choisit juste avant de commencer et il est gardé pour la fois suivante.
+
+- Le parking, la ruelle et la gare sont de vraies photos panoramiques plaquées sur le relief de la scène : les personnages
+  passent derrière les piliers et font de l'ombre au sol, les balles perdues marquent les murs. Chaque lieu a son écho.
+- La nuit, la touche **T** allume ou éteint une lampe torche fixée sous le canon. Elle éclaire là où l'arme vise et s'éteint quand
+  la caméra ne voit plus l'arme.
+- Dans ces trois lieux, le champ est d'au moins 30° de haut pour que la photo reste nette. Sur un petit écran, les personnes
+  paraissent donc plus loin qu'en vrai.
+
 ## Décision en 3D
 
 Douze manches, une personne à la fois : elle sort une arme, sort un téléphone ou lève les mains, parfois après une hésitation.
 
-- La salle est à l'échelle réelle vue de votre place : renseignez la largeur de l'écran et votre distance dans le menu.
+- Le sous-sol est à l'échelle réelle vue de votre place : renseignez la largeur de l'écran et votre distance dans le menu.
   Sur un petit écran, les personnes sont donc loin (16 à 24 m pour 31,6 cm à 1,50 m).
 - La réaction part de l'instant où l'arme dépasse du corps. Un tir avant est compté « anticipé ».
 - La tête arrête la menace ; au torse, il faut 1 à 3 impacts, sans que vous le sachiez. Bras et jambes ne l'arrêtent pas.
@@ -87,7 +99,8 @@ Sept agresseurs sortent un couteau et courent vers vous, à 5 à 6,5 m/s ; trois
 
 - Tests : `pip install -e ".[dev]"` puis `python -m pytest -s`
 - Tests du stand : `godot --headless --path game --script tests.gd`
-- Séance jouée par un tireur automatique (environ 50 s) : `godot --path game res://essais/seances.tscn -- decision` (ou `assaut`)
+- Séance jouée par un tireur automatique (environ 50 s) : `godot --path game res://essais/seances.tscn -- decision` (ou `assaut`, suivi au besoin d'un lieu : `parking`)
+- Vue d'un lieu avec des personnages : `godot --path game res://essais/lieu.tscn -- sortie.png parking torche=.6,.4 male_adult_05:arme:.5:6`
 - Planche d'images d'un geste : `godot --path game res://essais/planche.tscn -- sortie.png male_adult_05:arme:0:0:.13::`
 - Stand sans caméra : `python tools/fake_tracker.py`
 - Latence écran + caméra : `python tools/measure_latency.py --camera 0 --fps 60`
