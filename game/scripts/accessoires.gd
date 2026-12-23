@@ -98,3 +98,12 @@ static func phone() -> Node3D:
 	lens.material_override = _mat(Color("050506"), 0.1, 0.4)
 	n.add_child(lens)
 	return n
+
+## Repère du couteau : lame vers +Y, tranchant vers +Z, origine au milieu du manche.
+static func knife() -> Node3D:
+	var n := Node3D.new()
+	var steel := _mat(Color("c4c9ce"), 0.22, 0.85)
+	n.add_child(_extrude(PackedVector2Array([Vector2(-.013, .058), Vector2(.014, .058), Vector2(.015, .15), Vector2(.006, .20), Vector2(-.013, .222)]), .003, steel))
+	n.add_child(_extrude(PackedVector2Array([Vector2(-.014, -.058), Vector2(.013, -.058), Vector2(.015, .052), Vector2(-.014, .052)]), .02, _mat(Color("17181a"), 0.8)))
+	n.add_child(_extrude(PackedVector2Array([Vector2(-.02, .05), Vector2(.023, .05), Vector2(.023, .058), Vector2(-.02, .058)]), .024, _mat(Color("2b2d30"), 0.4, 0.6)))
+	return n

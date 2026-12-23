@@ -10,6 +10,7 @@ var status := {}
 var connected := false
 var _rx := PacketPeerUDP.new()
 var _tx := PacketPeerUDP.new()
+var simulated := -1.0              # horloge imposée par les essais image par image
 var _last_packet := -10.0
 var _mouse_trace: Array = []
 
@@ -20,7 +21,7 @@ func _ready() -> void:
 	_tx.set_dest_address("127.0.0.1", 5006)
 
 func now() -> float:
-	return Time.get_ticks_usec() / 1e6
+	return simulated if simulated >= 0.0 else Time.get_ticks_usec() / 1e6
 
 func send(m: Dictionary) -> void:
 	_tx.put_packet(JSON.stringify(m).to_utf8_buffer())

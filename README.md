@@ -55,16 +55,28 @@ Douze manches, une personne à la fois : elle sort une arme, sort un téléphone
 - La salle est à l'échelle réelle vue de votre place : renseignez la largeur de l'écran et votre distance dans le menu.
   Sur un petit écran, les personnes sont donc loin (16 à 24 m pour 31,6 cm à 1,50 m).
 - La réaction part de l'instant où l'arme dépasse du corps. Un tir avant est compté « anticipé ».
-- Seuls la tête et le torse arrêtent la menace. Sans cela, elle tire 1,5 à 2,2 s après avoir montré l'arme.
+- La tête arrête la menace ; au torse, il faut 1 à 3 impacts, sans que vous le sachiez. Bras et jambes ne l'arrêtent pas.
+  Chaque impact la fait plier et retarde son tir, prévu 1,5 à 2,2 s après avoir montré l'arme.
+- Un tir plus de 0,5 s après la chute est compté « de trop ».
 - Avec des haut-parleurs, le micro ignore 0,2 s après chaque détonation. Un casque filaire évite cette coupure : réglez
   « Son du jeu » sur Casque.
 - Origine et licences des personnages et des sons : `game/assets/CREDITS.md`.
+
+## Attaque au couteau
+
+Dix manches, arme au holster ou canon baissé : l'attaque ne part que si l'arme est hors de l'écran depuis un moment.
+Sept agresseurs sortent un couteau et courent vers vous, à 5 à 6,5 m/s ; trois passants lèvent les mains ou sortent un téléphone.
+
+- Départ à 10 m, puis 1 m de moins après un succès et 1 m de plus après un contact (entre 5 et 16 m).
+- Le bilan donne le temps pour remettre l'arme en ligne, le premier impact, l'arrêt et le départ le plus court réussi.
+- Sur un petit écran le champ est élargi à 38° pour garder l'agresseur dans l'image : il paraît donc plus loin qu'en vrai.
 
 ## Développement
 
 - Tests : `pip install -e ".[dev]"` puis `python -m pytest -s`
 - Tests du stand : `godot --headless --path game --script tests.gd`
-- Séance Décision jouée par un tireur automatique (environ 50 s) : `godot --path game res://essais/decision.tscn`
+- Séance jouée par un tireur automatique (environ 50 s) : `godot --path game res://essais/seances.tscn -- decision` (ou `assaut`)
+- Planche d'images d'un geste : `godot --path game res://essais/planche.tscn -- sortie.png male_adult_05:arme:0:0:.13::`
 - Stand sans caméra : `python tools/fake_tracker.py`
 - Latence écran + caméra : `python tools/measure_latency.py --camera 0 --fps 60`
 - Mode photo, dans `tools/photo_mode/` : `prepare.py`, `backgrounds.py` et `real_guns.py` (vraies photos Open Images),

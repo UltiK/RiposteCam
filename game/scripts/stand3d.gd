@@ -1,0 +1,229 @@
+class_name Stand3D
+extends ScreenBase
+## Socle des exercices en 3D : salle, caméra, personnages, tirs, impacts, enchaînement des manches.
+## Les exercices redéfinissent _spawn, _advance, _resolve et _result.
+
+const EYE := Vector3(0, 1.6, 0)
+const PEOPLE := ["male_adult_01", "male_adult_05", "male_adult_08", "male_adult_14", "male_adult_18",
+	"female_adult_01", "female_adult_05", "female_adult_11"]
+const LATE := 0.2          # s, un tir est connu avec un léger retard : on attend avant de conclure
+const FADE := 0.14
+const ENOUGH := 0.5        # s après la mise hors de combat, au-delà un tir est de trop
+
+var rng := RandomNumberGenerator.new()
+var count := 12
+var intro := ""
+var rounds: Array = []
+var person: Personnage
+var cur := {}              # manche en cours ; vide entre deux manches
+var next_at := 0.0
+var feedback := {"t": -10.0, "text": "", "ok": true, "pos": Vector2.ZERO}
+var _cast := {}
+var _order: Array = []
+var _cam := Camera3D.new()
+var _decor := Decor.new()
+var _tan := 0.3
+var _checked := -10.0
+
+## fov : champ vertical en degrés ; back : mur du fond ; focus : hauteur et distance du point au centre de l'image.
+func _open(fov: float, back: float, focus: Vector2) -> void:
+	rng.randomize()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--graine="):
+			rng.seed = int(a.get_slice("=", 1))
+	_tan = tan(deg_to_rad(fov / 2.0))
+	_decor.build(back, back * _tan * _aspect())
+	add_child(_decor)
+	_cam.fov = fov
+	_cam.far = 200.0
+	_cam.position = EYE
+	_cam.rotation.x = -atan((EYE.y - focus.x) / focus.y)
+	add_child(_cam)
+	_cam.make_current()
+	for id in PEOPLE:
+		var p := Personnage.new()
+		add_child(p)
+		p.setup(id)
+		p.visible = false
+		p.process_mode = PROCESS_MODE_DISABLED
+		_cast[id] = p
+	next_at = Tracker.now() + 2.5
+	Tracker.shot.connect(_on_shot)
+
+## Champ vertical réel de l'écran vu par le tireur, en degrés.
+static func real_fov() -> float:
+	return rad_to_deg(2.0 * atan(Session.screen_h_cm() / 2.0 / Session.distance_cm))
+
+func _aspect() -> float:
+	var s := DisplayServer.window_get_size()
+	return float(s.x) / maxf(s.y, 1.0)
+
+func shuffled(a: Array) -> Array:
+	var r := a.duplicate()
+	for i in range(r.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var x = r[i]
+		r[i] = r[j]
+		r[j] = x
+	return r
+
+## Impacts au torse nécessaires : inconnu du tireur, qui doit continuer tant que la menace est debout.
+func _resistance() -> int:
+	var x := rng.randf()
+	return 1 if x < 0.4 else (2 if x < 0.8 else 3)
+
+func _enter(item: String, hesitates: bool, x: float, dist: float, t: float) -> void:
+	if _order.is_empty():
+		_order = shuffled(PEOPLE)
+	person = _cast[_order.pop_back()]
+	person.position = Vector3(x, 0, -dist)
+	person.rotation.y = atan2(-x, dist)
+	person.process_mode = PROCESS_MODE_INHERIT
+	person.visible = true
+	person.begin(item, hesitates, rng)
+	cur = {"item": item, "hesitates": hesitates, "threat": item in ["arme", "couteau"], "dist": dist, "start": t, "seen": -1.0,
+		"struck_at": -1.0, "outcome": "", "end": INF, "stopped_at": -1.0, "shots": [], "zone": null, "reaction": null, "stop": null}
+	if cur.threat:
+		person.resist = _resistance()
+
+func _process(delta: float) -> void:
+	super(delta)
+	var t := Tracker.now()
+	if cur.is_empty():
+		if t >= next_at and rounds.size() < count:
+			_spawn(t)
+		return
+	# Test exact mais coûteux : au plus toutes les 15 ms, et seulement pendant que l'arme sort.
+	if cur.threat and cur.seen < 0 and t - _checked > 0.015:
+		_checked = t
+		if person.exposed(EYE):
+			cur.seen = t
+	if cur.outcome == "":
+		_advance(t)
+	if t > cur.end:
+		_close()
+
+func _conclude(outcome: String, t: float, hold: float) -> void:
+	cur.outcome = outcome
+	cur.end = t + hold
+
+func _close() -> void:
+	var r := {"threat": cur.threat, "item": cur.item, "hesitation": cur.hesitates, "outcome": cur.outcome, "zone": cur.zone,
+		"reaction_s": cur.reaction, "stop_s": cur.stop, "needed": person.resist if cur.threat else null, "shots": cur.shots.size(),
+		"shot_list": cur.shots, "distance_m": snappedf(cur.dist, .1)}
+	r.merge(_extra())
+	rounds.append(r)
+	person.visible = false
+	person.process_mode = PROCESS_MODE_DISABLED
+	cur = {}
+	next_at = Tracker.now() + rng.randf_range(0.5, 1.2)
+	if rounds.size() == count:
+		Session.store(_result())
+		get_tree().create_timer(1.0).timeout.connect(func(): goto.emit("debrief", {}))
+
+func _say(s: String, ok: bool, pos: Vector2) -> void:
+	feedback = {"t": Tracker.now(), "text": s, "ok": ok, "pos": pos}
+
+## Direction monde d'un point de l'écran (0..1), quelle que soit la forme de la fenêtre.
+func ray(p: Vector2) -> Vector3:
+	return (_cam.basis * Vector3((p.x * 2 - 1) * _tan * _aspect(), (1 - p.y * 2) * _tan, -1)).normalized()
+
+func _on_shot(s: Dictionary) -> void:
+	Sons.shot()
+	if not s.valid:
+		_say("Tir entendu, mais arme non vue par la caméra", false, Vector2(.35, .85))
+		return
+	var dir := ray(s.pos)
+	var live: bool = not cur.is_empty() and s.time >= cur.start
+	var h := person.hit(EYE, dir, s.time) if live else {}
+	if h.is_empty():
+		_decor.impact(EYE, dir)
+	else:
+		person.mark(h)
+		_decor.puff(h.world, -dir, Color("8d8782"))
+	if not live:
+		return
+	cur.shots.append({"zone": h.get("zone", "à côté"), "after_threat_s": s.time - cur.seen if cur.seen > 0 else null,
+		"extra": cur.stopped_at > 0 and s.time > cur.stopped_at + ENOUGH})
+	if cur.shots[-1].extra:
+		_say("Menace déjà arrêtée", false, s.pos)
+	elif cur.outcome == "":
+		_resolve(s, h, Tracker.now())
+
+## Règles communes. Seuls les tirs partis avant le coup adverse comptent.
+func _resolve(s: Dictionary, h: Dictionary, t: float) -> void:
+	if h.is_empty():
+		_say("À côté", false, s.pos)
+		return
+	if cur.struck_at > 0 and s.time > cur.struck_at:
+		return
+	var stops: bool = h.zone in Personnage.EFFECTIVE
+	if cur.zone == null or stops:
+		cur.zone = h.zone
+	if not cur.threat or cur.seen < 0 or s.time < cur.seen:
+		_say("Non hostile !" if not cur.threat else "Tir avant que l'arme soit visible", false, s.pos)
+		person.resist = 1
+		person.fall(t)
+		_conclude("erreur" if not cur.threat else "anticipé", t, 2.0)
+		return
+	var after: float = s.time - cur.seen
+	if stops and cur.reaction == null:
+		cur.reaction = after
+	if person.hurt(h, t):
+		cur.stop = after
+		cur.stopped_at = t
+		_say("%s   arrêté en %.2f s" % [h.zone.capitalize(), after], true, s.pos)
+		_conclude("touchée", t, 2.2)
+	else:
+		_say("%s : continuez" % h.zone.capitalize(), stops, s.pos)
+		_on_wound(h)
+
+# --- à redéfinir --------------------------------------------------------------------
+
+func _spawn(_t: float) -> void:
+	pass
+
+func _advance(_t: float) -> void:
+	pass
+
+func _on_wound(_h: Dictionary) -> void:
+	pass
+
+func _extra() -> Dictionary:
+	return {}
+
+func _result() -> Dictionary:
+	return {}
+
+func _hud() -> void:
+	pass
+
+# --- affichage ----------------------------------------------------------------------
+
+func banner(s: String, y: float) -> void:
+	draw_rect(Rect2(0, y - 62, size.x, 90), Color(0, 0, 0, .55))
+	centered(s, y, 40)
+
+func _draw() -> void:
+	var t := Tracker.now()
+	var dark := 0.0
+	if cur.is_empty():
+		dark = 1.0 if not rounds.is_empty() else 0.0
+	else:
+		dark = maxf(1.0 - (t - cur.start) / FADE if not rounds.is_empty() else 0.0, 1.0 - (cur.end - t) / FADE)
+	if dark > 0.0:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.025, 0.03, clampf(dark, 0.0, 1.0)))
+	if not cur.is_empty() and cur.struck_at > 0 and cur.outcome != "touchée":
+		var a := clampf(1.0 - (t - cur.struck_at) / 0.8, 0.0, 1.0)
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.75, 0.05, 0.05, 0.4 * a))
+	if t - feedback.t < 1.6:
+		var p := to_px(feedback.pos) + Vector2(24, -24)
+		var w := ThemeDB.fallback_font.get_string_size(feedback.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 38).x
+		p = Vector2(clampf(p.x, 30, maxf(size.x - w - 30, 30)), clampf(p.y, 60, maxf(size.y - 60, 60)))
+		draw_rect(Rect2(p + Vector2(-14, -40), Vector2(w + 28, 54)), Color(0, 0, 0, .55))
+		text(feedback.text, p, 38, GOOD if feedback.ok else BAD)
+	text("%d / %d" % [mini(rounds.size() + int(not cur.is_empty()), count), count], Vector2(50, 70), 34, Color(1, 1, 1, .7))
+	if rounds.is_empty() and cur.is_empty():
+		banner(intro, size.y * .12)
+	_hud()
+	tracking_banner()

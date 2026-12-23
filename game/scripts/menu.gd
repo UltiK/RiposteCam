@@ -9,7 +9,7 @@ func _ready() -> void:
 	box.custom_minimum_size = Vector2(620, 0)
 	box.add_theme_constant_override("separation", 14)
 	add_child(box)
-	for e in [["Précision", "precision"], ["Décision", "decision"], ["Vue 2D (test du suivi)", "vue2d"], ["Calibration", "calibration"]]:
+	for e in [["Précision", "precision"], ["Décision", "decision"], ["Attaque au couteau", "assaut"], ["Vue 2D (test du suivi)", "vue2d"], ["Calibration", "calibration"]]:
 		var b := Button.new()
 		b.text = e[0]
 		b.custom_minimum_size = Vector2(620, 84)

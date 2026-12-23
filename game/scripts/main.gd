@@ -6,6 +6,7 @@ const SCREENS := {
 	"calibration": preload("res://scripts/calibration.gd"),
 	"precision": preload("res://scripts/precision.gd"),
 	"decision": preload("res://scripts/decision.gd"),
+	"assaut": preload("res://scripts/assaut.gd"),
 	"vue2d": preload("res://scripts/vue2d.gd"),
 	"debrief": preload("res://scripts/debrief.gd"),
 }
