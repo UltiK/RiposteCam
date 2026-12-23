@@ -1,18 +1,21 @@
 """Séance « live » guidée : enregistre vidéo, son et consignes, puis analyse le tout hors ligne."""
+import copy
 import csv
 import json
 import threading
 import time
 import wave
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
 import cv2
 import numpy as np
 
+from . import trigger
 from .body import BodyTracker
 from .calibration import default_calibration
-from .engine import Engine
+from .engine import AIMED, Engine
 from .geometry import Camera
 from .trigger import RATE, ClickDetector, ClickModel, pick_shots
 
@@ -50,6 +53,8 @@ def record(cfg, root="data/seances", script=SCRIPT):
     """Enregistre la séance. Échap arrête, Espace passe à la consigne suivante."""
     import sounddevice as sd
     cap = open_camera(cfg)
+    mic, _ = trigger.choose(cfg)      # le même que « jouer »
+    print("Micro :", mic["name"])
     out = Path(root) / datetime.now().strftime("%Y%m%d-%H%M%S")
     out.mkdir(parents=True)
     audio, first, frames, steps = [], [None], [], []
@@ -62,7 +67,7 @@ def record(cfg, root="data/seances", script=SCRIPT):
                 first[0] = time.monotonic() - (age if 0 <= age < 0.5 else stream.latency)
             audio.append(data[:, 0].copy())
 
-    stream = sd.InputStream(samplerate=RATE, channels=1, blocksize=256, device=cfg.microphone, latency="low", callback=on_audio)
+    stream = sd.InputStream(samplerate=RATE, channels=1, blocksize=256, device=mic["index"], latency="low", callback=on_audio)
     video = cv2.VideoWriter(str(out / "video.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), cfg.fps, (cfg.width, cfg.height))
     pending, done = [], threading.Event()
 
@@ -103,21 +108,27 @@ def record(cfg, root="data/seances", script=SCRIPT):
         video.release()
         cap.release()
         cv2.destroyAllWindows()
-    save(out, cfg, frames, steps, np.concatenate(audio) if audio else np.zeros(1), first[0] or 0.0)
+    save(out, cfg, frames, steps, np.concatenate(audio) if audio else np.zeros(1), first[0] or 0.0,
+         mic["name"])
     return out
 
 
-def save(out, cfg, frames, steps, audio, audio_start):
-    with open(out / "images.csv", "w", newline="") as f:
-        csv.writer(f).writerows([[repr(t)] for t in frames])
-    with wave.open(str(out / "son.wav"), "wb") as w:
+def save_sound(path, audio):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(path), "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(RATE)
         w.writeframes((np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes())
+
+
+def save(out, cfg, frames, steps, audio, audio_start, mic=""):
+    with open(out / "images.csv", "w", newline="") as f:
+        csv.writer(f).writerows([[repr(t)] for t in frames])
+    save_sound(out / "son.wav", audio)
     (out / "seance.json").write_text(json.dumps({
         "audio_start": audio_start, "steps": steps, "size": [cfg.width, cfg.height], "hfov_deg": cfg.hfov_deg,
-        "screen_m": [cfg.screen_w_m, cfg.screen_h_m]}, indent=1, ensure_ascii=False))
+        "screen_m": [cfg.screen_w_m, cfg.screen_h_m], "mic": mic}, indent=1, ensure_ascii=False))
 
 
 def _text(img, s, xy, scale, color=(255, 255, 255)):
@@ -168,7 +179,7 @@ def analyse(folder, cfg=None, video=True, use_body=True):
     folder = Path(folder)
     s = json.loads((folder / "seance.json").read_text())
     times = [float(r[0]) for r in csv.reader(open(folder / "images.csv"))]
-    cfg = cfg or Config()
+    cfg = copy.deepcopy(cfg) if cfg else Config()      # le son appris ici ne remplace pas celui du jeu
     cfg.width, cfg.height = s["size"]
     cfg.screen_w_m, cfg.screen_h_m = s["screen_m"]
     eng = Engine(cfg, camera=Camera.from_fov(*s["size"], s["hfov_deg"]))
@@ -176,22 +187,6 @@ def analyse(folder, cfg=None, video=True, use_body=True):
         audio = np.frombuffer(w.readframes(w.getnframes()), "<i2").astype(float) / 32768
     step_of = lambda t: next((x for x in s["steps"] if x["start"] <= t < x["end"]), None)
 
-    def clicks(model):
-        d, ev = ClickDetector(model), []
-        for i in range(0, len(audio) - 255, 256):
-            ev += d.feed(audio[i:i + 256], s["audio_start"] + i / RATE)
-        return ev
-
-    raw = clicks(ClickModel())
-    heard = [e for e in raw if (x := step_of(e[0])) and x["name"] == "tir"]
-    shots = pick_shots(heard)
-    report = {"son": {"attaques_pendant_tir": len(heard), "tirs_reconnus": len(shots)}}
-    accepted = []
-    if len(shots) >= 4:
-        eng.set_click(ClickModel.from_events(heard))
-        accepted = [e[0] for e in clicks(eng.click) if e[4]]
-        report["son"]["acceptes_par_etape"] = {n: sum(1 for t in accepted if (x := step_of(t)) and x["name"] == n)
-                                               for n in dict.fromkeys(x["name"] for x in s["steps"])}
     try:
         body = BodyTracker() if use_body else None
     except Exception as e:  # le suivi du corps est facultatif
@@ -227,6 +222,24 @@ def analyse(folder, cfg=None, video=True, use_body=True):
                 xy = eng.cal[name].aim(pose)
                 if xy is not None:
                     pts[name].append((t, *eng.norm(xy)))
+
+    def clicks(model, on_shot=lambda t: None, context=lambda t: "tout"):
+        d, heard = ClickDetector(model, on_shot, context), []
+        for i in range(0, len(audio) - 255, 256):
+            heard += d.feed(audio[i:i + 256], s["audio_start"] + i / RATE)
+        return heard
+
+    # Comme en jeu : l'arme est dite « en visée » si une image l'a vue pointer l'écran, ou presque, juste avant.
+    aimed = np.array([p[0] for p in pts["marqueurs"] or pts.get("photo", []) if max(abs(p[1] - 0.5), abs(p[2] - 0.5)) < 0.5 + AIMED[1]])
+    in_sight = lambda t: "tout" if len(aimed) and np.any((aimed <= t + 0.03) & (aimed > t - AIMED[0])) else "strict"
+    heard = [c for c in clicks(ClickModel()) if (x := step_of(c.t)) and x["name"] == "tir"]
+    report = {"son": {"micro": s.get("mic", ""), "tirs_reconnus": len(pick_shots(heard))}}
+    accepted = []
+    if len(pick_shots(heard)) >= 4:
+        judged = clicks(ClickModel.learn(heard), accepted.append, in_sight)
+        report["son"]["acceptes_par_etape"] = {n: sum(1 for t in accepted if (x := step_of(t)) and x["name"] == n)
+                                               for n in dict.fromkeys(x["name"] for x in s["steps"])}
+        report["son"]["refuses"] = dict(Counter(c.verdict for c in judged if c.verdict != "tir"))
     report["images"] = n
     report["images_par_s"] = round(1 / float(np.median(np.diff(times))), 1) if len(times) > 2 else None
     report["corps_vu"] = round(bodies / max(n, 1), 3) if body else None

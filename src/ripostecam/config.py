@@ -17,12 +17,13 @@ class Config:
     fold_margin_mm: float = 6.0         # du bord noir des marqueurs à l'arête du pli, idem
     camera_delay_ms: float = 30.0       # délai capture -> réception, voir tools/measure_latency.py
     display_delay_ms: float = 25.0      # sert à prédire le point affiché
-    microphone: int | None = None
+    microphone: int | None = None       # numéro du micro ; sans lui, le programme choisit
+    sensitivity: str = "normale"        # du micro : basse, normale ou haute
     screen_w_m: float = 0.60
     screen_h_m: float = 0.34
     mode: str = "auto"                  # marqueurs, photo ou auto
     calibrations: dict = field(default_factory=dict)
-    click: dict = field(default_factory=dict)
+    clicks: dict = field(default_factory=dict)      # son de vos tirs, par nom de micro
 
     @staticmethod
     def load(path=DEFAULT):

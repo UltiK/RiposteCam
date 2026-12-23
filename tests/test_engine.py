@@ -5,11 +5,12 @@ import cv2
 import numpy as np
 import pytest
 
+from ripostecam import engine
 from ripostecam.config import Config
 from ripostecam.engine import LEARN_SHOTS, Engine
 from ripostecam.geometry import Pose, aim_pose, camera_in_screen
 from ripostecam.live import analyse, save
-from ripostecam.trigger import N_BANDS, RATE
+from ripostecam.trigger import N_BANDS, RATE, Click
 from ripostecam.weapon import chevron
 from scene import render
 from test_trigger import click, knock
@@ -31,21 +32,26 @@ def test_calibration_puis_tirs_par_les_messages_du_jeu():
     true_cam, bore = camera_in_screen((0.03, -0.20, 0.01), 9, -2), (0.010, 0.014)
     eng.command({"cmd": "learn"})
     sig = rng.normal(size=N_BANDS)
+    noise = lambda t, level, verdict="tir": Click(t, level, 25.0, sig / np.linalg.norm(sig), 15.0, verdict=verdict)
     for i in range(LEARN_SHOTS):
-        eng.sound((i, 50, sig / np.linalg.norm(sig), 1.0, True, -20.0))
-    assert sent[-1]["type"] == "learn_done"
+        eng.sound(noise(i, -20.0))
+    assert sent[-1]["type"] == "learn_done" and eng.click.level == -20
     t = 100.0
     eng.command({"cmd": "calib_start"})
     for g in GRID:
         eng.command({"cmd": "calib_target", "x": g[0], "y": g[1]})
         t += 1
         eng.frame(frame_for(eng, rng, g, true_cam, bore), t)
-        eng.shot(t - 0.005)
-        eng.flush_shots(t + 0.01)
+        for late in (0, 0.2):      # le retour de détente, pris pour un tir, ne valide pas la cible suivante
+            eng.shot(t - 0.005 + late)
+            eng.sound(noise(t - 0.005 + late, -26.0 - 100 * late))
+            eng.flush_shots(t + 0.01 + late)
     assert not [m for m in sent if m["type"] == "bang"]      # pas de détonation pendant la calibration
+    assert len([m for m in sent if m["type"] == "calib_shot"]) == 9
     eng.command({"cmd": "calib_finish"})
     done = sent[-1]
     assert done["type"] == "calib_done" and done["ok"]
+    assert eng.click.level == -26 and eng.cfg.clicks[""]["level"] == -26      # tireur reculé entre-temps : les tirs sur cibles comptent aussi
     err = []
     for g in [(.3, .4), (.7, .3), (.62, .7), (.25, .75), (.5, .45)]:
         t += 1
@@ -64,7 +70,8 @@ def test_calibration_puis_tirs_par_les_messages_du_jeu():
 def test_tir_sans_arme_visible_est_signale_invalide():
     sent = []
     eng = Engine(Config(mode="marqueurs"), sent.append, photo=False)
-    eng.sound((10.0, 50, np.zeros(N_BANDS), 1.0, True, -20.0))
+    assert eng.listening(10.0) == "strict"      # arme hors de vue : seul un tir évident doit arriver jusqu'ici
+    eng.shot(10.0)
     assert sent[0]["type"] == "bang"
     assert eng.flush_shots(10.05) == []
     assert eng.flush_shots(10.2)[0]["valid"] is False
@@ -114,13 +121,43 @@ def test_analyse_d_une_seance_live(tmp_path, ok):
     assert (tmp_path / "vue2d.mp4").stat().st_size > 1000
 
 
-def test_detonation_du_stand_ignoree_par_le_micro():
-    import time
+def test_ce_que_le_micro_doit_ecouter(monkeypatch):
+    rng, now = np.random.default_rng(7), 50.0
+    monkeypatch.setattr(engine.time, "monotonic", lambda: now)
     eng = Engine(Config(mode="marqueurs"), photo=False)
+    see = lambda xy, t: eng.frame(frame_for(eng, rng, xy, camera_in_screen((0, -0.2, 0), 5)), t)
+    eng.cal["marqueurs"].camera_in_screen = camera_in_screen((0, -0.2, 0), 5)
+    see((.5, 2.2), now - 0.1)
+    assert eng.listening(now) == "tout"             # pas encore calibré : arme vue, donc peut-être en visée
+    eng.cfg.calibrations["marqueurs"] = {}
+    see((.9, .2), now - 0.1)
+    assert eng.listening(now) == "tout" and eng.listening(now + 0.5) == "strict"
+    see((.5, 2.2), now + 0.6)                       # arme baissée
+    assert eng.listening(now + 0.62) == "strict"
+    now += 1
     eng.command({"cmd": "bang"})
-    now = time.monotonic()
-    eng.shot(now - 0.05)      # le vrai tir, entendu juste avant : gardé
-    eng.shot(now + 0.09)      # la détonation des haut-parleurs : ignorée
-    assert len(eng._shots) == 1
-    eng.shot(now + 0.30)      # tir suivant : gardé
-    assert len(eng._shots) == 2
+    see((.5, .5), now)
+    assert eng.listening(now - 0.05) == "tout"      # le vrai tir, entendu juste avant : gardé
+    assert eng.listening(now + 0.09) == "rien"      # la détonation des haut-parleurs
+    assert eng.listening(now + 0.22) == "tout"      # tir suivant
+    eng.command({"cmd": "case"})
+    assert eng.listening(now + 0.22) == "net"       # la douille tinte
+    eng.command({"cmd": "sensitivity", "value": "haute"})
+    assert eng.listening(now + 9) == "large"
+    eng.command({"cmd": "sensitivity", "value": "basse"})
+    assert eng.listening(now + 9) == "net"
+
+
+def test_un_apprentissage_par_micro():
+    sent = []
+    eng = Engine(Config(mode="marqueurs"), sent.append, photo=False)
+    eng.use_mic("Micro du Mac")
+    eng.command({"cmd": "learn"})
+    for i in range(LEARN_SHOTS):
+        eng.sound(Click(i, -12.0, 25.0, np.eye(N_BANDS)[3], 15.0))
+    assert eng.click.level == -12
+    eng.use_mic("Casque sans fil")
+    assert not eng.click.shape
+    again = Engine(Config(**json.loads(json.dumps(eng.cfg.__dict__))), photo=False)
+    again.use_mic("Micro du Mac")
+    assert again.click.level == -12 and len(again.click.shape) == N_BANDS

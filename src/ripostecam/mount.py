@@ -1,7 +1,6 @@
-"""Mesure du support réel : pliage de la planche et champ de la caméra.
+"""Mesure du support réel : pliage de la planche et champ de la caméra, déduits d'images où l'arme bouge.
 
-Quelques degrés d'écart sur le pli suffisent à rendre la pose incohérente, donc à perdre l'arme alors
-que les deux marqueurs sont bien lus. Ces valeurs se déduisent d'images où l'arme bouge.
+Le pli est ensuite suivi en continu (marker.py) ; le champ de la caméra, lui, ne se mesure qu'ici.
 """
 import cv2
 import numpy as np
@@ -10,18 +9,10 @@ from scipy.sparse import lil_matrix
 
 from .geometry import Camera
 from .marker import MarkerTracker
-from .weapon import chevron
+from .weapon import tags_for
 
 MIN_VIEWS = 15
 MAX_VIEWS = 60
-
-
-def tags_for(fold_deg, margin_mm=6.0):
-    """fold_deg : angle intérieur entre les deux faces, 90 pour un pli à angle droit.
-
-    margin_mm : distance du bord noir à l'arête. L'épaisseur du carton l'allonge au-delà des 6 mm imprimés.
-    """
-    return chevron(angle_deg=(180.0 - fold_deg) / 2, margin=margin_mm / 1000)
 
 
 def fit(views, size):

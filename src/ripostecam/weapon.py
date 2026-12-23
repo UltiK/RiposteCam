@@ -54,6 +54,15 @@ def chevron(size=0.060, angle_deg=45.0, margin=0.006, center=(0.0, 0.080, -0.030
     return tags
 
 
+def tags_for(fold_deg=90.0, margin_mm=6.0):
+    """Marqueurs de la planche réelle.
+
+    fold_deg : angle intérieur entre les deux faces, 90 pour un pli à angle droit.
+    margin_mm : distance du bord noir à l'arête. L'épaisseur du carton l'allonge au-delà des 6 mm imprimés.
+    """
+    return chevron(angle_deg=(180.0 - fold_deg) / 2, margin=margin_mm / 1000)
+
+
 def flat(size=0.060, center=(0.0, 0.080, -0.030)):
     return {0: tag_corners(center, [0, 0, 1.0], size)}
 
