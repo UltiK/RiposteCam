@@ -9,6 +9,7 @@ const REST := 2.6          # s, au-delà le corps ne bouge plus
 const GRIP := .8           # frottement au sol
 const GLIDE := .1          # celui des mains, puis des genoux et des pieds : bras et jambes ne portent plus le corps
 const CALM := .025         # part des mouvements désordonnés perdue à chaque pas
+const RISE := .4           # m/s, vitesse à laquelle une partie du corps peut encore monter
 const SLACK := 14.0        # m/s², tendance des jambes à s'allonger une fois relâchées
 enum {HL, HR, W, PF, PB, SL, SR, N, CF, CB, H, EL, ER, AL, AR, GL, GR, KL, KR, FL, FR, BL, BR, TL, TR}
 ## Os porteur, écart au repos (vers sa gauche, haut, avant), rayon, masse. L'épaisseur du tronc est mesurée sur chaque personnage.
@@ -163,13 +164,14 @@ func _step() -> void:
 			p[i] -= slip * minf(1.0, grip * _load[i] / maxf(slip.length(), 1e-6))
 		_v[i] = (p[i] - _q[i]) / DT
 	_calm()
-	# Les corrections ne doivent rien ajouter au mouvement : un corps sans force ne se relève pas.
+	# Les corrections ne doivent rien ajouter au mouvement, et un corps sans force ne se relève pas, même lancé.
 	var moving := _energy() - _height()
 	var allowed := maxf(before - _height(), 0.0)
-	if moving > allowed:
-		var k := sqrt(allowed / moving)
-		for i in p.size():
-			_v[i] *= k
+	var k := sqrt(allowed / moving) if moving > allowed else 1.0
+	for i in p.size():
+		_v[i] *= k
+		if age > .25:
+			_v[i].y = minf(_v[i].y, RISE)
 
 ## Énergie de hauteur, puis totale, en J pour les masses de POINTS.
 func _height() -> float:
