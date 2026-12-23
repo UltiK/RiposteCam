@@ -31,7 +31,7 @@ const CROWDS := {
 			Vector3(2.9, .8, -30), Vector3(5.8, .4, -32.5)]]},
 	"gare": {"count": [3, 5], "cast": 5, "from": 7.0, "to": 18.0, "talk": .5, "ways": [
 		[Vector3(-.9, 1.7, -7), Vector3(-.9, 1.7, -15), Vector3(.2, 1.8, -20), Vector3(1.2, 2.0, -30), Vector3(.9, 1.3, -35), Vector3(4.6, .4, -40)],
-		[Vector3(4.6, 1.0, -7), Vector3(4.4, 1.2, -11), Vector3(4.9, .8, -15), Vector3(5.4, .3, -20), Vector3(5.7, .1, -27)]]},
+		[Vector3(4.6, 1.0, -7), Vector3(4.4, 1.2, -11), Vector3(4.9, .8, -15), Vector3(5.5, .3, -20), Vector3(8.8, .3, -37)]]},
 }
 var _mat := ShaderMaterial.new()
 var _relief: Image
