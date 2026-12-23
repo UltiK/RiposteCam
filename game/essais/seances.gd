@@ -1,7 +1,7 @@
 extends Control
 ## Un tireur automatique joue une séance complète et vérifie chaque issue (environ 50 s). Pas en --headless : la silhouette
 ## n'y est pas chargée.
-## godot --path game res://essais/seances.tscn -- decision [lieu]      (ou assaut)
+## godot --path game res://essais/seances.tscn -- decision [lieu]      (ou assaut [lieu] [niveau])
 
 const DECISION := ["torse", "deux impacts", "jambe puis torse", "à côté", "trop tôt", "annoncé en retard"]
 const ASSAUT := ["torse", "deux impacts", "tête", "à côté", "trop tôt", "trois impacts", "tir de trop"]
@@ -14,6 +14,8 @@ var seen := {"menace": 0, "autre": 0}
 var expected: Array = []
 var fails := 0
 var capture := ""
+var needed: Array = []     # impacts requis, tels que le jeu les a choisis
+var rush := []             # couteau visible puis contact : durée mesurée, durée prévue
 
 func check(ok: bool, what: String) -> void:
 	print(("ok      " if ok else "ECHEC   ") + what)
@@ -26,6 +28,8 @@ func _ready() -> void:
 			mode = a
 		elif a in Decor.PLACES:
 			Session.place = a
+		elif a in Assaut.LEVELS:
+			Session.level = a
 	Session.keep_files = false
 	Session.volume = 0.0
 	get_window().mode = Window.MODE_WINDOWED
@@ -57,6 +61,8 @@ func _process(_d: float) -> void:
 		step = {"n": 0, "at": 0.4, "plan": plans[seen.menace] if kind == "menace" else ("à tort" if seen.autre == 0 else "rien")}
 		seen[kind] += 1
 		expected.append(step.plan)
+		if game.cur.threat:
+			needed.append(game.person.resist)
 		game.person.resist = {"deux impacts": 2, "trois impacts": 3}.get(step.plan, 1)
 		if mode == "decision":
 			game.person.act_at = t + 0.3
@@ -86,6 +92,8 @@ func _process(_d: float) -> void:
 			if step.n == 0 and ready:
 				_next(0.0)
 				_shoot(_part("Head", .8))
+			elif mode == "assaut" and rush.is_empty() and c.struck_at > 0:
+				rush = [c.struck_at - c.seen, _planned(c.dist)]
 		"trop tôt":
 			if step.n == 0 and game.person.act_at < INF and t > game.person.act_at + 0.1:
 				_next(0.0)
@@ -98,6 +106,12 @@ func _process(_d: float) -> void:
 			if step.n == 0 and game.person.act_at < INF and t > game.person.act_at + 0.2:
 				_next(0.0)
 				_shoot(_part("Spine2"))
+
+## Temps laissé par une attaque de ce niveau : couteau montré, élan à 13 m/s², puis course jusqu'au contact.
+func _planned(dist: float) -> float:
+	var p := game.person
+	var top: float = Personnage.RUN_SPEED[Personnage.RUN][p._sex] * clampf(p.speed, .9, 1.1) * game.level.pace
+	return game.level.hold + top / 26.0 + (dist - Personnage.CONTACT) / top
 
 func _next(wait: float) -> void:
 	step.n += 1
@@ -118,8 +132,75 @@ func _done(screen: String, _args: Dictionary) -> void:
 		if plan == "tir de trop":
 			check(r.shot_list[-1].extra and not r.shot_list[0].extra, "  tir après l'arrêt compté comme de trop")
 	if mode == "assaut":
-		var d := []
-		for r in rounds:
-			d.append(r.distance_m)
-		check(d.min() < 10.0, "la distance s'adapte : %s" % [d])
+		_check_level(rounds)
+		await _check_debrief()
 	get_tree().quit(int(fails > 0))
+
+func _check_level(rounds: Array) -> void:
+	var l: Dictionary = game.level
+	check(Session.last.level == Session.level and Session.last.place == Session.place, "niveau et lieu enregistrés : %s, %s" % [l.name, Session.place])
+	var start: float = l.start
+	var ok := true
+	for r in rounds:
+		ok = ok and r.distance_m == start
+		start = clampf(start + {"touchée": -1.0, "manquée": 1.0}.get(r.outcome, 0.0), l.near, l.far)
+	check(ok, "la distance s'adapte : %s" % [rounds.map(func(r): return r.distance_m)])
+	for way in [["touchée", l.near], ["manquée", l.far]]:
+		for i in 12:
+			game.cur = {"threat": true, "outcome": way[0], "drawn": null, "stop_m": 2.0}
+			game._extra()
+		check(game.start_m == way[1], "après douze issues « %s », départ à %d m" % way)
+	game.cur = {}
+	check(needed.min() >= 1 and needed.max() <= l.hits, "impacts requis au torse, %d au plus : %s" % [l.hits, needed])
+	check(absf(rush[0] - rush[1]) < 0.2, "couteau visible %.2f s avant le contact, %.2f s prévues" % rush)
+
+func _debrief(result: Dictionary) -> Control:
+	Session.last = result
+	var d: Control = load("res://scripts/debrief.gd").new()
+	d.size = size
+	add_child(d)
+	return d
+
+## Titres des boutons du bilan, une fois dessiné.
+func _titles(result: Dictionary) -> Array:
+	var d := _debrief(result)
+	for k in 3:
+		await get_tree().process_frame
+	var titles := d.find_children("*", "Button", true, false).map(func(b): return b.text)
+	d.free()
+	return titles
+
+func _press_enter() -> void:
+	for down in [true, false]:
+		var e := InputEventKey.new()
+		e.keycode = KEY_ENTER
+		e.pressed = down
+		Input.parse_input_event(e)
+	await get_tree().create_timer(.2).timeout
+
+## Le bilan conseille le bon niveau, et ses boutons restent inactifs la première seconde.
+func _check_debrief() -> void:
+	var levels: Array = Assaut.LEVELS.keys()
+	var i := levels.find(Session.level)
+	var r: Dictionary = Session.last.duplicate(true)
+	check(await _titles(r) == ["Recommencer"], "tir à tort : même niveau conseillé")
+	for x in r.rounds:
+		if x.outcome == "erreur":
+			x.outcome = "correct"
+	check(("suivant" in (await _titles(r))[-1]) == (i + 1 < levels.size()), "cinq attaques arrêtées : niveau suivant conseillé, s'il existe")
+	var stopped := 0
+	for x in r.rounds:
+		stopped += int(x.outcome == "touchée")
+		if x.outcome == "touchée" and stopped > 1:
+			x.outcome = "manquée"
+	check(("précédent" in (await _titles(r))[-1]) == (i > 0), "une seule attaque arrêtée : niveau précédent conseillé, s'il existe")
+	var went := []
+	_debrief(r).connect("goto", func(screen, _args): went.append([screen, Session.level]))
+	await _press_enter()
+	var early := went.size()
+	await get_tree().create_timer(1.0).timeout
+	await _press_enter()
+	check(early == 0 and went == [["assaut", levels[maxi(i - 1, 0)]]], "boutons inactifs une seconde, puis Entrée lance le niveau conseillé")
+	for k in ["level", "place"]:
+		r.erase(k)
+	check(await _titles(r) == ["Recommencer"], "bilan d'une séance d'avant les niveaux")

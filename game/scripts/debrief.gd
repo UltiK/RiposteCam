@@ -1,10 +1,59 @@
 extends ScreenBase
-## Bilan de la dernière séance.
+## Bilan de la dernière séance, puis la suite : recommencer, ou changer de niveau pour l'attaque au couteau.
 
+const SHUT := 1.0          # s, boutons inactifs : à la souris, un dernier tir ne doit pas les déclencher
 var r := {}
+var verdict := []          # ce que la séance donne pour le niveau : phrase et couleur
 
 func _ready() -> void:
 	r = Session.last
+	if r.is_empty():
+		return
+	var row := HBoxContainer.new()
+	row.position = Vector2(120, 900)
+	row.add_theme_constant_override("separation", 26)
+	add_child(row)
+	_action(row, "Recommencer", Session.level)
+	if r.has("level"):
+		_judge(row)
+	create_tween().tween_callback(func():
+		for b in row.get_children():
+			b.disabled = false
+		row.get_child(-1).grab_focus()).set_delay(SHUT)
+
+## Conseille le niveau suivant après 5 attaques arrêtées sans tir à tort, le précédent si moins de 2 l'ont été.
+func _judge(row: HBoxContainer) -> void:
+	var levels: Array = Assaut.LEVELS.keys()
+	var i := levels.find(r.level)
+	var d := _tally()
+	var stopped: int = d.n["touchée"]
+	var said := ("%d attaques arrêtées sur %d" if stopped > 1 else "%d attaque arrêtée sur %d") % [stopped, d.threats]
+	if stopped >= 5 and d.n["erreur"] == 0:
+		if i + 1 < levels.size():
+			var up: String = Assaut.LEVELS[levels[i + 1]].name
+			verdict = [said + ", sans tir à tort : passez au niveau " + up, ACCENT]
+			_action(row, "Niveau suivant : " + up, levels[i + 1])
+		else:
+			verdict = [said + ", sans tir à tort : niveau %s réussi" % Assaut.LEVELS[r.level].name, GOOD]
+	elif stopped < 2 and i > 0:
+		var down: String = Assaut.LEVELS[levels[i - 1]].name
+		verdict = ["%s : le niveau %s laisse plus de temps pour dégainer" % [said, down], ACCENT]
+		_action(row, "Niveau précédent : " + down, levels[i - 1])
+	else:
+		verdict = ["Objectif : 5 attaques arrêtées sur %d, sans tir à tort" % d.threats, MUTED]
+
+func _action(row: HBoxContainer, title: String, level: String) -> void:
+	var b := Button.new()
+	b.text = title
+	b.disabled = true
+	b.custom_minimum_size = Vector2(360, 84)
+	b.add_theme_font_size_override("font_size", 32)
+	dress(b, 28)
+	b.pressed.connect(func():
+		Session.level = level
+		Session.save_settings()
+		goto.emit(r.mode, r))
+	row.add_child(b)
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), BG)
@@ -16,7 +65,7 @@ func _draw() -> void:
 		_assault()
 	else:
 		_decision()
-	text("Échap : menu" + ("     Séance avec laser" if r.get("laser", false) else ""), Vector2(120, size.y - 50), 24, MUTED)
+	text(("Échap : menu" if r.is_empty() else "Entrée : valider     Échap : menu") + ("     Séance avec laser" if r.get("laser", false) else ""), Vector2(120, size.y - 50), 24, MUTED)
 
 func _rows(rows: Array) -> void:
 	var y := 260.0
@@ -105,6 +154,9 @@ func _decision() -> void:
 
 func _assault() -> void:
 	text("Attaque au couteau", Vector2(120, 150), 56)
+	if r.has("level"):
+		text("Niveau " + Assaut.LEVELS[r.level].name, Vector2(960, 150), 36)
+		text(Decor.PLACES[r.place], Vector2(960, 196), 28, MUTED)
 	var d := _tally()
 	_rows([["Attaques arrêtées", "%d / %d" % [d.n["touchée"], d.threats]],
 		["Contact subi", str(d.n["manquée"])],
@@ -115,8 +167,10 @@ func _assault() -> void:
 		["Agresseur arrêté (médiane)", _median(d.stop)],
 		["Tirs tête ou torse", "%d / %d" % [d.effective, d.fired]],
 		["Tirs de trop", str(d.extra)]])
-	text("Temps mesurés depuis l'instant où le couteau devient visible.", Vector2(120, 860), 24, MUTED)
+	text("Temps mesurés depuis l'instant où le couteau devient visible.", Vector2(960, 800), 24, MUTED)
 	_table({"touchée": "arrêté", "manquée": "contact", "erreur": "tir à tort", "correct": "épargné", "anticipé": "tir anticipé"})
+	if verdict:
+		text(verdict[0], Vector2(120, 868), 30, verdict[1])
 
 func _table(said: Dictionary) -> void:
 	var y := 260.0

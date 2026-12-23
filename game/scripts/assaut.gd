@@ -1,26 +1,42 @@
+class_name Assaut
 extends Stand3D
-## Attaque au couteau : arme au holster ou basse, dégainer et arrêter l'agresseur avant le contact.
-## La distance de départ s'adapte : 1 m de moins après un succès, 1 m de plus après un échec. Quelques passants sans arme.
+## Attaque au couteau : arme au holster ou basse, dégainer et arrêter l'agresseur avant le contact. Quelques passants sans arme.
+## Trois niveaux. La distance de départ s'adapte : 1 m de moins après un succès, 1 m de plus après un échec.
 ## Sur un petit écran, le champ est élargi (38° au moins) pour garder l'agresseur dans l'image jusqu'au contact.
 
+## start : premier départ, en m ; near et far : bornes des suivants. pace : allure, 1 = course réelle ; hold : s, couteau montré
+## avant la course ; hits : impacts au torse nécessaires, au plus ; calm : passants ; time : s entre couteau visible et contact ;
+## help : consignes affichées jusqu'à la première attaque, avant puis après la sortie du couteau.
+const LEVELS := {
+	"decouverte": {"name": "Découverte", "start": 14.0, "near": 10.0, "far": 16.0, "pace": 0.55, "hold": 1.0, "hits": 1, "calm": 2, "time": [4, 6],
+		"about": "Il montre son couteau et court lentement.\nUn impact au torse suffit.",
+		"help": ["Arme rangée, observez ses mains", "Couteau : dégainez et tirez au torse"]},
+	"entrainement": {"name": "Entraînement", "start": 13.0, "near": 9.0, "far": 15.0, "pace": 1.0, "hold": 0.4, "hits": 2, "calm": 3, "time": [2, 3],
+		"about": "Il sort son couteau et court à vitesse réelle.\nUn ou deux impacts au torse."},
+	"reel": {"name": "Réel", "start": 10.0, "near": 6.0, "far": 12.0, "pace": 1.0, "hold": 0.0, "hits": 3, "calm": 3, "time": [1, 2],
+		"about": "Il court dès que son couteau sort.\nUn à trois impacts au torse."},
+}
+const ATTACKS := 7
 const FOV := 38.0
-const START_M := 10.0
-const MIN_M := 5.0
-const MAX_M := 16.0
+const BACK := 20.0         # m, mur du fond
 const STOWED := 0.8        # s, durée pendant laquelle l'arme doit rester hors de l'écran avant une attaque
 
-var start_m := START_M
+var level: Dictionary = LEVELS[Session.level]
+var start_m: float = level.start
 var _deck: Array = []
 var _armed_from := -1.0    # depuis quand l'arme est hors de l'écran
 var _wait := 0.0
 
 func _ready() -> void:
-	count = 10
+	count = ATTACKS + level.calm
 	intro = "Arme au holster. Dégainez et tirez si on vous attaque au couteau"
-	_open(_fit(clampf(real_fov(), FOV, 60.0)), MAX_M + 4.0, Vector2(1.05, 5.0))
+	_open(_fit(clampf(real_fov(), FOV, 60.0)), BACK, Vector2(1.05, 5.0))
 	for i in count:
-		_deck.append("couteau" if i < 7 else ("telephone" if i == 7 else "mains"))
+		_deck.append("couteau" if i < ATTACKS else ("telephone" if i == ATTACKS else "mains"))
 	_deck = shuffled(_deck)
+
+func _resistance() -> int:
+	return mini(super(), level.hits)
 
 ## Arme rangée ou canon hors de l'écran. À la souris, rien à vérifier.
 func stowed() -> bool:
@@ -29,6 +45,8 @@ func stowed() -> bool:
 func _spawn(t: float) -> void:
 	var item: String = _deck[rounds.size()]
 	_enter(item, false, _spot(start_m, .18 * start_m, start_m - 1.8), start_m, t)
+	person.pace = level.pace
+	person.hold = level.hold
 	cur.drawn = null
 	_wait = rng.randf_range(1.5, 5.0)
 	_armed_from = -1.0
@@ -60,7 +78,7 @@ func _extra() -> Dictionary:
 	if cur.outcome == "touchée":
 		r.stop_m = snappedf(cur.stop_m, .1)
 	if cur.threat:
-		start_m = clampf(start_m + (-1.0 if cur.outcome == "touchée" else (1.0 if cur.outcome == "manquée" else 0.0)), MIN_M, MAX_M)
+		start_m = clampf(start_m + (-1.0 if cur.outcome == "touchée" else (1.0 if cur.outcome == "manquée" else 0.0)), level.near, level.far)
 	return r
 
 func _resolve(s: Dictionary, h: Dictionary, t: float) -> void:
@@ -70,10 +88,13 @@ func _resolve(s: Dictionary, h: Dictionary, t: float) -> void:
 		_say("Arrêté à %.1f m en %.2f s" % [cur.stop_m, cur.stop], true, s.pos)
 
 func _result() -> Dictionary:
-	return {"mode": "assaut", "version": 1, "rounds": rounds}
+	return {"mode": "assaut", "version": 2, "level": Session.level, "place": Session.place, "rounds": rounds}
 
 func _hud() -> void:
-	if not cur.is_empty() and cur.outcome == "" and person.act_at == INF and not stowed():
+	if cur.is_empty():
+		return
+	if cur.outcome == "" and person.act_at == INF and not stowed():
 		banner("Rangez l'arme ou baissez le canon", size.y * .12)
-	if not cur.is_empty():
-		text("Départ à %d m" % roundi(cur.dist), Vector2(50, 116), 28, Color(1, 1, 1, .6))
+	elif cur.outcome == "" and level.has("help") and not rounds.any(func(x): return x.threat):
+		banner(level.help[int(cur.seen > 0)], size.y * .12)
+	text("%s, départ à %d m" % [level.name, roundi(cur.dist)], Vector2(50, 116), 28, Color(1, 1, 1, .6))
