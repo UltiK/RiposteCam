@@ -13,14 +13,14 @@ const PARTS := [["Pelvis", "Spine2", .155], ["Neck", "Head", .095], ["RUpperArm"
 ## à l'ombre et au soleil. sky, energy : lumière du ciel et des lampes sur les personnages.
 ## left, right : bords du quai, en m de part et d'autre du tireur.
 const LIGHTS := {
-	"ruelle": {"expo": .42, "night": true, "ambient": .20, "sky": .7, "lamps": [
+	"ruelle": {"expo": .42, "night": true, "ambient": .20, "sky": 1.0, "lamps": [
 		{"at": Vector3(-1.7, 3.6, -7.5), "size": .2, "power": 6.0, "energy": 1.9, "color": Color(1, .82, .58)},
-		{"at": Vector3(-2.6, 3.4, 1.0), "size": .4, "power": 1.5, "energy": 1.7, "color": Color(1, .86, .68)}]},
-	"parking": {"expo": 1.5, "night": true, "ambient": .0018, "sky": .5, "lamps": [
+		{"at": Vector3(-2.6, 3.4, 1.0), "size": .4, "power": 1.5, "energy": 2.4, "color": Color(1, .86, .68)}]},
+	"parking": {"expo": 1.5, "night": true, "ambient": .0018, "sky": 1.0, "lamps": [
 		{"at": Vector3(.65, 2.5, -13), "size": .6, "power": .42, "energy": 2.2, "color": Color(.96, 1, .8)},
 		{"at": Vector3(.05, 2.4, -.75), "size": .6, "power": .25, "energy": 1.3, "color": Color(.96, 1, .8)},
 		{"at": Vector3(-4, 2.5, -12.5), "size": .6, "power": .12, "energy": .6, "color": Color(.96, 1, .8)}]},
-	"gare": {"left": -2.9, "right": 5.9, "expo": .38, "night": false, "ambient": .55, "sunny": [.6, 1.0], "sky": .5, "lamps": [
+	"gare": {"left": -2.9, "right": 5.9, "expo": .38, "night": false, "ambient": .55, "sunny": [.6, 1.0], "sky": 1.45, "lamps": [
 		{"at": Vector3(620, 260, -520), "size": 30.0, "power": 1.6e6, "energy": 1.2, "color": Color(1, .95, .8)}]},
 }
 ## Passants. count : combien à la fois ; cast : personnages chargés ; from, to : distances où ils se trouvent d'abord ; talk : part
@@ -42,6 +42,7 @@ var _expo := 1.0
 var _left := -INF
 var _right := INF
 var _flash := PackedVector4Array([Vector4.ZERO, Vector4.ZERO])
+var _shoes := {}      # squelette -> chaussures, pour les ombres
 
 func _init(place: String) -> void:
 	var dir := "res://assets/decors/%s/" % place
@@ -104,7 +105,7 @@ func _light_people(l: Dictionary, sky_map: Texture2D) -> void:
 	env.sky.sky_material = sky
 	env.sky.radiance_size = Sky.RADIANCE_SIZE_64
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = l.sky
+	env.background_energy_multiplier = l.sky      # avec un ciel, c'est elle qui règle la lumière ambiante
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_white = 6.0
 	var we := WorldEnvironment.new()
@@ -174,6 +175,8 @@ func shade(people: Array) -> void:
 		var at := p.gestes.at
 		if at.is_empty():
 			continue
+		if not _shoes.has(p.skel):
+			_shoes[p.skel] = {"R": _shoe(p.skel, "R"), "L": _shoe(p.skel, "L")}
 		var world := p.skel.global_transform
 		var c := world * (at.Pelvis.origin as Vector3)
 		balls.append(Vector4(c.x, c.y, c.z, 1.15))
@@ -183,6 +186,10 @@ func shade(people: Array) -> void:
 			if part[1] == "Head":      # l'os s'arrête à la base du crâne
 				from = to
 				to += (to - at.Neck.origin).normalized() * .11
+			elif part[1].ends_with("Toe0"):      # la chaussure, jusqu'à la semelle
+				var shoe: Array = _shoes[p.skel][part[1][0]]
+				from = at[part[0]] * (shoe[0] as Vector3)
+				to = at[part[0]] * (shoe[1] as Vector3)
 			from = world * from
 			to = world * to
 			a.append(Vector4(from.x, from.y, from.z, part[2]))
@@ -194,6 +201,14 @@ func shade(people: Array) -> void:
 	_mat.set_shader_parameter("ball", balls)
 	_mat.set_shader_parameter("part_a", a)
 	_mat.set_shader_parameter("part_b", b)
+
+## Talon et bout de la chaussure dans le repère de l'os du pied, d'après la pose de repos, où la semelle est au sol.
+static func _shoe(sk: Skeleton3D, side: String) -> Array:
+	var foot := sk.get_bone_global_rest(sk.find_bone("Bip01 %s Foot" % side))
+	var toe := sk.get_bone_global_rest(sk.find_bone("Bip01 %s Toe0" % side)).origin
+	var ahead := Vector3(toe.x - foot.origin.x, 0, toe.z - foot.origin.z).normalized() * .035
+	var inv := foot.affine_inverse()
+	return [inv * (Vector3(foot.origin.x, .042, foot.origin.z) - ahead), inv * (Vector3(toe.x, .042, toe.z) + ahead)]
 
 func glow(place: int, at: Vector3, energy: float) -> void:
 	var f := Vector4(at.x, at.y, at.z, energy)
