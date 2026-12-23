@@ -67,3 +67,4 @@ class BodyTracker:
         self._stop = True
         if self._thread:
             self._thread.join(1)
+        self._lm.close()

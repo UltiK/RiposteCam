@@ -11,7 +11,8 @@ MODEL = Path(__file__).parent / "models" / "m9.onnx"
 SIZE = 192
 CROP_M = 0.32                                # largeur de scène couverte par la vignette
 CENTER = np.array([0.0, 0.045, -0.075])      # point de l'arme placé au centre de la vignette
-MIN_PRESENT = 0.6
+MIN_PRESENT = 0.8
+CONFIRM = 3                                  # images cohérentes exigées avant d'annoncer une arme
 MAX_RMS = 0.045                              # erreur de reprojection admise, en fraction de vignette
 
 
@@ -30,25 +31,29 @@ class PhotoTracker:
         self.net = session(model)
         self._crop = self._last = None
         self._grid = 0
+        self._hits = 0
 
     def track(self, bgr, hint=None):
         """Pose de l'arme (repère caméra) ou None. hint : pixel proche des poignets, s'il est connu."""
+        before = self._last
+        pose = self._find(bgr, hint)
+        steady = pose is not None and before is not None and np.linalg.norm(pose.t - before.t) < 0.15 \
+            and np.trace(pose.R @ before.R.T) > 1 + 2 * np.cos(np.radians(20))
+        self._hits = 0 if pose is None else self._hits + 1 if steady else max(1, self._hits - 1)
+        return pose if self._hits >= CONFIRM else None
+
+    def _find(self, bgr, hint):
         if self._crop is not None:
             pose = self._try(bgr, self._crop)
             if pose is not None:
                 return pose
             self._crop = self._last = None
         # Recherche : autour des mains, sinon balayage de l'image réparti sur plusieurs images.
-        f, tries = self.camera.K[0, 0], []
-        if hint is not None:
-            tries = [(hint[0], hint[1], CROP_M * f / z) for z in (1.2, 2.0)]
-        else:
-            tries = self._sweep(f)
+        f = self.camera.K[0, 0]
+        tries = self._sweep(f) if hint is None else [(hint[0], hint[1], CROP_M * f / z) for z in (1.2, 2.0)]
         best = max(tries, key=lambda c: self._infer(bgr, c)[2])
         # Deux passes : la première recentre la vignette, la seconde affine.
-        if self._try(bgr, best) is None:
-            return None
-        return self._try(bgr, self._crop)
+        return None if self._try(bgr, best) is None else self._try(bgr, self._crop)
 
     def _sweep(self, f):
         w, h = self.camera.size

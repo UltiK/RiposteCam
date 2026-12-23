@@ -61,6 +61,10 @@ const bgs=[];for(let k=0;k<60;k++){const c=document.createElement('canvas');c.wi
  for(let i=0;i<R(0,40);i++){x.fillStyle=x.strokeStyle=R()<.35?'#111':col();x.lineWidth=R(1,8);x.save();x.translate(R(0,256),R(0,256));x.rotate(R(0,6));const w=R(4,90),h=R(3,50);const t=R();
   if(t<.5)x.fillRect(0,0,w,h);else if(t<.7){x.beginPath();x.arc(0,0,h/2,0,7);x.fill()}else x.strokeRect(0,0,w,h);x.restore()}
  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;bgs.push(t)}
+// Vraies photos : trois décors sur quatre.
+const q0=+new URLSearchParams(location.search).get('decors')||0;
+const real=(await Promise.all(Array.from({length:180},(_,i)=>load(`/decors/${(q0*37+i*7)%1350}.jpg`).catch(()=>null)))).filter(Boolean).map(i=>{
+ const c=document.createElement('canvas');c.width=c.height=384;const s=Math.min(i.width,i.height);c.getContext('2d').drawImage(i,0,0,s,s,0,0,384,384);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t});
 function hands(){const g=new T.Group(),j=(a=.004)=>R(-a,a),two=R()<.8,dx=j(),dy=j(.006);
  g.add(ball([.006+dx,.072+dy,-.178],.032,skin,[.95,1.25,1]));
  for(let i=0;i<3;i++)g.add(cyl([-.022,.075+i*.018+dy,-.140-i*.005],[.024,.072+i*.018+dy,-.142-i*.005],.0088,skin));
@@ -72,7 +76,7 @@ function hands(){const g=new T.Group(),j=(a=.004)=>R(-a,a),two=R()<.8,dx=j(),dy=
  const e=[.12+j(.05),.20+j(.06),-.42];g.add(cyl([.012,.085,-.205],e,.030,R()<.5?sleeve:skin,.045));
  if(two)g.add(cyl([-.018,.092,-.195],[-e[0]+j(.05),e[1],-.42],.030,R()<.5?sleeve:skin,.045));return g}
 function body(){const g=new T.Group();g.add(cyl([0,.05,-.72],[0,.75,-.72],.20,cloth,.17),ball([0,.06,-.72],.19,cloth,[1.1,.45,.6]),ball([R(-.04,.04),-.13+R(-.05,.03),-.68],.10,skin,[.85,1.15,.95]));return g}
-function tile(k){const s=new T.Scene(),neg=R()<.12,t=pick(bgs);s.background=t;
+function tile(k){const s=new T.Scene(),neg=R()<.12,t=real.length&&R()<.75?pick(real):pick(bgs);s.background=t;
  skin.color.set(pick(['#e8bd9c','#c99a7c','#8d5b3e','#4f3324','#d9a58a','#1c1c1e','#5b5f52','#8a7a5c'])).offsetHSL(R(-.02,.02),0,R(-.06,.06));
  sleeve.color.setHSL(R(),R(0,.6),R(.05,.85));cloth.color.setHSL(R(),R(0,.6),R(.04,.85));
  const bri=R(.6,2.4);photo.color.setScalar(bri*R(.7,1.3));dark.color.setHSL(R(.55,.75),R(0,.15),R(.02,.16)*bri);crown.color.setScalar(R(.04,.7));

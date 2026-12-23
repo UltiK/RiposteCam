@@ -59,6 +59,14 @@ class Views(torch.utils.data.Dataset):
                 imgs.append(sheet[y:y + SIZE, x:x + SIZE].copy())
                 meta.append(m)
         self.imgs, self.meta = np.stack(imgs), meta
+        # Vraies photos sans arme. Les numéros >= 1350 sont réservés à la mesure des fausses détections.
+        self.decors = [cv2.imread(str(p)) for p in sorted(Path(folder).parent.glob("decors/*.jpg")) if int(p.stem) < 1350]
+
+    def negative(self, r):
+        im = self.decors[r.integers(len(self.decors))]
+        s = int(r.uniform(48, min(im.shape[:2])))
+        y, x = r.integers(0, im.shape[0] - s + 1), r.integers(0, im.shape[1] - s + 1)
+        return cv2.resize(im[y:y + s, x:x + s], (SIZE, SIZE), interpolation=cv2.INTER_AREA if s > SIZE else cv2.INTER_LINEAR)
 
     def __len__(self):
         return len(self.meta)
@@ -66,6 +74,8 @@ class Views(torch.utils.data.Dataset):
     def __getitem__(self, i):
         m, im = self.meta[i], self.imgs[i]
         r = np.random.default_rng(None if self.train else i)
+        if self.decors and r.random() < 0.25:
+            m, im = {"neg": True, "d": r.uniform(0.7, 3), "side": 0.32, "pts": [[0, 0]] * NKP}, self.negative(r)
         # Résolution réelle d'une webcam 1080p à cette distance, puis défauts d'image.
         native = int(np.clip(1371 / m["d"] * m["side"] * r.uniform(0.8, 1.6), 48, SIZE))
         im = cv2.resize(cv2.resize(im, (native, native), interpolation=cv2.INTER_AREA), (SIZE, SIZE), interpolation=cv2.INTER_LINEAR)
@@ -126,6 +136,7 @@ def main():
     a.add_argument("folder")
     a.add_argument("--minutes", type=float, default=30)
     a.add_argument("--out", default="src/ripostecam/models/m9.onnx")
+    a.add_argument("--resume")
     a = a.parse_args()
     ids = sorted(int(p.stem) for p in Path(a.folder).glob("*.json"))
     val, tr = ids[:12], ids[12:]
@@ -135,6 +146,8 @@ def main():
     dv = torch.utils.data.DataLoader(Views(a.folder, val, False), 64)
     net = Net()
     print(f"{len(dl.dataset)} vues, {sum(p.numel() for p in net.parameters()) / 1e6:.2f} M paramètres", flush=True)
+    if a.resume:
+        net.load_state_dict(torch.load(a.resume))
     opt = torch.optim.AdamW(net.parameters(), 2e-3, weight_decay=1e-4)
     t0, step, budget = time.time(), 0, a.minutes * 60
     while time.time() - t0 < budget:
@@ -154,6 +167,7 @@ def main():
             if frac >= 1:
                 break
         print("validation : médiane %.2f px, p95 %.2f px, présence %.3f" % evaluate(net, dv), flush=True)
+        torch.save(net.state_dict(), Path(a.folder).parent / "m9.pt")
         export(net, a.out)
 
 
