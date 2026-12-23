@@ -3,9 +3,10 @@ extends ScreenBase
 
 const GRID := [Vector2(.5, .5), Vector2(.12, .14), Vector2(.88, .14), Vector2(.88, .86), Vector2(.12, .86),
 	Vector2(.5, .14), Vector2(.88, .5), Vector2(.5, .86), Vector2(.12, .5)]
+const POOR := 4.0             # cm, erreur au-delà de laquelle un tir au moins a été mal visé
 var step := "son"
 var learned := 0
-var total := 8
+var total := 5
 var index := 0
 var result := {}
 var warning := ""
@@ -65,6 +66,7 @@ func _draw() -> void:
 			centered("Apprentissage du son", size.y * .38, 52)
 			centered("Face à l'écran, tirez %d fois à sec, au calme" % total, size.y * .46, 32, MUTED)
 			centered("%d / %d" % [learned, total], size.y * .58, 80, ACCENT)
+			_weapon()
 			_microphone()
 		"cibles":
 			centered("Visez le centre de la cible et tirez  (%d / %d)" % [index + 1, GRID.size()], size.y * .32, 32, MUTED)
@@ -76,13 +78,15 @@ func _draw() -> void:
 				centered(warning, size.y * .40, 28, BAD)
 			elif Tracker.now() - refused_at < 2.5:
 				centered(refused, size.y * .40, 28, ACCENT)
-			var seen := Tracker.valid
-			centered("Arme vue par la caméra" if seen else "Arme non vue : tournez les deux marqueurs vers la caméra", size.y * .68, 28, GOOD if seen else BAD)
+			_weapon()
 		"calcul":
 			centered("Calcul en cours", size.y * .5, 44)
 		"fin":
 			if result.ok:
-				centered("Calibration terminée", size.y * .36, 52, GOOD)
+				var poor: bool = result.result.values().all(func(r): return r.error_cm > POOR)
+				centered("Calibration imprécise" if poor else "Calibration terminée", size.y * .36, 52, BAD if poor else GOOD)
+				if poor:
+					centered("Refaites-la en visant bien le centre de chaque cible", size.y * .62, 32)
 				var y := size.y * .46
 				for k in result.result:
 					var r: Dictionary = result.result[k]
@@ -92,15 +96,20 @@ func _draw() -> void:
 				centered("Pas assez de tirs valides, recommencez", size.y * .45, 44, BAD)
 			centered("Échap : menu", size.y * .7, 28, MUTED)
 
+## Sans l'arme à l'image, aucun tir ne compte.
+func _weapon() -> void:
+	var seen := Tracker.valid
+	centered("Arme vue par la caméra" if seen else "Arme non vue : tournez les deux marqueurs vers la caméra", size.y * .68, 28, GOOD if seen else BAD)
+
 func _microphone() -> void:
 	var st: Dictionary = Tracker.status
 	var mic: String = st.get("mic", "")
 	if st.is_empty():
 		return
 	if mic == "":
-		centered("Micro indisponible : regardez le message du Terminal", size.y * .72, 28, BAD)
+		centered("Micro indisponible : regardez le message du Terminal", size.y * .75, 28, BAD)
 	elif st.get("wireless", false):
-		centered("Micro sans fil : %s" % mic, size.y * .72, 28, BAD)
-		centered("Choisissez celui de l'ordinateur dans les réglages du son, puis relancez « ripostecam jouer »", size.y * .76, 26, MUTED)
+		centered("Micro sans fil : %s" % mic, size.y * .75, 28, BAD)
+		centered("Choisissez celui de l'ordinateur dans les réglages du son, puis relancez « ripostecam jouer »", size.y * .79, 26, MUTED)
 	else:
-		centered("Micro : %s" % mic, size.y * .72, 26, MUTED)
+		centered("Micro : %s" % mic, size.y * .75, 26, MUTED)

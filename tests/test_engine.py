@@ -33,7 +33,11 @@ def test_calibration_puis_tirs_par_les_messages_du_jeu():
     eng.command({"cmd": "learn"})
     sig = rng.normal(size=N_BANDS)
     noise = lambda t, level, verdict="tir": Click(t, level, 25.0, sig / np.linalg.norm(sig), 15.0, verdict=verdict)
-    for i in range(LEARN_SHOTS):
+    for i in range(6):
+        eng.sound(noise(i, -41.0))      # arme prise en main, hors de l'image : rien à apprendre
+    assert sent[-1] == {"type": "learn", "count": 0, "total": LEARN_SHOTS}
+    for i in range(10, 10 + LEARN_SHOTS):
+        eng.frame(frame_for(eng, rng, (.5, .5), true_cam, bore), i - 0.1)
         eng.sound(noise(i, -20.0))
     assert sent[-1]["type"] == "learn_done" and eng.click.level == -20
     t = 100.0
@@ -146,6 +150,23 @@ def test_ce_que_le_micro_doit_ecouter(monkeypatch):
     assert eng.listening(now + 9) == "large"
     eng.command({"cmd": "sensitivity", "value": "basse"})
     assert eng.listening(now + 9) == "net"
+    eng.command({"cmd": "calib_start"})             # le réglage ne gêne pas la calibration, où l'on tire n'importe où sur l'écran
+    see((.5, 2.2), now + 9)
+    assert eng.listening(now + 9.1) == "tout" and eng.listening(now + 9.5) == "strict"
+
+
+def test_la_photo_ne_fait_pas_croire_a_une_arme_en_main():
+    """Le suivi photo voit parfois une arme absente : dès que les marqueurs servent, eux seuls comptent."""
+    eng = Engine(Config(mode="auto", calibrations={}), photo=False)
+    eng.poses["photo"] = [(5.0, None)]
+    assert eng._in_view(5.1)
+    eng.cfg.calibrations["marqueurs"] = {}
+    assert not eng._in_view(5.1)
+    eng.poses["marqueurs"].append((5.0, None))
+    assert eng._in_view(5.1) and not eng._in_view(5.5)
+    eng.cfg.mode = "photo"
+    eng.poses["photo"] = [(6.0, None)]
+    assert eng._in_view(6.1)
 
 
 def test_un_apprentissage_par_micro():
@@ -154,6 +175,7 @@ def test_un_apprentissage_par_micro():
     eng.use_mic("Micro du Mac")
     eng.command({"cmd": "learn"})
     for i in range(LEARN_SHOTS):
+        eng.poses["marqueurs"].append((i, None))
         eng.sound(Click(i, -12.0, 25.0, np.eye(N_BANDS)[3], 15.0))
     assert eng.click.level == -12
     eng.use_mic("Casque sans fil")

@@ -11,6 +11,7 @@ const GLIDE := .1          # celui des mains, puis des genoux et des pieds : bra
 const CALM := .025         # part des mouvements désordonnés perdue à chaque pas
 const RISE := .4           # m/s, vitesse à laquelle une partie du corps peut encore monter
 const SLACK := 14.0        # m/s², tendance des jambes à s'allonger une fois relâchées
+const CLUTCH := .8         # s, durée pendant laquelle la main tient encore la blessure
 enum {HL, HR, W, PF, PB, SL, SR, N, CF, CB, H, EL, ER, AL, AR, GL, GR, KL, KR, FL, FR, BL, BR, TL, TR}
 ## Os porteur, écart au repos (vers sa gauche, haut, avant), rayon, masse. L'épaisseur du tronc est mesurée sur chaque personnage.
 const POINTS := [["LThigh", Vector3.ZERO, .10, 5.0], ["RThigh", Vector3.ZERO, .10, 5.0], ["Spine1", Vector3.ZERO, .09, 6.0],
@@ -43,7 +44,7 @@ var tone := 0.0                    # tenue des muscles au départ, 0 = aucune
 var fade := 0.2                    # s, temps que mettent les muscles à lâcher
 var bent := 0                      # jambe qui reste un peu pliée : 0 gauche, 1 droite
 var near := 0.0                    # m, distance de l'origine en deçà de laquelle le corps ne glisse pas
-var pulls: Array = []              # mains portées vers un point : [point, partie du tronc (0 bassin, 1 thorax), endroit au repos, force, fin (s)]
+var _clutched := {}                # main -> endroit de la blessure qu'elle tient, par rapport à la taille, au repos
 var _rest := PackedVector3Array()
 var _carried: Array = []           # endroit de chaque point dans le repère de son os
 var _q := PackedVector3Array()
@@ -59,10 +60,12 @@ var _kept := PackedFloat32Array()
 var _pelvis_rest: Basis
 var _chest_rest: Basis
 var _late := 0.0
+var _scale := 1.0
 
 ## rest : poses au repos des os, par nom ; size : taille par rapport au personnage de référence ;
-## trunk : avant et arrière du bassin, puis du thorax, au repos.
-func _init(rest: Dictionary, size: float, trunk: Array) -> void:
+## trunk : avant et arrière du bassin, puis du thorax, au repos ; scale : échelle du personnage dans la scène.
+func _init(rest: Dictionary, size: float, trunk: Array, scale: float) -> void:
+	_scale = scale
 	for i in POINTS.size():
 		var d: Array = POINTS[i]
 		var bone: Transform3D = rest[d[0]]
@@ -84,6 +87,12 @@ func _init(rest: Dictionary, size: float, trunk: Array) -> void:
 		_link(l[0], l[1], l[2] * size, l[3] * size)
 	_pelvis_rest = _frame(_rest, HL, HR, 1.0).inverse()
 	_chest_rest = _frame(_rest, SL, SR, -1.0).inverse()
+	for i in _rest.size():
+		_rest[i] *= scale
+		_r[i] *= scale
+	for l in _lo.size():
+		_lo[l] *= scale
+		_hi[l] *= scale
 
 func _link(i: int, j: int, lo := -1.0, hi := -1.0) -> void:
 	var far := _rest[i].distance_to(_rest[j])
@@ -108,6 +117,11 @@ func start(now: Dictionary, place: Transform3D, before: Dictionary, place_before
 func rest_of(i: int, from: int) -> Vector3:
 	return _rest[i] - _rest[from]
 
+## Une main, ou les deux, tient la blessure au début de la chute. at : endroit touché, au repos.
+func clutch(at: Vector3, both: bool) -> void:
+	for i in ([GL, GR] if both else [GL]):
+		_clutched[i] = (at + Vector3(.03 if i == GL else -.03, 0, .035)) * _scale - _rest[W]
+
 ## Ajoute une vitesse à quelques points.
 func push(points: Array, speed: Vector3) -> void:
 	for i in points:
@@ -122,7 +136,8 @@ func advance(delta: float) -> void:
 			_step()
 
 func _step() -> void:
-	_reach()
+	if age < CLUTCH:
+		_hold_wound()
 	_brake()
 	_stretch()
 	var before := _energy()
@@ -267,12 +282,10 @@ func _knee(s: int) -> void:
 	p[HL + s] -= fix * .25
 	p[FL + s] -= fix * .25
 
-## Les mains vont vers une blessure ou vers le sol tant que la personne est consciente.
-func _reach() -> void:
-	for h in pulls:
-		if age < h[4]:
-			var goal: Vector3 = p[W] + (chest if h[1] == 1 else pelvis) * ((h[2] as Vector3) - _rest[W])
-			_v[h[0]] += ((goal - p[h[0]]) * 90.0 - _v[h[0]] * 6.0) * h[3] * DT
+func _hold_wound() -> void:
+	for i in _clutched:
+		var goal := p[W] + chest * (_clutched[i] as Vector3)
+		_v[i] += ((goal - p[i]) * 120.0 + (_v[W] - _v[i]) * 12.0) * DT
 
 ## Une fois le tronc à terre, les jambes repliées ou en l'air s'allongent en prenant appui sur lui.
 func _stretch() -> void:

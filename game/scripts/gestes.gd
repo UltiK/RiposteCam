@@ -181,8 +181,9 @@ func _lay(sk: Skeleton3D, g: Callable) -> void:
 	var q: Array[Vector3] = []
 	for v in body.p:
 		q.append(inv * v)
-	var pelvis := inv.basis * body.pelvis
-	var chest := inv.basis * body.chest
+	var level := inv.basis.orthonormalized()
+	var pelvis := level * body.pelvis
+	var chest := level * body.chest
 	var head := _turn(chest * _between("Neck", "Head"), q[Chute.H] - q[Chute.N]) * chest
 	head = Basis(head.y.normalized(), (1.2 if body.bent == 0 else -1.2) * smoothstep(.1, .9, -body.chest.z.y)) * head      # face au sol, la tête se tourne
 	var turns := {"Bip01": pelvis, "Pelvis": pelvis, "Spine": pelvis, "Spine1": Basis(Quaternion(pelvis).slerp(Quaternion(chest), .6)),

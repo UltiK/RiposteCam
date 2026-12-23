@@ -26,6 +26,7 @@ var _checked := -10.0
 var _flash := OmniLight3D.new()      # lueur du tir sur la scène
 var _flash_at := -10.0
 var _torch := Torche.new()
+var _crowd: Passants                 # nul si le lieu n'en a pas
 var _beam := Vector2(.5, .5)         # point éclairé par la torche, à l'écran
 
 ## Champ vertical adapté au lieu : assez large pour la photo, sans dépasser ses bords.
@@ -55,6 +56,11 @@ func _open(fov: float, back: float, focus: Vector2) -> void:
 		p.visible = false
 		p.process_mode = PROCESS_MODE_DISABLED
 		_cast[id] = p
+	if _decor.crowd:
+		_crowd = Passants.new(_decor, _tan * _aspect(), rng.seed + 1)
+		add_child(_crowd)
+		_crowd.stage(back - 3.5)
+		Tracker.bang.connect(_crowd.alarm)
 	next_at = Tracker.now() + 2.5
 	_flash.light_color = Color("ffca8a")
 	_flash.omni_range = 9.0
@@ -125,6 +131,8 @@ func _process(delta: float) -> void:
 	if cur.is_empty():
 		if t >= next_at and rounds.size() < count:
 			_spawn(t)
+			if _crowd and not rounds.is_empty():      # l'écran n'est noir qu'entre deux manches
+				_crowd.stage(cur.dist)
 		return
 	# Test exact mais coûteux : au plus toutes les 15 ms, et seulement pendant que l'arme sort.
 	if cur.threat and cur.seen < 0 and t - _checked > 0.015:
@@ -133,11 +141,13 @@ func _process(delta: float) -> void:
 			cur.seen = t
 	if cur.outcome == "":
 		_advance(t)
+		if _crowd and cur.item == "arme" and cur.struck_at == t:
+			_crowd.alarm()
 	if t > cur.end:
 		_close()
 
 func _present() -> Array:
-	return _cast.values().filter(func(p): return p.visible)
+	return _cast.values().filter(func(p): return p.visible) + (_crowd.present() if _crowd else [])
 
 ## La torche suit l'arme ; elle s'éteint quand l'arme n'est plus vue.
 func _aim_torch(delta: float) -> void:
@@ -160,10 +170,15 @@ func _conclude(outcome: String, t: float, hold: float) -> void:
 	cur.end = t + hold
 
 func _close() -> void:
+	var hurt := _crowd.clear() if _crowd else 0
+	if hurt > 0:
+		cur.outcome = "erreur"
 	var r := {"threat": cur.threat, "item": cur.item, "hesitation": cur.hesitates, "outcome": cur.outcome, "zone": cur.zone,
 		"how": person.how if cur.outcome == "touchée" else "",
 		"reaction_s": cur.reaction, "stop_s": cur.stop, "needed": person.resist if cur.threat else null, "shots": cur.shots.size(),
 		"shot_list": cur.shots, "distance_m": snappedf(cur.dist, .1)}
+	if _crowd:
+		r.bystanders = hurt
 	r.merge(_extra())
 	rounds.append(r)
 	person.visible = false
@@ -188,18 +203,19 @@ func _on_shot(s: Dictionary) -> void:
 	var dir := ray(s.pos)
 	var live: bool = not cur.is_empty() and s.time >= cur.start
 	var h := person.hit(_decor.eye, dir, s.time) if live else {}
-	if h.is_empty():
-		_decor.impact(_decor.eye, dir)
+	var stray: bool = _crowd != null and h.is_empty() and _crowd.take(dir, s.time)
+	if not h.is_empty():
+		person.show_hit(h, dir, _decor)
+	elif stray:
+		_say("Passant touché", false, s.pos)
 	else:
-		person.mark(h)
-		if Session.blood:
-			person.mist(h.world, -dir)
-		else:
-			_decor.puff(h.world, -dir, Color("8d8782"))
+		_decor.impact(_decor.eye, dir)
 	if not live:
 		return
-	cur.shots.append({"zone": h.get("zone", "à côté"), "after_threat_s": s.time - cur.seen if cur.seen > 0 else null,
+	cur.shots.append({"zone": "passant" if stray else h.get("zone", "à côté"), "after_threat_s": s.time - cur.seen if cur.seen > 0 else null,
 		"extra": cur.stopped_at > 0 and s.time > cur.stopped_at + ENOUGH})
+	if stray:
+		return
 	if cur.outcome == "":
 		_resolve(s, h, Tracker.now())
 		return

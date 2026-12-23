@@ -11,7 +11,7 @@ const PARTS := [["Pelvis", "Spine2", .155], ["Neck", "Head", .095], ["RUpperArm"
 	["RCalf", "RFoot", .052], ["LCalf", "LFoot", .052], ["RFoot", "RToe0", .042], ["LFoot", "LToe0", .042]]
 ## expo : exposition ; ambient, power : part de chaque lampe dans la lumière du sol, pour les ombres ; sunny : lumière du sol
 ## à l'ombre et au soleil. sky, energy : lumière du ciel et des lampes sur les personnages.
-## left : bord du quai, en m à gauche du tireur.
+## left, right : bords du quai, en m de part et d'autre du tireur.
 const LIGHTS := {
 	"ruelle": {"expo": .42, "night": true, "ambient": .20, "sky": 1.0, "lamps": [
 		{"at": Vector3(-1.7, 3.6, -7.5), "size": .2, "power": 6.0, "energy": 1.9, "color": Color(1, .82, .58)},
@@ -20,8 +20,18 @@ const LIGHTS := {
 		{"at": Vector3(.65, 2.5, -13), "size": .6, "power": .42, "energy": 2.2, "color": Color(.96, 1, .8)},
 		{"at": Vector3(.05, 2.4, -.75), "size": .6, "power": .25, "energy": 1.3, "color": Color(.96, 1, .8)},
 		{"at": Vector3(-4, 2.5, -12.5), "size": .6, "power": .12, "energy": .6, "color": Color(.96, 1, .8)}]},
-	"gare": {"left": -2.9, "expo": .38, "night": false, "ambient": .55, "sunny": [.6, 1.0], "sky": 1.45, "lamps": [
+	"gare": {"left": -2.9, "right": 5.9, "expo": .38, "night": false, "ambient": .55, "sunny": [.6, 1.0], "sky": 1.45, "lamps": [
 		{"at": Vector3(620, 260, -520), "size": 30.0, "power": 1.6e6, "energy": 1.2, "color": Color(1, .95, .8)}]},
+}
+## Passants. count : combien à la fois ; cast : personnages chargés ; from, to : distances où ils se trouvent d'abord ; talk : part
+## des scènes avec une conversation ; ways : allées, du tireur vers le fond, finissant hors de vue (x, demi-largeur, z).
+const CROWDS := {
+	"ruelle": {"count": [1, 2], "cast": 3, "from": 8.0, "to": 20.0, "talk": 0.0, "ways": [
+		[Vector3(-.2, 1.2, -8), Vector3(-.1, 1.7, -13), Vector3(.9, 1.4, -18), Vector3(1.6, 1.2, -22), Vector3(2.4, 1.1, -27),
+			Vector3(2.9, .8, -30), Vector3(5.8, .4, -32.5)]]},
+	"gare": {"count": [3, 5], "cast": 5, "from": 7.0, "to": 18.0, "talk": .5, "ways": [
+		[Vector3(-.9, 1.7, -7), Vector3(-.9, 1.7, -15), Vector3(.2, 1.8, -20), Vector3(1.2, 2.0, -30), Vector3(.9, 1.3, -35), Vector3(4.6, .4, -40)],
+		[Vector3(4.6, 1.0, -7), Vector3(4.4, 1.2, -11), Vector3(4.9, .8, -15), Vector3(5.5, .3, -20), Vector3(8.8, .3, -37)]]},
 }
 var _mat := ShaderMaterial.new()
 var _relief: Image
@@ -30,6 +40,7 @@ var _light: Image
 var _tint := Vector3.ONE
 var _expo := 1.0
 var _left := -INF
+var _right := INF
 var _flash := PackedVector4Array([Vector4.ZERO, Vector4.ZERO])
 var _shoes := {}      # squelette -> chaussures, pour les ombres
 
@@ -43,6 +54,8 @@ func _init(place: String) -> void:
 	night = l.night
 	_expo = l.expo
 	_left = l.get("left", -INF)
+	_right = l.get("right", INF)
+	crowd = CROWDS.get(place, {})
 	_tint = Vector3(info.tint[0], info.tint[1], info.tint[2])
 	var maps := {"photo": "photo.jpg", "light_map": "lumiere.exr", "relief": "relief.exr", "normals": "normales.png"}
 	for k in maps:
@@ -126,7 +139,7 @@ func _pixel(map: Image, dir: Vector3) -> Color:
 	return map.get_pixel(int(u * map.get_width()), int(v * map.get_height()))
 
 func is_free(p: Vector3) -> bool:
-	if p.x < _left:
+	if p.x < _left or p.x > _right:
 		return false
 	for side in [-.3, 0.0, .3]:
 		var foot := p + Vector3(side, 0, 0) - eye
@@ -137,6 +150,10 @@ func is_free(p: Vector3) -> bool:
 			if _pixel(_relief, q).r < q.length() + .15:                                    # et rien devant le corps
 				return false
 	return true
+
+func reach(dir: Vector3) -> float:
+	var d := _pixel(_relief, dir).r
+	return d if d > 0.0 else INF
 
 func impact(origin: Vector3, dir: Vector3) -> void:
 	var d := _pixel(_relief, dir).r

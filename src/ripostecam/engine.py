@@ -71,7 +71,9 @@ class Engine:
             if xy is not None:
                 self.aim.add(t, xy)
                 near = max(abs(xy[0]) / self.cfg.screen_w_m, abs(xy[1]) / self.cfg.screen_h_m) < 0.5 + AIMED[1]
-                if near or src not in self.cfg.calibrations:      # avant calibration, on ne sait pas où elle vise
+                if self._samples is not None or src not in self.cfg.calibrations:      # non calibrée : on ignore où elle vise
+                    near = True
+                if near and self._in_view(t):
                     self._aimed = t
         self._seen_until = t
         return src
@@ -90,6 +92,13 @@ class Engine:
             return False
         return name == "marqueurs" or (self._allowed(name) and not self.seen["marqueurs"])
 
+    def _in_view(self, t):
+        """Arme à l'image juste avant t. Le suivi photo la voit parfois où elle n'est pas : il ne compte qu'en l'absence de marqueurs."""
+        poses = self.poses["marqueurs"]
+        if self.cfg.mode == "photo" or not poses and "marqueurs" not in self.cfg.calibrations:
+            poses = self.poses.get("photo", ())
+        return bool(poses) and poses[-1][0] > t - AIMED[0]
+
     # --- tir --------------------------------------------------------------------
     def use_mic(self, name):
         """Le même tir ne sonne pas pareil dans deux micros : chacun a son apprentissage."""
@@ -100,12 +109,13 @@ class Engine:
         """Ce que le micro doit prendre pour un tir à l'instant t (voir ClickDetector). Appelé depuis le fil audio."""
         if self._bang - BANG_LATE <= t < self._bang + BANG_GUARD:
             return "rien"
-        if self._learning is not None or self._samples is not None:
+        if self._learning is not None:
             return "tout"
-        if self.cfg.sensitivity == "basse" or self._case - BANG_LATE <= t < self._case + CASE_GUARD:
-            return "net"
-        if self.cfg.sensitivity == "haute":
-            return "large"
+        if self._samples is None:
+            if self.cfg.sensitivity == "basse" or self._case - BANG_LATE <= t < self._case + CASE_GUARD:
+                return "net"
+            if self.cfg.sensitivity == "haute":
+                return "large"
         return "tout" if t - self._aimed < AIMED[0] else "strict"
 
     def shot(self, t):
@@ -119,6 +129,8 @@ class Engine:
     def sound(self, c):
         """Bruit sec, tir ou non (voir trigger.Click)."""
         if self._learning is not None:
+            if not self._in_view(c.t):      # on prend l'arme en main, ou on touche au clavier
+                return
             self._learning.append(c)
             count = len(pick_shots(self._learning))
             self.send({"type": "learn", "count": count, "total": LEARN_SHOTS})
@@ -126,10 +138,11 @@ class Engine:
                 self._lesson, self._learning = self._learning, None
                 self.set_click(ClickModel.learn(self._lesson))
                 self.send({"type": "learn_done"})
-        elif c.verdict == "tir":
-            if self._samples is not None:
-                self._lesson.append(c)
-        elif self.click.shape and c.level > self.click.level - 20:      # plus faible, c'est l'armement du chien ou le retour de détente
+            return
+        if self._samples is not None and c.verdict in ("tir", "trop fort"):      # les tirs sur cibles complètent l'apprentissage
+            self._lesson.append(c)
+            self.set_click(ClickModel.learn(self._lesson))
+        if c.verdict != "tir" and self.click.shape and c.level > self.click.level - 20:      # plus faible : armement ou retour de détente
             self.send({"type": "noise", "why": c.verdict, "gap": round(c.level - self.click.level)})
 
     def set_click(self, model):
@@ -197,6 +210,7 @@ class Engine:
             self._case = time.monotonic()
         elif cmd == "learn":
             self._learning = []
+            self.send({"type": "learn", "count": 0, "total": LEARN_SHOTS})
         elif cmd == "calib_start":
             self._samples, self._target = {n: ([], []) for n in self.trackers}, None
         elif cmd == "calib_target":
@@ -208,8 +222,6 @@ class Engine:
 
     def _finish_calibration(self):
         res = {}
-        if self._lesson:
-            self.set_click(ClickModel.learn(self._lesson))
         for name, (poses, targets) in self._samples.items():
             if len(poses) >= MIN_SHOTS:
                 c = solve(poses, targets, default_calibration(self.cfg.screen_h_m))
