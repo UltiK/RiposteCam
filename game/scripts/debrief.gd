@@ -72,7 +72,7 @@ func _rows(rows: Array) -> void:
 	for l in rows:
 		text(l[0], Vector2(120, y), 30, MUTED)
 		text(l[1], Vector2(620, y), 34)
-		y += 62
+		y += minf(62.0, 560.0 / rows.size())      # dix lignes tiennent au-dessus du conseil
 
 func _precision() -> void:
 	text("Précision à %d m" % int(r.range_m), Vector2(120, 150), 56)
