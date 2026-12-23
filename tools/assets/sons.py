@@ -1,0 +1,184 @@
+"""Prépare les sons du stand : détonation, culasse, douille, écho de chaque lieu.
+
+Usage : python tools/assets/sons.py <freefirearmssfxlibrary> <dossier des douilles>
+Le dossier des douilles contient deux enregistrements CC0 de freesound.org, renommés 318964.ogg et 834236.ogg.
+Demande ffmpeg (libvorbis), numpy et scipy. Le résultat est versionné : à relancer seulement pour changer les sons.
+"""
+import subprocess
+import sys
+import wave
+from pathlib import Path
+
+import numpy as np
+from scipy.signal import butter, correlate, fftconvolve, sosfilt, sosfiltfilt
+
+OUT = Path(__file__).resolve().parents[2] / "game" / "assets" / "sons"
+RATE = 48000
+# Prises du Walther PPQ 9 mm captées en même temps par deux micros : (prise A, prise B, instants dans A, dans B).
+TAKES = [(31, 30, (1.08, 5.24), (1.38, 5.54)), (33, 32, (0.93, 5.37), (1.05, 5.49)), (35, 34, (1.33, 6.98), (1.08, 6.73))]
+# Fermeture de la culasse du même pistolet, enregistrée seule : (prise, instant du choc).
+SLIDES = [(15, 0.680), (16, 0.921), (9, 3.008), (21, 0.821), (22, 1.788), (21, 2.750)]
+SLIDE_AT = 0.040           # s après le départ : écart mesuré sur les tirs de la même arme avec silencieux
+SLIDE_LEVEL = 0.055        # entre 2 et 9 kHz, pour un coup dont la crête vaut 1 : net, mais 12 dB sous le souffle
+# Douilles de 9 mm sur carrelage, puis étuis sur béton : (fichier, instant, durée).
+CASES = [("318964", 0.09, 1.02), ("318964", 19.01, .74), ("318964", 39.29, 1.1), ("834236", 11.96, 1.15), ("834236", 8.19, 1.0)]
+
+# Écho : durée de la traîne (s) dans le grave, le médium et l'aigu, montée (s), premières réflexions (ms, force), niveau.
+PLACES = {
+    "sous_sol": dict(rt=(1.55, 1.25, .69), rise=.03, first=((13, 9), (19, -8), (27, 7), (38, -6), (52, 5)), wet=1.05, length=1.9),
+    "parking": dict(rt=(2.4, 1.9, .9), rise=.05, first=((9, 8), (16, -7), (31, 7), (47, -6), (71, 5), (96, 4)), wet=1.25, length=2.8),
+    "ruelle": dict(rt=(.95, .75, .4), rise=.02, first=((11, 10), (23, -9), (36, 7), (58, 6), (141, 7), (233, -4)), wet=.75, length=1.6),
+    "gare": dict(rt=(3.6, 2.9, 1.2), rise=.16, first=((14, 7), (62, 4), (118, 5), (171, -5), (246, 4)), wet=.95, length=3.6),
+}
+
+
+def load(path):
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-ar", str(RATE), "-ac", "2", "-f", "f32le", "-"],
+                         capture_output=True, check=True).stdout
+    return np.frombuffer(raw, "<f4").reshape(-1, 2).astype(float)
+
+
+def cut(x, t, length=2.2, pre=0.02):
+    """Extrait calé sur le vrai début du coup, à l'échantillon près."""
+    a = int((t - 0.15) * RATE)
+    env = np.abs(x[a:a + int(0.3 * RATE)]).max(1)
+    on = a + int(np.argmax(env > 0.25 * env.max()))
+    return x[on - int(pre * RATE):on + int(length * RATE)].copy()
+
+
+def align(a, b):
+    n = min(len(a), len(b))
+    c = correlate(b[:4000, 0], a[:4000, 0], mode="full")
+    lag = int(np.argmax(np.abs(c))) - 3999
+    b = np.roll(b, -lag, axis=0)
+    return a[:n], b[:n] * np.sign(c[lag + 3999])
+
+
+def band(x, lo, hi, order=2):
+    return sosfiltfilt(butter(order, (lo, hi), "band", fs=RATE, output="sos"), x, axis=0)
+
+
+def rms(x):
+    return np.sqrt((x ** 2).mean())
+
+
+def dry(x):
+    """Le coup sans l'écho du lieu d'enregistrement : la traîne d'origine s'éteint en un quart de seconde."""
+    t = np.arange(int(.45 * RATE)) / RATE
+    y = x[:len(t)] * np.exp(-np.maximum(t - .07, 0) / .055)[:, None]
+    y[:24] *= np.linspace(0, 1, 24)[:, None]
+    return y
+
+
+def squash(x, drive):
+    """Compression douce de l'attaque, pour garder l'ampleur sans écrêter."""
+    return np.tanh(drive * x / np.abs(x).max()) / np.tanh(drive)
+
+
+def slide(src, take, t):
+    """Choc de fermeture de la culasse, son tintement remonté : c'est lui qui fait « métal »."""
+    x = load(src / f"X_{take}.wav")
+    a = int((t - .025) * RATE)
+    s = sosfiltfilt(butter(3, 900, "high", fs=RATE, output="sos"), x[a:a + int(.3 * RATE)], axis=0)
+    env = np.sqrt(np.convolve((s ** 2).mean(1), np.hanning(240) / 120, "same")) + 1e-6
+    s = s * (env / env.max())[:, None] ** -.38
+    on = int(np.argmax(np.abs(s).max(1) > .5 * np.abs(s).max()))
+    s = s[max(0, on - int(.022 * RATE)):]           # garde le décrochage de l'arrêtoir, juste avant
+    n = len(s)
+    return s * np.clip((n - np.arange(n)) / (.08 * RATE), 0, 1)[:, None], min(on, int(.022 * RATE))
+
+
+def with_slide(shot, clack, on):
+    """La culasse se referme 40 ms après le départ. Le souffle s'efface un peu à cet instant, comme au casque antibruit."""
+    y = shot.copy()
+    t = np.arange(len(y)) / RATE
+    y -= band(y, 1800, 11000) * (.45 * np.clip((t - .030) / .008, 0, 1) * np.clip((.13 - t) / .05, 0, 1))[:, None]
+    a = int(SLIDE_AT * RATE)
+    w = slice(a, a + int(.018 * RATE))
+    c = np.zeros_like(y)
+    m = min(len(clack), len(y) - (a - on))
+    c[a - on:a - on + m] = clack[:m]
+    c *= max(SLIDE_LEVEL * np.abs(shot).max(), 1.6 * rms(band(y, 2000, 9000)[w])) / rms(band(c, 2000, 9000)[w])
+    return y + c
+
+
+def response(p, rng):
+    """Réponse du lieu : premières réflexions nettes, puis traîne diffuse plus courte dans l'aigu."""
+    n = int(p["length"] * RATE)
+    t = np.arange(n) / RATE
+    ir = np.zeros((n, 2))
+    for (lo, hi, g), rt in zip(((120, 700, 1.0), (700, 3000, .9), (3000, 9000, .45)), p["rt"]):
+        x = sosfilt(butter(2, (lo, hi), "band", fs=RATE, output="sos"), rng.normal(size=(n, 2)), axis=0)
+        ir += x / x.std() * g * np.exp(-6.9 * t / rt)[:, None]
+    ir *= np.clip((t - .010) / p["rise"], 0, 1)[:, None]
+    for ms, g in p["first"]:
+        for ch in (0, 1):
+            ir[int((ms + 1.7 * ch) * RATE / 1000), ch] += g
+    return ir
+
+
+def tail(x, p, rng):
+    """L'écho seul du son x, au niveau voulu par rapport au direct, éteint sans cassure."""
+    n = int(p["length"] * RATE)
+    y = fftconvolve(np.pad(x, ((0, max(0, n - len(x))), (0, 0)))[:n], response(p, rng), axes=0)[:n]
+    k = int(.4 * n)
+    y[-k:] *= np.cos(np.linspace(0, np.pi / 2, k))[:, None] ** 2
+    ref = slice(0, int(.25 * RATE))
+    return p["wet"] * y * rms(x[ref]) / rms(y[ref])
+
+
+def case(folder, name, t, length):
+    """Une douille qui rebondit, à droite et un peu derrière : l'éjection se fait de ce côté."""
+    x = load(folder / f"{name}.ogg").mean(1)[int((t - .004) * RATE):][:int(length * RATE)]
+    x = sosfiltfilt(butter(4, 1500 if name == "834236" else 500, "high", fs=RATE, output="sos"), x)
+    k = int(.12 * RATE)
+    x[-k:] *= np.linspace(1, 0, k)
+    x[:96] *= np.linspace(0, 1, 96)
+    late = np.concatenate((np.zeros(19), x[:-19]))       # 0,4 ms de retard à l'oreille gauche
+    return np.stack((.38 * late, x), 1) / np.abs(x).max()
+
+
+def save(x, path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = (np.clip(x, -1, 1) * 32767).astype("<i2").tobytes()
+    if path.suffix == ".ogg":
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", str(RATE), "-ac", "2", "-i", "-", "-c:a", "libvorbis",
+                        "-q:a", "5", "-map_metadata", "-1", str(path)], input=data, check=True)
+        return
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(data)
+
+
+def main(library, cases):
+    src = library / "Master Tracks/Walther PPQ"
+    low = butter(2, 140, "low", fs=RATE, output="sos")
+    distant = butter(2, 5200, "low", fs=RATE, output="sos")
+    pairs = []
+    for ia, ib, ta, tb in TAKES:
+        a, b = (load(src / f"X_{i}.wav") for i in (ia, ib))
+        pairs += [align(cut(a, x), cut(b, y)) for x, y in zip(ta, tb)]
+    shots = []
+    for n, (p, q) in enumerate(pairs):
+        p, q = p / np.abs(p).max(), q / np.abs(q).max()
+        near = squash((p + .7 * q + .8 * sosfilt(low, p, axis=0))[int(.019 * RATE):], 3.5)
+        shots.append(dry(near))
+        mine = with_slide(shots[-1], *slide(src, *SLIDES[n]))
+        save(.86 * mine / np.abs(mine).max(), OUT / f"tir_{n + 1}.wav")
+        far = dry(squash(sosfilt(distant, q, axis=0)[int(.019 * RATE):], 2.0))
+        save(.70 * far / np.abs(far).max(), OUT / f"tir_adverse_{n + 1}.wav")
+    drops = [case(cases, *c) for c in CASES]
+    for i, (place, p) in enumerate(PLACES.items()):
+        for k in (0, 1):
+            save(.86 * tail(shots[2 * k], p, np.random.default_rng(10 * i + k)), OUT / f"echo_{place}_{k + 1}.ogg")
+        for k, x in enumerate(drops):
+            n = int(1.7 * RATE)
+            q = dict(p, length=1.7, wet=.25 * p["wet"], rt=[min(r, 1.6) for r in p["rt"]])
+            y = np.pad(x, ((0, n - len(x)), (0, 0))) + tail(x, q, np.random.default_rng(100 + 10 * i + k))
+            save(.5 * y / np.abs(y).max(), OUT / f"douille_{place}_{k + 1}.ogg")
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]), Path(sys.argv[2]))
