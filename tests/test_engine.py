@@ -1,0 +1,95 @@
+"""Chaîne complète sans matériel : images et sons de synthèse -> messages envoyés au jeu."""
+import json
+
+import cv2
+import numpy as np
+import pytest
+
+from ripostecam.config import Config
+from ripostecam.engine import LEARN_SHOTS, Engine
+from ripostecam.geometry import Pose, aim_pose, camera_in_screen
+from ripostecam.live import analyse, save
+from ripostecam.trigger import RATE
+from ripostecam.weapon import chevron
+from scene import render
+from test_trigger import click, knock
+
+GRID = [(.5, .5), (.12, .14), (.88, .14), (.88, .86), (.12, .86), (.5, .14), (.88, .5), (.5, .86), (.12, .5)]
+
+
+def frame_for(eng, rng, xy, true_cam, bore=(0.0, 0.0), distance=1.5):
+    cfg = eng.cfg
+    t = ((xy[0] - .5) * cfg.screen_w_m, (xy[1] - .5) * cfg.screen_h_m)
+    muzzle = np.array([0.04, 0.0, -distance]) + rng.uniform(-0.06, 0.06, 3)
+    w = true_cam.inv() @ aim_pose(muzzle, t) @ Pose.from_rvec([bore[1], -bore[0], 0], np.zeros(3))
+    return cv2.cvtColor(render(eng.camera, w, chevron(), rng), cv2.COLOR_GRAY2BGR)
+
+
+def test_calibration_puis_tirs_par_les_messages_du_jeu():
+    rng, sent = np.random.default_rng(5), []
+    eng = Engine(Config(mode="marqueurs"), sent.append, photo=False)
+    true_cam, bore = camera_in_screen((0.03, -0.20, 0.01), 9, -2), (0.010, 0.014)
+    eng.command({"cmd": "learn"})
+    sig = rng.normal(size=72)
+    for i in range(LEARN_SHOTS):
+        eng.sound((i, 50, sig / np.linalg.norm(sig), 1.0, True))
+    assert sent[-1]["type"] == "learn_done"
+    t = 100.0
+    eng.command({"cmd": "calib_start"})
+    for g in GRID:
+        eng.command({"cmd": "calib_target", "x": g[0], "y": g[1]})
+        t += 1
+        eng.frame(frame_for(eng, rng, g, true_cam, bore), t)
+        eng.sound((t - 0.005, 50, sig, 1.0, True))
+        eng.flush_shots(t + 0.01)
+    eng.command({"cmd": "calib_finish"})
+    done = sent[-1]
+    assert done["type"] == "calib_done" and done["ok"]
+    err = []
+    for g in [(.3, .4), (.7, .3), (.62, .7), (.25, .75), (.5, .45)]:
+        t += 1
+        for k in range(4):
+            eng.frame(frame_for(eng, np.random.default_rng(9), g, true_cam, bore), t + k / 60)
+        eng.sound((t + 0.03, 50, sig, 1.0, True))
+        shot = eng.flush_shots(t + 0.06)[0]
+        assert shot["valid"] and shot["trace"]
+        err.append(np.hypot((shot["x"] - g[0]) * 60, (shot["y"] - g[1]) * 34))
+    print(f"calibration : {done['result']['marqueurs']}, tirs : médiane {np.median(err):.2f} cm")
+    assert np.median(err) < 1.5
+    json.dumps(sent)
+
+
+def test_tir_sans_arme_visible_est_signale_invalide():
+    sent = []
+    eng = Engine(Config(mode="marqueurs"), sent.append, photo=False)
+    eng.sound((10.0, 50, np.zeros(72), 1.0, True))
+    assert eng.flush_shots(10.05) == []
+    assert eng.flush_shots(10.2)[0]["valid"] is False
+
+
+@pytest.mark.parametrize("ok", [True])
+def test_analyse_d_une_seance_live(tmp_path, ok):
+    """Séance fabriquée : 6 tirs, puis 6 bruits de culasse à ignorer."""
+    rng = np.random.default_rng(8)
+    cfg = Config(width=1280, height=720, fps=30)
+    eng = Engine(cfg, photo=False)
+    cam = camera_in_screen((0, -0.2, 0), 5)
+    t0, n = 1000.0, 30 * 9
+    steps = [{"name": "silence", "start": t0, "end": t0 + 1, "text": "Immobile", "target": None},
+             {"name": "tir", "start": t0 + 1, "end": t0 + 5, "text": "Tirs", "target": None},
+             {"name": "culasse", "start": t0 + 5, "end": t0 + 9, "text": "Culasse", "target": None}]
+    base = [frame_for(eng, np.random.default_rng(2), (.5, .5), cam, distance=1.0) for _ in range(3)]
+    vw = cv2.VideoWriter(str(tmp_path / "video.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), 30, (1280, 720))
+    for i in range(n):
+        vw.write(base[i % 3])
+    vw.release()
+    audio = rng.normal(0, 0.001, int(9.5 * RATE))
+    for i in range(12):
+        s = click(rng) if i < 6 else knock(rng)
+        a = int((1.3 + 0.6 * i + (0.3 if i >= 6 else 0)) * RATE)
+        audio[a:a + len(s)] += s
+    save(tmp_path, cfg, [t0 + i / 30 for i in range(n)], steps, audio, t0)
+    r = analyse(tmp_path, Config(), use_body=False)
+    assert r["son"]["acceptes_par_etape"] == {"silence": 0, "tir": 6, "culasse": 0}
+    assert r["suivi"]["tir"]["marqueurs"] == 1.0
+    assert (tmp_path / "vue2d.mp4").stat().st_size > 1000

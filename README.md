@@ -1,13 +1,57 @@
 # RiposteCam
 
-Simulateur d'entraînement local : une caméra suit l'arme d'airsoft, un micro détecte le tir à sec.
-En développement : **pas encore de jeu**, uniquement les briques de suivi.
+Simulateur d'entraînement local. Une caméra suit l'arme d'airsoft (KWA M9 Tactical), un micro détecte le tir à sec,
+un stand Godot affiche les exercices. Rien n'est envoyé sur Internet, sauf un téléchargement unique du modèle de
+suivi du corps au premier lancement.
+
+**Sécurité : ni bille ni gaz pendant les séances. Vérifiez que l'arme est vide avant chaque utilisation.**
+
+## Installation (macOS ou PC)
 
 ```bash
-python3 -m venv .venv && source .venv/bin/activate && pip install -e ".[dev]" pillow
+python3 -m venv .venv && source .venv/bin/activate && pip install -e ".[body]"
 ```
 
-- Tests : `python -m pytest -s`
-- Latence écran + caméra, caméra pointée vers l'écran : `python tools/measure_latency.py --camera 0 --fps 60`
-- Marqueurs : imprimer `docs/marqueurs-a4.pdf` à 100 %, plier à 90°, fixer 13 mm sous le rail, arête vers l'écran (voir `docs/montage-marqueurs.png`)
-- Précision théorique : `docs/phase0-precision.md`
+Installez aussi [Godot 4.4](https://godotengine.org/download). Sur un PC Nvidia, remplacez `onnxruntime` par
+`onnxruntime-gpu` pour utiliser la carte graphique.
+
+## Utilisation
+
+| Commande | Rôle |
+|---|---|
+| `ripostecam verifier` | Teste caméra, micro et réseau embarqué ; déclenche les demandes d'autorisation |
+| `ripostecam live` | Séance guidée de 2 min 20 : enregistre image et son, puis les analyse |
+| `ripostecam analyser <dossier>` | Relance l'analyse d'une séance |
+| `ripostecam jouer` | Lance le suivi, à garder ouvert pendant que le stand tourne |
+
+Options utiles : `--camera 1`, `--taille 1920x1080`, `--fps 60`, `--champ 78` (champ horizontal de la webcam),
+`--mode marqueurs|photo|auto`.
+
+Stand, sur macOS :
+
+```bash
+/Applications/Godot.app/Contents/MacOS/Godot --path game
+```
+
+Dans le menu, renseignez la largeur visible de l'écran et votre distance, puis faites la calibration.
+Sans suivi lancé, la souris remplace l'arme.
+
+## Deux modes de suivi
+
+- **Marqueurs** : planche `docs/marqueurs-a4.pdf` montée comme sur `docs/montage-marqueurs.png`. Le plus précis.
+- **Photo** : sans rien sur l'arme. Réseau entraîné sur un modèle 3D texturé avec les photos de l'arme.
+- **Auto** : marqueurs s'ils sont visibles, photo sinon.
+
+## Séances live
+
+Chaque séance est dans `data/seances/<date>/`, ignoré par git : `video.mp4`, `son.wav`, `rapport.json` et
+`vue2d.mp4`, qui ne montre que le point visé par le canon et les tirs.
+
+## Développement
+
+- Tests : `pip install -e ".[dev]"` puis `python -m pytest -s`
+- Tests du stand : `godot --headless --path game --script tests.gd`
+- Stand sans caméra : `python tools/fake_tracker.py`
+- Latence écran + caméra : `python tools/measure_latency.py --camera 0 --fps 60`
+- Mode photo : `tools/photo_mode/` (`prepare.py`, `render.js`, `train.py`, `evaluate.py`). Demande les photos
+  `droite.jpg`, `gauche.jpg` et `face.jpg` dans `data/photos/`, non versionnées.

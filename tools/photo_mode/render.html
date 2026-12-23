@@ -1,0 +1,106 @@
+<!doctype html><meta charset=utf-8><body style="margin:0"><canvas id=c></canvas>
+<script type=importmap>{"imports":{"three":"/three/build/three.module.js"}}</script>
+<script type=module>
+// Rend des vignettes 192x192 du M9 tenu en main, vu d'une webcam, avec la position de ses points clés.
+import * as T from 'three';
+const N=8,S=192,DEG=Math.PI/180;
+const r=new T.WebGLRenderer({canvas:document.getElementById('c'),antialias:true,preserveDrawingBuffer:true});
+r.setPixelRatio(1);r.setSize(N*S,N*S);r.setScissorTest(true);
+let seed=1;const R=(a=0,b=1)=>{seed=(seed*1664525+1013904223)%4294967296;return a+(b-a)*seed/4294967296};
+window.__r=R;const pick=a=>a[Math.floor(R()*a.length)];
+const load=u=>new T.ImageLoader().loadAsync(u);
+const KP=await(await fetch('/keypoints.json')).json();
+const V=p=>new T.Vector3(p[0],-p[1],-p[2]);
+// Texture : profil droit à gauche, profil gauche à droite.
+const [imD,imG]=await Promise.all([load('/photos/droite.jpg'),load('/photos/gauche.jpg')]);
+const at=document.createElement('canvas');at.width=2048;at.height=768;const cx=at.getContext('2d');
+cx.drawImage(imD,0,0,1024,768);cx.drawImage(imG,1024,0,1024,768);
+const atlas=new T.CanvasTexture(at);atlas.colorSpace=T.SRGBColorSpace;
+// Pixels de la photo de droite (2000x1500) -> mm derrière la bouche, mm sous l'axe du canon.
+const MM=216.7/1605,mm=(x,y)=>[(1740-x)*MM,(y-299)*MM];
+const uv=(b,y,right)=>right?[(1740-b/MM)/4000,1-(299+y/MM)/1500]:[.5+(135+b*7.87)/4000,1-(315+b*.05+y*7.87)/1500];
+const photo=new T.MeshStandardMaterial({map:atlas,roughness:.55,metalness:.25,side:T.DoubleSide});
+const dark=new T.MeshStandardMaterial({color:0x202226,roughness:.5,metalness:.35,side:T.DoubleSide});
+const crown=new T.MeshStandardMaterial({color:0x33363a,roughness:.3,metalness:.6});
+const hole=new T.MeshBasicMaterial({color:0x050505});
+function part(px,w,x0=0,holes=[]){
+ const P=px.map(p=>mm(...p)),s=new T.Shape(P.map(p=>new T.Vector2(p[0],-p[1])));
+ for(const h of holes)s.holes.push(new T.Path(h.map(p=>{const q=mm(...p);return new T.Vector2(q[0],-q[1])})));
+ const b=Math.min(1.2,w/5),g=new T.ExtrudeGeometry(s,{depth:w-2*b,bevelEnabled:true,bevelSize:b*.6,bevelOffset:-b*.6,bevelThickness:b,bevelSegments:2});
+ g.translate(0,0,-(w-2*b)/2);g.rotateY(-Math.PI/2);g.translate(x0,0,0);
+ const p=g.attributes.position,u=g.attributes.uv;
+ for(let i=0;i<p.count;i++){const q=uv(p.getZ(i),-p.getY(i),p.getX(i)>x0);u.setXY(i,...q)}
+ g.scale(.001,.001,.001);return new T.Mesh(g,[photo,dark])}
+function cyl(a,b,ra,m,rb=ra){const A=V(a),B=V(b),d=B.clone().sub(A),c=new T.Mesh(new T.CylinderGeometry(rb,ra,d.length(),20),m);
+ c.position.copy(A).addScaledVector(d,.5);c.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize());return c}
+const ball=(p,q,m,s=[1,1,1])=>{const b=new T.Mesh(new T.SphereGeometry(q,20,14),m);b.position.copy(V(p));b.scale.set(...s);return b};
+const gun=new T.Group();
+gun.add(part([[1570,410],[245,420],[262,360],[300,285],[345,240],[480,232],[848,232],[850,292],[1040,296],[1050,280],[1500,275],[1570,300]],26));
+gun.add(part([[1560,232],[1695,228],[1700,395],[1678,405],[1678,485],[1660,497],[1565,497],[1565,410]],18.5));
+gun.add(part([[1597,226],[1610,197],[1640,198],[1665,226]],3.5));
+gun.add(part([[1575,410],[1575,520],[1410,530],[1130,535],[1110,550],[1108,640],[1085,735],[1010,772],[880,793],[760,775],[700,745],[650,830],[620,900],[610,1050],[620,1200],[210,1200],[190,1100],[240,900],[300,700],[290,620],[230,550],[135,530],[140,512],[190,500],[240,440],[245,415]],21,0,
+ [Array.from({length:24},(_,i)=>[870+180*Math.cos(i*Math.PI/12),665+100*Math.sin(i*Math.PI/12)])]));
+gun.add(part([[1575,484],[1575,502],[1230,502],[1220,491]],23.5));
+gun.add(part([[250,445],[675,440],[660,560],[590,690],[545,1000],[510,1195],[215,1195],[195,1100],[245,900],[305,700],[305,620],[245,530]],33));
+gun.add(part([[295,1200],[620,1190],[615,1225],[555,1250],[295,1245]],24));
+gun.add(part([[790,565],[850,565],[860,640],[945,722],[900,715],[835,640]],7));
+gun.add(part([[245,290],[290,270],[320,290],[260,355]],8));
+gun.add(part([[405,244],[418,215],[475,222],[480,244]],14),part([[412,230],[428,197],[450,193],[470,230]],4.6,-4.7),part([[412,230],[428,197],[450,193],[470,230]],4.6,4.7));
+for(const s of[-1,1])gun.add(part([[350,260],[430,265],[500,305],[500,340],[420,345],[370,330]],6,s*16));
+gun.add(cyl([0,0,0],[0,0,-.118],.0072,dark),cyl([0,0,.0003],[0,0,-.004],.0066,crown),cyl([0,0,.0006],[0,0,-.004],.0046,hole),cyl([0,.0178,-.0072],[0,.0178,-.02],.0032,crown));
+// Planche de marqueurs, présente sur une partie des vues pour pouvoir comparer les deux modes en direct.
+const plate=new T.Group();const tags=await Promise.all([0,1].map(i=>new T.TextureLoader().loadAsync(`/tag${i}.png`)));
+for(const i of[0,1]){const q=KP.panels[i].map(V),b=new T.BufferGeometry(),o=[0,3,2,0,2,1],u=[[0,1],[1,1],[1,0],[0,0]];
+ b.setAttribute('position',new T.BufferAttribute(new Float32Array(o.flatMap(j=>q[j].toArray())),3));
+ b.setAttribute('uv',new T.BufferAttribute(new Float32Array(o.flatMap(j=>u[j])),2));b.computeVertexNormals();
+ tags[i].colorSpace=T.SRGBColorSpace;plate.add(new T.Mesh(b,new T.MeshStandardMaterial({map:tags[i],roughness:1,side:T.DoubleSide})))}
+const skin=new T.MeshStandardMaterial({roughness:.8}),sleeve=new T.MeshStandardMaterial({roughness:.95}),cloth=new T.MeshStandardMaterial({roughness:.95});
+// Fonds procéduraux : dégradés, formes, bandes.
+const bgs=[];for(let k=0;k<60;k++){const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
+ const col=()=>`hsl(${R(0,360)},${R(0,60)}%,${R(5,95)}%)`;const g=x.createLinearGradient(0,0,R(0,256),256);g.addColorStop(0,col());g.addColorStop(1,col());x.fillStyle=g;x.fillRect(0,0,256,256);
+ for(let i=0;i<R(0,40);i++){x.fillStyle=x.strokeStyle=R()<.35?'#111':col();x.lineWidth=R(1,8);x.save();x.translate(R(0,256),R(0,256));x.rotate(R(0,6));const w=R(4,90),h=R(3,50);const t=R();
+  if(t<.5)x.fillRect(0,0,w,h);else if(t<.7){x.beginPath();x.arc(0,0,h/2,0,7);x.fill()}else x.strokeRect(0,0,w,h);x.restore()}
+ const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;bgs.push(t)}
+function hands(){const g=new T.Group(),j=(a=.004)=>R(-a,a),two=R()<.8,dx=j(),dy=j(.006);
+ g.add(ball([.006+dx,.072+dy,-.178],.032,skin,[.95,1.25,1]));
+ for(let i=0;i<3;i++)g.add(cyl([-.022,.075+i*.018+dy,-.140-i*.005],[.024,.072+i*.018+dy,-.142-i*.005],.0088,skin));
+ // index : sur la détente ou le long de la carcasse
+ if(R()<.6)g.add(cyl([.017,.050+j(),-.165],[.004,.050+j(),-.118],.0078,skin));else g.add(cyl([.018,.034+j(),-.165],[.017,.030+j(),-.095],.0078,skin));
+ if(two){g.add(ball([-.016+dx,.080+dy,-.162],.033,skin,[1,1.15,1]));for(let i=0;i<4;i++)g.add(cyl([-.034,.066+i*.017+dy,-.146-i*.004],[.026,.070+i*.017+dy,-.128-i*.004],.0092,skin));
+  g.add(cyl([-.020,.040+j(),-.175],[-.018,.028+j(),-.115],.0085,skin))}
+ g.add(cyl([-.016,.040+j(),-.185],[-.019,.022+j(),-.135],.0088,skin));
+ const e=[.12+j(.05),.20+j(.06),-.42];g.add(cyl([.012,.085,-.205],e,.030,R()<.5?sleeve:skin,.045));
+ if(two)g.add(cyl([-.018,.092,-.195],[-e[0]+j(.05),e[1],-.42],.030,R()<.5?sleeve:skin,.045));return g}
+function body(){const g=new T.Group();g.add(cyl([0,.05,-.72],[0,.75,-.72],.20,cloth,.17),ball([0,.06,-.72],.19,cloth,[1.1,.45,.6]),ball([R(-.04,.04),-.13+R(-.05,.03),-.68],.10,skin,[.85,1.15,.95]));return g}
+function tile(k){const s=new T.Scene(),neg=R()<.12,t=pick(bgs);s.background=t;
+ skin.color.set(pick(['#e8bd9c','#c99a7c','#8d5b3e','#4f3324','#d9a58a','#1c1c1e','#5b5f52','#8a7a5c'])).offsetHSL(R(-.02,.02),0,R(-.06,.06));
+ sleeve.color.setHSL(R(),R(0,.6),R(.05,.85));cloth.color.setHSL(R(),R(0,.6),R(.04,.85));
+ const bri=R(.6,2.4);photo.color.setScalar(bri*R(.7,1.3));dark.color.setHSL(R(.55,.75),R(0,.15),R(.02,.16)*bri);crown.color.setScalar(R(.04,.7));
+ s.add(new T.HemisphereLight(new T.Color().setHSL(R(),R(0,.3),.85),new T.Color().setHSL(R(),R(0,.3),R(.2,.6)),R(.5,3)));
+ for(let i=0;i<2;i++){const l=new T.DirectionalLight(new T.Color().setHSL(R(),R(0,.4),.8),R(0,3));l.position.set(R(-2,2),R(-.3,2.5),R(-3,1));s.add(l)}
+ const w=new T.Group();if(!neg)w.add(gun);const pl=!neg&&R()<.3;if(pl)w.add(plate);w.add(hands());if(R()<.85)w.add(body());s.add(w);
+ // caméra autour de l'axe du canon
+ const d=R(.7,3.2),yaw=R(-38,38)*DEG,pit=R(-14,36)*DEG,ro=R(-16,16)*DEG,side=R(.23,.42);
+ const mid=V([0,.045,-.075]);const c=new T.PerspectiveCamera(2*Math.atan(side/2/d)/DEG,1,.05,12);
+ c.position.set(Math.sin(yaw)*Math.cos(pit)*d,Math.sin(pit)*d,-Math.cos(yaw)*Math.cos(pit)*d).add(mid);
+ c.up.set(Math.sin(ro),Math.cos(ro),0);c.lookAt(mid);
+ c.setViewOffset(S,S,R(-.16,.16)*S,R(-.16,.16)*S,S,S);c.updateMatrixWorld(true);
+ const col=k%N,row=Math.floor(k/N);r.setViewport(col*S,(N-1-row)*S,S,S);r.setScissor(col*S,(N-1-row)*S,S,S);r.render(s,c);
+ const pts=KP.xyz.map(p=>{const q=V(p).project(c);return[(q.x+1)/2*S,(1-q.y)/2*S]});
+ return{neg,plate:pl,d,side,pts}}
+window.batch=n=>{seed=n;for(let i=0;i<5;i++)R();const o=[];for(let k=0;k<N*N;k++)o.push(tile(k));return{img:r.domElement.toDataURL('image/jpeg',.95),meta:o}};
+// Image webcam complète pour une pose donnée (arme -> caméra, conventions OpenCV).
+const D=new T.Matrix4().makeScale(1,-1,-1);let fs=null,fw;
+window.frame=(R,t,W,H,hfov,withPlate,withGun=true)=>{
+ if(!fs){seed=4242;for(let i=0;i<5;i++)window.__r();fs=new T.Scene();fs.background=new T.Color(0x9aa0a6);fw=new T.Group();skin.color.set('#c99a7c');sleeve.color.set('#33415c');cloth.color.set('#44546a');
+  photo.color.setScalar(1.2);dark.color.set(0x1c1e22);crown.color.set(0x2a2d31);fs.add(new T.HemisphereLight(0xffffff,0x777777,2));const l=new T.DirectionalLight(0xffffff,1.5);l.position.set(-1,1.5,-1.5);fs.add(l);
+  const wall=new T.Mesh(new T.PlaneGeometry(6,4),new T.MeshStandardMaterial({map:bgs[3],roughness:1,side:T.DoubleSide}));wall.position.set(0,0,2.2);fs.add(wall);
+  fw.add(gun,plate,hands(),body());fs.add(fw)}
+ plate.visible=withPlate;gun.visible=withGun;
+ r.setScissorTest(false);r.setSize(W,H);r.setViewport(0,0,W,H);
+ const c=new T.PerspectiveCamera(2*Math.atan(Math.tan(hfov*DEG/2)*H/W)/DEG,W/H,.05,20);
+ const m=new T.Matrix4().set(...R[0],t[0],...R[1],t[1],...R[2],t[2],0,0,0,1).invert();
+ c.matrixAutoUpdate=false;c.matrix.copy(D.clone().multiply(m).multiply(D));c.updateMatrixWorld(true);r.render(fs,c);
+ return r.domElement.toDataURL('image/jpeg',.92)};
+document.title='ok';
+</script>

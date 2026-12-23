@@ -1,0 +1,42 @@
+extends Node
+## Réglages du poste et sauvegarde des séances.
+
+const PATH := "user://reglages.json"
+var screen_w_cm := 60.0
+var distance_cm := 150.0
+var mode := "auto"
+var last := {}
+
+func _ready() -> void:
+	if FileAccess.file_exists(PATH):
+		var d = JSON.parse_string(FileAccess.get_file_as_string(PATH))
+		if d is Dictionary:
+			screen_w_cm = d.get("screen_w_cm", screen_w_cm)
+			distance_cm = d.get("distance_cm", distance_cm)
+			mode = d.get("mode", mode)
+
+func save_settings() -> void:
+	FileAccess.open(PATH, FileAccess.WRITE).store_string(JSON.stringify(
+		{"screen_w_cm": screen_w_cm, "distance_cm": distance_cm, "mode": mode}))
+	send_screen()
+
+func screen_h_cm() -> float:
+	# Le jeu remplit l'écran : ses proportions sont celles de l'affichage.
+	var s := DisplayServer.window_get_size()
+	return screen_w_cm * s.y / maxf(s.x, 1.0)
+
+func send_screen() -> void:
+	Tracker.send({"cmd": "screen", "w": screen_w_cm / 100.0, "h": screen_h_cm() / 100.0})
+	Tracker.send({"cmd": "mode", "value": mode})
+
+## Pixels du canevas par cm réel sur l'écran, par axe.
+func px_per_cm(view: Vector2) -> Vector2:
+	return Vector2(view.x / screen_w_cm, view.y / screen_h_cm())
+
+func store(result: Dictionary) -> void:
+	last = result
+	DirAccess.make_dir_recursive_absolute("user://seances")
+	var name := Time.get_datetime_string_from_system().replace(":", "-")
+	var f := FileAccess.open("user://seances/%s-%s.json" % [name, result.mode], FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(result, " "))

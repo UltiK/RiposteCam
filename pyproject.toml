@@ -14,6 +14,9 @@ body = ["mediapipe"]
 train = ["torch", "onnx"]
 dev = ["pytest"]
 
+[project.scripts]
+ripostecam = "ripostecam.cli:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

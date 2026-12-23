@@ -1,29 +1,30 @@
-"""Géométrie de l'arme : support de marqueurs et points clés du pistolet.
+"""Géométrie du KWA M9 Tactical : support de marqueurs et points clés du pistolet.
 
-Dimensions du pistolet approchées (longueur 217 mm). À remplacer par un relevé au pied à coulisse.
+Cotes relevées sur photos de profil, mises à l'échelle sur la longueur annoncée (216 mm).
+Largeurs estimées sur la photo de face. Précision de l'ordre de 1 à 2 mm.
 """
 import cv2
 import numpy as np
 
 DICT = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
 
-# Points clés suivis par le réseau, repère arme (mètres).
+# Points clés suivis par le réseau (mode photo), repère arme en mètres.
 KEYPOINTS = {
-    "bouche_haut": (0.0, -0.011, 0.0),
-    "bouche_bas": (0.0, 0.010, 0.0),
-    "guidon": (0.0, -0.022, -0.012),
-    "hausse": (0.0, -0.022, -0.172),
-    "culasse_ar_g": (-0.013, -0.012, -0.185),
-    "culasse_ar_d": (0.013, -0.012, -0.185),
-    "carcasse_av": (0.0, 0.030, -0.030),
-    "pontet_av": (0.0, 0.052, -0.080),
-    "crosse_av": (0.0, 0.112, -0.150),
-    "crosse_ar": (0.0, 0.108, -0.197),
+    "bouche": (0.0, 0.0, 0.0),
+    "guidon": (0.0, -0.014, -0.0155),
+    "nez_bas": (0.0, 0.0265, -0.008),
+    "rail_g": (-0.0105, 0.030, -0.022),
+    "rail_d": (0.0105, 0.030, -0.022),
+    "pontet_av": (0.0, 0.059, -0.088),
+    "hausse_g": (-0.007, -0.0145, -0.176),
+    "hausse_d": (0.007, -0.0145, -0.176),
+    "levier_g": (-0.019, 0.003, -0.168),
+    "levier_d": (0.019, 0.003, -0.168),
 }
 KEYPOINT_NAMES = list(KEYPOINTS)
-# Points encore visibles de face quand les deux mains tiennent l'arme.
-FRONT_VISIBLE = [0, 1, 2, 3, 6, 7]
 KEYPOINT_XYZ = np.array([KEYPOINTS[k] for k in KEYPOINT_NAMES])
+# Points restants quand la main ou l'arme elle-même cache tout l'arrière.
+FRONT_VISIBLE = [0, 1, 2, 3, 4, 5]
 
 
 def tag_corners(center, normal, size):

@@ -1,0 +1,77 @@
+class_name Menu_
+extends ScreenBase
+
+var line_y := 0.0
+
+func _ready() -> void:
+	var box := VBoxContainer.new()
+	box.position = Vector2(140, 260)
+	box.custom_minimum_size = Vector2(620, 0)
+	box.add_theme_constant_override("separation", 14)
+	add_child(box)
+	for e in [["Précision", "precision"], ["Décision", "decision"], ["Vue 2D (test du suivi)", "vue2d"], ["Calibration", "calibration"]]:
+		var b := Button.new()
+		b.text = e[0]
+		b.custom_minimum_size = Vector2(620, 84)
+		b.add_theme_font_size_override("font_size", 34)
+		b.pressed.connect(func(): goto.emit(e[1], {}))
+		box.add_child(b)
+	var s := GridContainer.new()
+	s.columns = 2
+	s.position = Vector2(980, 270)
+	s.add_theme_constant_override("h_separation", 24)
+	s.add_theme_constant_override("v_separation", 18)
+	add_child(s)
+	_spin(s, "Largeur visible de l'écran (cm)", Session.screen_w_cm, 20, 500, func(v): Session.screen_w_cm = v)
+	_spin(s, "Distance du tireur (cm)", Session.distance_cm, 40, 600, func(v): Session.distance_cm = v)
+	s.add_child(_label("Mode de suivi"))
+	var o := OptionButton.new()
+	o.add_theme_font_size_override("font_size", 26)
+	var modes := ["auto", "marqueurs", "photo"]
+	for m in ["Automatique", "Marqueurs", "Photo (sans marqueur)"]:
+		o.add_item(m)
+	o.selected = modes.find(Session.mode)
+	o.item_selected.connect(func(i): Session.mode = modes[i]; Session.save_settings())
+	s.add_child(o)
+
+func _label(t: String) -> Label:
+	var l := Label.new()
+	l.text = t
+	l.add_theme_font_size_override("font_size", 26)
+	return l
+
+func _spin(parent: Node, title: String, value: float, lo: float, hi: float, setter: Callable) -> void:
+	parent.add_child(_label(title))
+	var s := SpinBox.new()
+	s.min_value = lo
+	s.max_value = hi
+	s.step = 0.5
+	s.value = value
+	s.custom_minimum_size = Vector2(200, 50)
+	s.get_line_edit().add_theme_font_size_override("font_size", 26)
+	s.value_changed.connect(func(v): setter.call(v); Session.save_settings())
+	parent.add_child(s)
+
+func _line(label: String, ok: bool, detail: String) -> void:
+	draw_circle(Vector2(992, line_y - 9), 9, GOOD if ok else BAD)
+	text(label, Vector2(1016, line_y), 26)
+	text(detail, Vector2(1330, line_y), 24, MUTED)
+	line_y += 44
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), BG)
+	text("RiposteCam", Vector2(140, 150), 72)
+	text("Stand d'entraînement", Vector2(140, 200), 30, MUTED)
+	line_y = 560.0
+	var st: Dictionary = Tracker.status
+	if not Tracker.connected:
+		_line("Suivi", false, "non lancé : la souris remplace l'arme")
+	else:
+		var seen: Dictionary = st.get("seen", {})
+		_line("Suivi", true, "%d images/s, %.1f ms de calcul" % [st.get("fps", 0), st.get("compute_ms", 0.0)])
+		_line("Arme (marqueurs)", seen.get("marqueurs", false), "")
+		_line("Arme (photo)", seen.get("photo", false), "" if not seen.get("marqueurs", false) else "en réserve")
+		_line("Micro", st.get("mic", false), "")
+		_line("Son du tir appris", st.get("learned", false), "")
+		_line("Calibration", not st.get("calibrated", []).is_empty(), ", ".join(PackedStringArray(st.get("calibrated", []))))
+	text("Aucune bille ni gaz pendant les séances. Échap : quitter ou revenir au menu.", Vector2(140, size.y - 60), 24, MUTED)
