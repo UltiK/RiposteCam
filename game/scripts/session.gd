@@ -10,6 +10,7 @@ var headphones := false     # au casque, le micro n'entend pas le jeu
 var laser := false          # point laser à l'endroit visé (touche L)
 var laser_used := false     # allumé à un moment de l'exercice en cours
 var torch := false          # lampe torche dans les lieux sombres (touche T)
+var blood := true           # traces de sang sur les vêtements touchés
 var place := "sous_sol"     # lieu des exercices en 3D
 var last := {}
 var keep_files := true
@@ -25,13 +26,14 @@ func _ready() -> void:
 			laser = d.get("laser", laser)
 			headphones = d.get("headphones", headphones)
 			torch = d.get("torch", torch)
+			blood = d.get("blood", blood)
 			if d.get("place") in Decor.PLACES:
 				place = d.place
 
 func save_settings() -> void:
 	FileAccess.open(PATH, FileAccess.WRITE).store_string(JSON.stringify(
 		{"screen_w_cm": screen_w_cm, "distance_cm": distance_cm, "mode": mode, "volume": volume, "laser": laser, "headphones": headphones,
-			"torch": torch, "place": place}))
+			"torch": torch, "blood": blood, "place": place}))
 	send_screen()
 
 func screen_h_cm() -> float:
