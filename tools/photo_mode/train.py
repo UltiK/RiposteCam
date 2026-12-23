@@ -62,6 +62,28 @@ class Views(torch.utils.data.Dataset):
         # Vraies photos sans arme. Les numéros >= 1350 sont réservés à la mesure des fausses détections.
         self.decors = [cv2.imread(str(p)) for p in sorted(Path(folder).parent.glob("decors/*.jpg")) if int(p.stem) < 1350]
 
+        # Vraies photos de pistolets : présence seulement, sans points clés. Les 80 dernières servent au test.
+        box = Path(folder).parent / "pistolets" / "boites.json"
+        guns = sorted(json.loads(box.read_text()).items())[:-80] if box.exists() else []
+        self.guns = []
+        for name, boxes in guns:
+            im = cv2.imread(str(box.parent / f"{name}.jpg"))
+            for b in boxes:
+                c, h = ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2), 1.6 * max(b[2] - b[0], b[3] - b[1])
+                x0, y0 = int(max(0, c[0] - h)), int(max(0, c[1] - h))
+                part = im[y0:int(c[1] + h), x0:int(c[0] + h)]
+                k = min(1.0, 480 / max(part.shape[:2]))
+                self.guns.append((cv2.resize(part, None, fx=k, fy=k, interpolation=cv2.INTER_AREA),
+                                  ((c[0] - x0) * k, (c[1] - y0) * k), h / 1.6 * k))
+
+    def positive(self, r):
+        im, c, size = self.guns[r.integers(len(self.guns))]
+        s = size * r.uniform(0.9, 2.2)
+        k = SIZE / s * np.float32([-1 if r.random() < 0.5 else 1, 1])
+        x, y = c[0] + r.uniform(-.15, .15) * size, c[1] + r.uniform(-.15, .15) * size
+        M = np.float32([[k[0], 0, SIZE / 2 - k[0] * x], [0, k[1], SIZE / 2 - k[1] * y]])
+        return cv2.warpAffine(im, M, (SIZE, SIZE), flags=cv2.INTER_AREA, borderMode=cv2.BORDER_REPLICATE)
+
     def negative(self, r):
         im = self.decors[r.integers(len(self.decors))]
         s = int(r.uniform(48, min(im.shape[:2])))
@@ -74,7 +96,10 @@ class Views(torch.utils.data.Dataset):
     def __getitem__(self, i):
         m, im = self.meta[i], self.imgs[i]
         r = np.random.default_rng(None if self.train else i)
-        if self.decors and r.random() < 0.25:
+        u = r.random()
+        if self.guns and u < 0.18:
+            m, im = {"neg": False, "d": 0.7, "side": 0.32, "pts": [[-9, -9]] * NKP}, self.positive(r)
+        elif self.decors and u < 0.36:
             m, im = {"neg": True, "d": r.uniform(0.7, 3), "side": 0.32, "pts": [[0, 0]] * NKP}, self.negative(r)
         # Résolution réelle d'une webcam 1080p à cette distance, puis défauts d'image.
         native = int(np.clip(1371 / m["d"] * m["side"] * r.uniform(0.8, 1.6), 48, SIZE))
@@ -96,7 +121,7 @@ class Views(torch.utils.data.Dataset):
         if r.random() < 0.5:
             f = cv2.imdecode(cv2.imencode(".jpg", (f * 255).astype(np.uint8), [1, int(r.integers(35, 95))])[1], 1).astype(np.float32) / 255
         pts = np.array(m["pts"], np.float32)
-        if self.train and r.random() < 0.6:  # rotation et échelle supplémentaires
+        if self.train and pts.min() > -9 and r.random() < 0.6:  # rotation et échelle supplémentaires
             M = cv2.getRotationMatrix2D((96, 96), r.uniform(-12, 12), r.uniform(0.85, 1.15)).astype(np.float32)
             f = cv2.warpAffine(f, M, (SIZE, SIZE), borderMode=cv2.BORDER_REFLECT)
             pts = pts @ M[:, :2].T + M[:, 2]

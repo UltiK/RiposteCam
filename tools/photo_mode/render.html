@@ -76,17 +76,22 @@ function hands(){const g=new T.Group(),j=(a=.004)=>R(-a,a),two=R()<.8,dx=j(),dy=
  const e=[.12+j(.05),.20+j(.06),-.42];g.add(cyl([.012,.085,-.205],e,.030,R()<.5?sleeve:skin,.045));
  if(two)g.add(cyl([-.018,.092,-.195],[-e[0]+j(.05),e[1],-.42],.030,R()<.5?sleeve:skin,.045));return g}
 function body(){const g=new T.Group();g.add(cyl([0,.05,-.72],[0,.75,-.72],.20,cloth,.17),ball([0,.06,-.72],.19,cloth,[1.1,.45,.6]),ball([R(-.04,.04),-.13+R(-.05,.03),-.68],.10,skin,[.85,1.15,.95]));return g}
+const flat=(()=>{const c=document.createElement('canvas');c.width=c.height=4;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,4,4);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t})();
+for(const m of[skin,sleeve,cloth])m.map=flat;
 function tile(k){const s=new T.Scene(),neg=R()<.12,t=real.length&&R()<.75?pick(real):pick(bgs);s.background=t;
  skin.color.set(pick(['#e8bd9c','#c99a7c','#8d5b3e','#4f3324','#d9a58a','#1c1c1e','#5b5f52','#8a7a5c'])).offsetHSL(R(-.02,.02),0,R(-.06,.06));
  sleeve.color.setHSL(R(),R(0,.6),R(.05,.85));cloth.color.setHSL(R(),R(0,.6),R(.04,.85));
  const bri=R(.6,2.4);photo.color.setScalar(bri*R(.7,1.3));dark.color.setHSL(R(.55,.75),R(0,.15),R(.02,.16)*bri);crown.color.setScalar(R(.04,.7));
  s.add(new T.HemisphereLight(new T.Color().setHSL(R(),R(0,.3),.85),new T.Color().setHSL(R(),R(0,.3),R(.2,.6)),R(.5,3)));
  for(let i=0;i<2;i++){const l=new T.DirectionalLight(new T.Color().setHSL(R(),R(0,.4),.8),R(0,3));l.position.set(R(-2,2),R(-.3,2.5),R(-3,1));s.add(l)}
- const w=new T.Group();if(!neg)w.add(gun);const pl=!neg&&R()<.3;if(pl)w.add(plate);w.add(hands());if(R()<.85)w.add(body());s.add(w);
+ // Textures réelles sur mains et vêtements : l'aspect lisse ne doit pas trahir une image de synthèse.
+ for(const m of[skin,sleeve,cloth]){const real_=real.length&&R()<.6;m.map=real_?pick(real):flat;if(real_)m.color.multiplyScalar(R(1.2,2.2))}
+ const w=new T.Group();if(!neg)w.add(gun);const pl=!neg&&R()<.3;if(pl)w.add(plate);if(neg||R()<.88)w.add(hands());if(R()<.6)w.add(body());s.add(w);
  // caméra autour de l'axe du canon
- const d=R(.7,3.2),yaw=R(-38,38)*DEG,pit=R(-14,36)*DEG,ro=R(-16,16)*DEG,side=R(.23,.42);
+ const d=R()<.2?R(.35,.7):R(.7,3.2),yaw=R(-38,38)*DEG,pit=R(-14,36)*DEG,ro=R(-16,16)*DEG,side=R(.23,.42);
  const mid=V([0,.045,-.075]);const c=new T.PerspectiveCamera(2*Math.atan(side/2/d)/DEG,1,.05,12);
  c.position.set(Math.sin(yaw)*Math.cos(pit)*d,Math.sin(pit)*d,-Math.cos(yaw)*Math.cos(pit)*d).add(mid);
+ if(R()<.35){const f=new T.PointLight(0xffffff,R(.5,5)*d*d,0,2);f.position.copy(c.position).add(new T.Vector3(R(-.03,.03),R(-.03,.03),0));s.add(f)}
  c.up.set(Math.sin(ro),Math.cos(ro),0);c.lookAt(mid);
  c.setViewOffset(S,S,R(-.16,.16)*S,R(-.16,.16)*S,S,S);c.updateMatrixWorld(true);
  const col=k%N,row=Math.floor(k/N);r.setViewport(col*S,(N-1-row)*S,S,S);r.setScissor(col*S,(N-1-row)*S,S,S);r.render(s,c);
@@ -96,6 +101,7 @@ window.batch=n=>{seed=n;for(let i=0;i<5;i++)R();const o=[];for(let k=0;k<N*N;k++
 // Image webcam complète pour une pose donnée (arme -> caméra, conventions OpenCV).
 const D=new T.Matrix4().makeScale(1,-1,-1);let fs=null,fw;
 window.frame=(R,t,W,H,hfov,withPlate,withGun=true)=>{
+ for(const m of[skin,sleeve,cloth])m.map=flat;
  if(!fs){seed=4242;for(let i=0;i<5;i++)window.__r();fs=new T.Scene();fs.background=new T.Color(0x9aa0a6);fw=new T.Group();skin.color.set('#c99a7c');sleeve.color.set('#33415c');cloth.color.set('#44546a');
   photo.color.setScalar(1.2);dark.color.set(0x1c1e22);crown.color.set(0x2a2d31);fs.add(new T.HemisphereLight(0xffffff,0x777777,2));const l=new T.DirectionalLight(0xffffff,1.5);l.position.set(-1,1.5,-1.5);fs.add(l);
   const wall=new T.Mesh(new T.PlaneGeometry(6,4),new T.MeshStandardMaterial({map:bgs[3],roughness:1,side:T.DoubleSide}));wall.position.set(0,0,2.2);fs.add(wall);
