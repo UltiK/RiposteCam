@@ -13,6 +13,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+cv2.setNumThreads(0)  # sinon les processus de chargement, créés par fork, se bloquent
+
 SIZE, HM, NKP = 192, 48, 10
 
 
