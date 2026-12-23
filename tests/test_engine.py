@@ -150,6 +150,9 @@ def test_ce_que_le_micro_doit_ecouter(monkeypatch):
     assert eng.listening(now + 9) == "large"
     eng.command({"cmd": "sensitivity", "value": "basse"})
     assert eng.listening(now + 9) == "net"
+    eng.command({"cmd": "calib_start"})             # le réglage ne gêne pas la calibration, où l'on tire n'importe où sur l'écran
+    see((.5, 2.2), now + 9)
+    assert eng.listening(now + 9.1) == "tout" and eng.listening(now + 9.5) == "strict"
 
 
 def test_un_apprentissage_par_micro():

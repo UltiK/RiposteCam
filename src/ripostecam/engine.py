@@ -71,7 +71,7 @@ class Engine:
             if xy is not None:
                 self.aim.add(t, xy)
                 near = max(abs(xy[0]) / self.cfg.screen_w_m, abs(xy[1]) / self.cfg.screen_h_m) < 0.5 + AIMED[1]
-                if near or src not in self.cfg.calibrations:      # avant calibration, on ne sait pas où elle vise
+                if near or self._samples is not None or src not in self.cfg.calibrations:      # non calibrée : on ignore où elle vise
                     self._aimed = t
         self._seen_until = t
         return src
@@ -100,12 +100,13 @@ class Engine:
         """Ce que le micro doit prendre pour un tir à l'instant t (voir ClickDetector). Appelé depuis le fil audio."""
         if self._bang - BANG_LATE <= t < self._bang + BANG_GUARD:
             return "rien"
-        if self._learning is not None or self._samples is not None:
+        if self._learning is not None:
             return "tout"
-        if self.cfg.sensitivity == "basse" or self._case - BANG_LATE <= t < self._case + CASE_GUARD:
-            return "net"
-        if self.cfg.sensitivity == "haute":
-            return "large"
+        if self._samples is None:
+            if self.cfg.sensitivity == "basse" or self._case - BANG_LATE <= t < self._case + CASE_GUARD:
+                return "net"
+            if self.cfg.sensitivity == "haute":
+                return "large"
         return "tout" if t - self._aimed < AIMED[0] else "strict"
 
     def shot(self, t):
