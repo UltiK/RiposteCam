@@ -60,8 +60,9 @@ func _choice(parent: Node, title: String, names: Dictionary, value: Variant, set
 	o.item_selected.connect(func(i): setter.call(names.keys()[i]); Session.save_settings())
 	parent.add_child(o)
 
-func _line(label: String, ok: bool, detail: String) -> void:
-	draw_circle(Vector2(992, line_y - 9), 9, GOOD if ok else BAD)
+## idle : rien d'anormal à ce que ce ne soit pas actif, le point reste gris.
+func _line(label: String, ok: bool, detail: String, idle := false) -> void:
+	draw_circle(Vector2(992, line_y - 9), 9, GOOD if ok else (MUTED if idle else BAD))
 	text(label, Vector2(1016, line_y), 26)
 	text(detail, Vector2(1330, line_y), 24, MUTED)
 	line_y += 44
@@ -77,8 +78,10 @@ func _draw() -> void:
 	else:
 		var seen: Dictionary = st.get("seen", {})
 		_line("Suivi", true, "%d images/s, %.1f ms de calcul" % [st.get("fps", 0), st.get("compute_ms", 0.0)])
-		_line("Arme (marqueurs)", seen.get("marqueurs", false), "")
-		_line("Arme (photo)", seen.get("photo", false), "" if not seen.get("marqueurs", false) else "en réserve")
+		for m in ["marqueurs", "photo"]:
+			var off := Session.mode not in ["auto", m]
+			var spare: bool = m == "photo" and seen.get("marqueurs", false)
+			_line("Arme (%s)" % m, seen.get(m, false), "non utilisé" if off else ("en réserve" if spare else ""), off or spare)
 		var mic: String = st.get("mic", "")
 		_line("Micro", mic != "" and not st.get("wireless", false), "indisponible" if mic == "" else
 			mic if not st.get("wireless", false) else mic + ", sans fil : choisissez celui de l'ordinateur")

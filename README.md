@@ -15,6 +15,12 @@ python3 -m venv .venv && source .venv/bin/activate && pip install -e ".[body]"
 Installez aussi [Godot 4.4](https://godotengine.org/download). Sur un PC Nvidia, remplacez `onnxruntime` par
 `onnxruntime-gpu` pour utiliser la carte graphique.
 
+Après l'installation, puis après chaque mise à jour (`git pull`), préparez les fichiers du stand. Sans cela, il ne démarre pas :
+
+```bash
+/Applications/Godot.app/Contents/MacOS/Godot --headless --path game --import
+```
+
 ## Utilisation
 
 | Commande | Rôle |
@@ -111,7 +117,7 @@ couteau et courent vers vous ; deux ou trois passants lèvent les mains ou sorte
 
 | Niveau | Premier départ | Couteau montré avant la course | Course | Impacts au torse | Temps pour réagir |
 |---|---|---|---|---|---|
-| Découverte | 14 m | 1 s | lente | 1 | 4 à 6 s |
+| Découverte | 14 m | 1 s, levé à hauteur d'épaule | lente | 1 | 4 à 6 s |
 | Entraînement | 13 m | 0,4 s | réelle, 5 à 6,5 m/s | 1 ou 2 | 2 à 3 s |
 | Réel | 10 m | 0 s | réelle | 1 à 3 | 1 à 2 s |
 

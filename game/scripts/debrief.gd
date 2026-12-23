@@ -97,8 +97,9 @@ func _precision() -> void:
 	var far := 27.0
 	for p in pts:
 		far = maxf(far, maxf(absf(p.x), absf(p.y)) + 2)
-	var k := size.y * .38 / far
-	draw_set_transform(c, 0, Vector2(k, k))
+	var px := Session.px_per_cm(size)      # l'image est étirée aux proportions de l'écran : la cible doit rester ronde
+	var k := px * minf(size.y * .38 / px.y, size.x * .22 / px.x) / far
+	draw_set_transform(c, 0, k)
 	draw_rect(Rect2(-27, -27, 54, 54), Color("efe9da"))
 	for ring in range(1, 11):
 		var rad := (11 - ring) * 2.5

@@ -169,6 +169,8 @@ func _keys() -> Array:
 			l.append([t + .60, Vector3(.36, 1.61, .20), Vector3(.12, 1, .02), Vector3(-1, .1, .1), Vector3(.52, 1.15, .10), .12, .08])
 		"couteau":
 			r.append([t + .24] + out)
+			if hold >= 1.0:      # il le montre : levé près de l'épaule, lame à plat vers le tireur
+				r.append([t + .60, Vector3(-.42, 1.44, .18), Vector3(.75, .10, .65), Vector3(-.10, 1, .05), Vector3(-.56, 1.10, -.05), 1.0, 1.0])
 	return [r, l]
 
 ## Passe par toutes les clés sans s'y arrêter, sauf là où deux clés identiques marquent une attente.
