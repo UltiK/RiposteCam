@@ -37,7 +37,7 @@ var resist := 1            # impacts au thorax nécessaires pour l'arrêter
 var taken := 0.0
 var velocity := 0.0        # m/s vers le tireur
 var eye := Vector3(0, 1.6, 0)      # œil du tireur, qu'il regarde
-var _hurts: Array = []     # impacts encaissés, tels que rendus par hit(), avec l'instant « t » et le poids « u » de la main qui s'y porte
+var _hurts: Array = []     # impacts encaissés, tels que rendus par hit(), avec leur instant « t »
 var _legs := 0             # impacts aux jambes
 var _loose := false        # touché au haut du bras armé, il lâchera son arme
 var _way := ""             # façon de tomber
@@ -154,9 +154,8 @@ func down() -> bool:
 func done_at() -> float:
 	return act_at + ((0.0 if item == "mains" and not hesitates else REACH) + pause + 0.6) / speed
 
-## Encaisse un impact. Renvoie vrai si la menace est arrêtée ; « how » dit comment.
+## Encaisse un impact rendu par hit(). Renvoie vrai si la menace est arrêtée ; « how » dit comment.
 func hurt(h: Dictionary, t: float) -> bool:
-	h = h.duplicate()
 	h.t = t
 	_hurts.append(h)
 	taken += COUNTS.get(h.zone, 0.0)

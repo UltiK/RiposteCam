@@ -117,6 +117,14 @@ static func _median(a: Array) -> String:
 	a.sort()
 	return "%.2f s" % a[a.size() / 2] if a.size() else "aucune"
 
+## Ce qui a arrêté la menace : l'endroit s'il a suffi, sinon les impacts au thorax qu'il fallait.
+static func _cause(x: Dictionary) -> String:
+	if x.how == "désarmé":
+		return "bras armé"
+	if x.zone == "tête" or (x.item == "couteau" and x.zone in ["bassin", "jambe"]):
+		return {"tête": "tête", "bassin": "bassin", "jambe": "deux jambes"}[x.zone]
+	return "%d impact%s requis" % [x.needed, "s" if x.needed > 1 else ""]
+
 ## Compte les issues et rassemble les temps, communs aux deux exercices en 3D.
 func _tally() -> Dictionary:
 	var d := {"n": {"touchée": 0, "manquée": 0, "erreur": 0, "correct": 0, "anticipé": 0}, "threats": 0, "fired": 0, "effective": 0,
@@ -147,7 +155,7 @@ func _decision() -> void:
 		["Non hostiles épargnés", "%d / %d" % [d.n["correct"], r.rounds.size() - d.threats]],
 		["Premier impact (médiane)", _median(d.reaction)],
 		["Menace arrêtée (médiane)", _median(d.stop)],
-		["Tirs tête ou torse", "%d / %d" % [d.effective, d.fired]],
+		["Tirs tête ou tronc", "%d / %d" % [d.effective, d.fired]],
 		["Tirs de trop", str(d.extra)]])
 	text("Temps mesurés depuis l'instant où l'arme devient visible.", Vector2(120, 800), 24, MUTED)
 	_table({"touchée": "arrêtée", "manquée": "il a tiré", "erreur": "tir à tort", "correct": "épargné", "anticipé": "tir anticipé"})
@@ -165,7 +173,7 @@ func _assault() -> void:
 		["Arme en ligne (médiane)", _median(d.draw)],
 		["Premier impact (médiane)", _median(d.reaction)],
 		["Agresseur arrêté (médiane)", _median(d.stop)],
-		["Tirs tête ou torse", "%d / %d" % [d.effective, d.fired]],
+		["Tirs tête ou tronc", "%d / %d" % [d.effective, d.fired]],
 		["Tirs de trop", str(d.extra)]])
 	text("Temps mesurés depuis l'instant où le couteau devient visible.", Vector2(960, 800), 24, MUTED)
 	_table({"touchée": "arrêté", "manquée": "contact", "erreur": "tir à tort", "correct": "épargné", "anticipé": "tir anticipé"})
@@ -179,9 +187,9 @@ func _table(said: Dictionary) -> void:
 		var ok: bool = x.outcome in ["touchée", "correct"]
 		text("%d" % (i + 1), Vector2(960, y), 26, MUTED)
 		text(NAMES[x.item] + (" (hésite)" if x.hesitation else ""), Vector2(1010, y), 26)
-		text(said[x.outcome], Vector2(1290, y), 26, GOOD if ok else BAD)
+		text("désarmé" if x.how == "désarmé" else said[x.outcome], Vector2(1290, y), 26, GOOD if ok else BAD)
 		if x.outcome == "touchée":
-			text("%d impact%s requis" % [x.needed, "s" if x.needed > 1 else ""] if x.zone != "tête" else "tête", Vector2(1450, y), 24, MUTED)
+			text(_cause(x), Vector2(1450, y), 24, MUTED)
 			text("%.2f s" % x.stop_s, Vector2(1670, y), 26)
 		if r.mode == "assaut" and x.threat:
 			text("%d m" % roundi(x.distance_m), Vector2(1780, y), 26, MUTED)

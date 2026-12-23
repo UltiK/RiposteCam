@@ -1,14 +1,28 @@
 extends Control
 ## Un tireur automatique joue une séance complète et vérifie chaque issue (environ 50 s). Pas en --headless : la silhouette
 ## n'y est pas chargée.
-## godot --path game res://essais/seances.tscn -- decision [lieu]      (ou assaut [lieu] [niveau])
+## godot --path game res://essais/seances.tscn -- decision [zones] [lieu]      (ou assaut [zones] [lieu] [niveau])
 
 const DECISION := ["torse", "deux impacts", "jambe puis torse", "à côté", "trop tôt", "annoncé en retard"]
 const ASSAUT := ["torse", "deux impacts", "tête", "à côté", "trop tôt", "trois impacts", "tir de trop"]
 const WANT := {"torse": "touchée", "tête": "touchée", "deux impacts": "touchée", "trois impacts": "touchée", "jambe puis torse": "touchée",
 	"à côté": "manquée", "trop tôt": "anticipé", "annoncé en retard": "touchée", "tir de trop": "touchée", "à tort": "erreur", "rien": "correct"}
+## Séance « zones » : impacts requis au thorax, zones touchées l'une après l'autre, issue et manière attendues.
+const ZONES := {
+	"decision": {"main armée": [3, ["main"], "touchée", "désarmé"], "bassin puis thorax": [1, ["bassin", "thorax"], "touchée", "arrêté"],
+		"deux jambes": [1, ["jambe", "jambe"], "manquée", ""], "ventre": [1, ["ventre", "ventre"], "touchée", "arrêté"],
+		"main armée puis thorax": [3, ["main", "thorax"], "touchée", "désarmé"], "bras d'appui puis thorax": [1, ["appui", "thorax"], "touchée", "arrêté"]},
+	"assaut": {"main armée": [3, ["main"], "touchée", "désarmé"], "bassin": [3, ["bassin"], "touchée", "arrêté"],
+		"deux jambes": [3, ["jambe", "jambe"], "touchée", "arrêté"], "ventre": [1, ["ventre", "ventre"], "touchée", "arrêté"],
+		"une jambe": [3, ["jambe"], "manquée", ""], "main armée puis thorax": [3, ["main", "thorax"], "touchée", "désarmé"],
+		"thorax puis tête": [3, ["thorax", "tête"], "touchée", "arrêté"]}}
+## Une zone se vise entre deux os.
+const AIM := {"main": ["RForearm", "RHand"], "appui": ["LForearm", "LHand"], "tête": ["Head", "Head"], "thorax": ["Spine2", "Neck"],
+	"ventre": ["Pelvis", "Spine1"], "bassin": ["LThigh", "RThigh"], "jambe": ["RThigh", "RFoot"]}
 var game: Stand3D
 var mode := "decision"
+var zones := false
+var plans: Array
 var step := {}
 var seen := {"menace": 0, "autre": 0}
 var expected: Array = []
@@ -16,6 +30,7 @@ var fails := 0
 var capture := ""
 var needed: Array = []     # impacts requis, tels que le jeu les a choisis
 var rush := []             # couteau visible puis contact : durée mesurée, durée prévue
+var ends: Array = []       # à la fin de chaque manche : tombé, à genoux, objet lâché
 
 func check(ok: bool, what: String) -> void:
 	print(("ok      " if ok else "ECHEC   ") + what)
@@ -31,6 +46,9 @@ func _ready() -> void:
 			Session.place = a
 		elif a in Assaut.LEVELS:
 			Session.level = a
+		elif a == "zones":
+			zones = true
+	plans = ZONES[mode].keys() if zones else (DECISION if mode == "decision" else ASSAUT)
 	Session.keep_files = false
 	Session.volume = 0.0
 	get_window().mode = Window.MODE_WINDOWED
@@ -48,15 +66,25 @@ func _shoot(world: Vector3, age := 0.03) -> void:
 func _part(bone: String, up := 0.0) -> Vector3:
 	return game.person.skel.global_transform * (game.person.gestes.at[bone].origin + Vector3(0, up, 0))
 
+## Tire dès qu'un point pris au hasard entre les deux os touche bien la zone voulue ; la suivante après un temps.
+func _touch(zone: String) -> void:
+	var at := _part(AIM[zone][0]).lerp(_part(AIM[zone][1]), randf())
+	var h := game.person.hit(game._decor.eye, (at - game._decor.eye).normalized(), Tracker.now())
+	if h.get("zone") == zone or (h.get("zone") == "bras" and h.part == "main" and zone == ("main" if h.armed else "appui")):
+		_shoot(at, 0.0)
+		step.n += 1
+		step.at = Tracker.now() - game.cur.seen + (0.9 if game.cur.stopped_at > 0 else 0.35)
+
 func _process(_d: float) -> void:
 	if game == null:
 		return
 	var t := Tracker.now()
 	if game.cur.is_empty():
+		if not step.is_empty():
+			ends.append([game.person.down(), game.person.kneel_at < INF, game.person._drop_at < t])
 		step = {}
 		game.next_at = minf(game.next_at, t + 0.1)
 		return
-	var plans: Array = DECISION if mode == "decision" else ASSAUT
 	if step.is_empty():
 		var kind: String = "menace" if game.cur.threat else "autre"
 		step = {"n": 0, "at": 0.4, "plan": plans[seen.menace] if kind == "menace" else ("à tort" if seen.autre == 0 else "rien")}
@@ -64,7 +92,8 @@ func _process(_d: float) -> void:
 		expected.append(step.plan)
 		if game.cur.threat:
 			needed.append(game.person.resist)
-		game.person.resist = {"deux impacts": 2, "trois impacts": 3}.get(step.plan, 1)
+		game.person.resist = ZONES[mode][step.plan][0] if step.plan in ZONES[mode] else {"deux impacts": 2, "trois impacts": 3}.get(step.plan, 1)
+		step.fires_in = game.cur.get("fires_in", 0.0)
 		if mode == "decision":
 			game.person.act_at = t + 0.3
 		else:
@@ -93,9 +122,8 @@ func _process(_d: float) -> void:
 			if step.n == 0 and ready:
 				_next(0.0)
 				_shoot(_part("Head", .8))
-			elif mode == "assaut" and rush.is_empty() and c.struck_at > 0:
-				var p := game.person
-				rush = [c.struck_at - c.seen, Assaut.time_left(game.level, c.dist, Personnage.RUN_SPEED[Personnage.RUN][p._sex] * clampf(p.speed, .9, 1.1))]
+			elif c.struck_at > 0:
+				_time_rush()
 		"trop tôt":
 			if step.n == 0 and game.person.act_at < INF and t > game.person.act_at + 0.1:
 				_next(0.0)
@@ -108,6 +136,24 @@ func _process(_d: float) -> void:
 			if step.n == 0 and game.person.act_at < INF and t > game.person.act_at + 0.2:
 				_next(0.0)
 				_shoot(_part("Spine2"))
+		"rien":
+			pass
+		_:
+			var goals: Array = ZONES[mode][step.plan][1]
+			if step.n < goals.size() and ready:
+				_touch(goals[step.n])
+			elif c.struck_at > 0:
+				if mode == "decision":
+					rush = [c.struck_at - c.seen, step.fires_in]
+				else:
+					_time_rush()
+
+## Temps entre le couteau visible et le contact, comparé au temps prévu pour une course sans blessure.
+func _time_rush() -> void:
+	var p := game.person
+	var c := game.cur
+	if mode == "assaut" and rush.is_empty():
+		rush = [c.struck_at - c.seen, Assaut.time_left(game.level, c.dist, Personnage.RUN_SPEED[Personnage.RUN][p._sex] * clampf(p.speed, .9, 1.1))]
 
 func _next(wait: float) -> void:
 	step.n += 1
@@ -119,15 +165,24 @@ func _done(screen: String, _args: Dictionary) -> void:
 	for i in expected.size():
 		var r: Dictionary = rounds[i]
 		var plan: String = expected[i]
-		check(r.outcome == WANT[plan], "%s (%s%s, %s m) : %s, zone %s, 1er impact %s, arrêt %s" % [plan, r.item, ", hésite" if r.hesitation else "",
-			r.distance_m, r.outcome, r.zone, r.reaction_s, r.stop_s])
+		var wanted: Array = ZONES[mode][plan].slice(2) if plan in ZONES[mode] else [WANT[plan], "arrêté" if WANT[plan] == "touchée" else ""]
+		check([r.outcome, r.how] == wanted, "%s (%s%s, %s m) : %s%s, zone %s, 1er impact %s, arrêt %s" % [plan, r.item, ", hésite" if r.hesitation else "",
+			r.distance_m, r.outcome, " (%s)" % r.how if r.how else "", r.zone, r.reaction_s, r.stop_s])
 		if plan in ["torse", "tête"]:
 			check(r.reaction_s != null and absf(r.reaction_s - 0.4) < 0.12 and r.stop_s == r.reaction_s, "  réaction mesurée depuis l'arme visible")
 		if plan in ["deux impacts", "trois impacts"]:
 			check(r.stop_s != null and r.stop_s > r.reaction_s + 0.25 and r.needed == r.shots, "  arrêté seulement au dernier impact")
-		if plan == "tir de trop":
+		if plan in ["tir de trop", "main armée puis thorax"]:
 			check(r.shot_list[-1].extra and not r.shot_list[0].extra, "  tir après l'arrêt compté comme de trop")
-	if mode == "assaut":
+		if plan in ["main armée", "deux jambes", "bassin"]:
+			check(ends[i] == [plan == "bassin", plan == "deux jambes", mode == "assaut" or plan == "main armée"], "  à la fin : tombé, à genoux, objet lâché = %s" % [ends[i]])
+		if plan == "ventre":
+			check(r.shots == 2 and r.stop_s > r.reaction_s + 0.25, "  deux impacts au ventre valent un impact au thorax")
+	if zones:
+		var late: float = rush[0] - rush[1]
+		check(late > 1.0 and late < 1.6 if mode == "decision" else rush[0] > 1.3 * rush[1],
+			"blessé à la jambe, il tire ou arrive plus tard : %.2f s au lieu de %.2f s" % rush)
+	elif mode == "assaut":
 		_check_level(rounds)
 		await _check_debrief()
 	get_tree().quit(int(fails > 0))

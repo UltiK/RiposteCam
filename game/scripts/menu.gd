@@ -21,7 +21,7 @@ func _ready() -> void:
 	s.columns = 2
 	s.position = Vector2(980, 270)
 	s.add_theme_constant_override("h_separation", 24)
-	s.add_theme_constant_override("v_separation", 12)
+	s.add_theme_constant_override("v_separation", 8)
 	add_child(s)
 	_spin(s, "Largeur visible de l'écran (cm)", Session.screen_w_cm, 20, 500, func(v): Session.screen_w_cm = v)
 	_spin(s, "Distance du tireur (cm)", Session.distance_cm, 40, 600, func(v): Session.distance_cm = v)
@@ -31,6 +31,7 @@ func _ready() -> void:
 		func(v): Session.sensitivity = v)
 	_spin(s, "Volume des tirs (%)", Session.volume, 0, 100, func(v): Session.volume = v)
 	_choice(s, "Son du jeu", {false: "Haut-parleurs", true: "Casque"}, Session.headphones, func(v): Session.headphones = v)
+	_choice(s, "Traces de sang", {true: "Oui", false: "Non"}, Session.blood, func(v): Session.blood = v)
 
 func _label(t: String) -> Label:
 	var l := Label.new()
@@ -70,7 +71,7 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), BG)
 	text("RiposteCam", Vector2(140, 150), 72)
 	text("Stand d'entraînement", Vector2(140, 200), 30, MUTED)
-	line_y = 690.0
+	line_y = 716.0
 	var st: Dictionary = Tracker.status
 	if not Tracker.connected:
 		_line("Suivi", false, "non lancé : la souris remplace l'arme")

@@ -161,6 +161,7 @@ func _conclude(outcome: String, t: float, hold: float) -> void:
 
 func _close() -> void:
 	var r := {"threat": cur.threat, "item": cur.item, "hesitation": cur.hesitates, "outcome": cur.outcome, "zone": cur.zone,
+		"how": person.how if cur.outcome == "touchée" else "",
 		"reaction_s": cur.reaction, "stop_s": cur.stop, "needed": person.resist if cur.threat else null, "shots": cur.shots.size(),
 		"shot_list": cur.shots, "distance_m": snappedf(cur.dist, .1)}
 	r.merge(_extra())
@@ -191,15 +192,21 @@ func _on_shot(s: Dictionary) -> void:
 		_decor.impact(_decor.eye, dir)
 	else:
 		person.mark(h)
-		_decor.puff(h.world, -dir, Color("8d8782"))
+		if Session.blood:
+			person.mist(h.world, -dir)
+		else:
+			_decor.puff(h.world, -dir, Color("8d8782"))
 	if not live:
 		return
 	cur.shots.append({"zone": h.get("zone", "à côté"), "after_threat_s": s.time - cur.seen if cur.seen > 0 else null,
 		"extra": cur.stopped_at > 0 and s.time > cur.stopped_at + ENOUGH})
+	if cur.outcome == "":
+		_resolve(s, h, Tracker.now())
+		return
 	if cur.shots[-1].extra:
 		_say("Menace déjà arrêtée", false, s.pos)
-	elif cur.outcome == "":
-		_resolve(s, h, Tracker.now())
+	if not h.is_empty():      # il réagit encore, l'issue ne change plus
+		person.hurt(h, Tracker.now())
 
 ## Règles communes. Seuls les tirs partis avant le coup adverse comptent.
 func _resolve(s: Dictionary, h: Dictionary, t: float) -> void:
@@ -207,26 +214,30 @@ func _resolve(s: Dictionary, h: Dictionary, t: float) -> void:
 		_say("À côté", false, s.pos)
 		return
 	if cur.struck_at > 0 and s.time > cur.struck_at:
+		person.hurt(h, t)
 		return
-	var stops: bool = h.zone in Personnage.EFFECTIVE
-	if cur.zone == null or stops:
-		cur.zone = h.zone
 	if not cur.threat or cur.seen < 0 or s.time < cur.seen:
 		_say("Non hostile !" if not cur.threat else "Tir avant que l'arme soit visible", false, s.pos)
+		cur.zone = h.zone
 		person.resist = 1
-		person.fall(t)
-		_conclude("erreur" if not cur.threat else "anticipé", t, 2.0)
+		if not person.hurt(h, t):
+			person.give_up(t)
+		_conclude("erreur" if not cur.threat else "anticipé", t, 2.4)
 		return
 	var after: float = s.time - cur.seen
-	if stops and cur.reaction == null:
+	if cur.reaction == null:
 		cur.reaction = after
-	if person.hurt(h, t):
+	var stopped := person.hurt(h, t)
+	var trunk: bool = h.zone in Personnage.EFFECTIVE
+	if stopped or trunk or cur.zone == null:
+		cur.zone = h.zone
+	if stopped:
 		cur.stop = after
 		cur.stopped_at = t
-		_say("%s   arrêté en %.2f s" % [h.zone.capitalize(), after], true, s.pos)
-		_conclude("touchée", t, 2.2)
+		_say("%s   %s en %.2f s" % [h.zone.capitalize(), person.how, after], true, s.pos)
+		_conclude("touchée", t, 2.6)
 	else:
-		_say("%s : continuez" % h.zone.capitalize(), stops, s.pos)
+		_say("%s : continuez" % h.zone.capitalize(), trunk, s.pos)
 		_on_wound(h)
 
 # --- à redéfinir --------------------------------------------------------------------
