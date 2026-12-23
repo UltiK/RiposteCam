@@ -6,6 +6,7 @@ from .geometry import Pose
 from .weapon import DICT, chevron
 
 MAX_REPROJ_PX = 3.0
+APRILTAG_OFFSET = 0.5  # cette méthode place l'origine au coin du pixel et non à son centre
 
 
 class MarkerTracker:
@@ -13,37 +14,51 @@ class MarkerTracker:
         self.camera = camera
         self.tags = tags or chevron()
         p = cv2.aruco.DetectorParameters()
-        p.cornerRefinementMethod = cv2.aruco.CORNER_REFINE_SUBPIX
-        p.cornerRefinementWinSize = 4
+        # Nettement plus précis que SUBPIX sur de petits marqueurs (coins à 0,1 px contre 0,3 à 0,6).
+        p.cornerRefinementMethod = cv2.aruco.CORNER_REFINE_APRILTAG
         p.minMarkerPerimeterRate = 0.01
-        self._det = cv2.aruco.ArucoDetector(DICT, p)
+        self._precise = cv2.aruco.ArucoDetector(DICT, p)
+        # L'affinage AprilTag coûte ~1 s sur une image entière : on localise d'abord sans affiner.
+        q = cv2.aruco.DetectorParameters()
+        q.minMarkerPerimeterRate = 0.01
+        self._fast = cv2.aruco.ArucoDetector(DICT, q)
         self._roi = None
         self._last = None
 
-    def _detect(self, gray, roi):
+    def _detect(self, detector, gray, roi, offset=0.0):
         x0, y0, x1, y1 = roi
-        corners, ids, _ = self._det.detectMarkers(gray[y0:y1, x0:x1])
+        corners, ids, _ = detector.detectMarkers(gray[y0:y1, x0:x1])
         if ids is None:
             return {}
-        return {int(i): c.reshape(4, 2) + [x0, y0] for i, c in zip(ids.ravel(), corners) if int(i) in self.tags}
+        return {int(i): c.reshape(4, 2) + [x0, y0] - offset for i, c in zip(ids.ravel(), corners) if int(i) in self.tags}
 
     def track(self, gray):
         """Pose de l'arme dans le repère caméra, ou None."""
         h, w = gray.shape[:2]
-        found = self._detect(gray, self._roi) if self._roi else {}
+        found = self._refine(gray, self._roi) if self._roi else {}
         if len(found) < len(self.tags):
-            found = self._detect(gray, (0, 0, w, h)) or found
+            coarse = self._detect(self._fast, gray, (0, 0, w, h))
+            if len(coarse) > len(found):
+                found = self._refine(gray, self._around(coarse, w, h)) or found
         if not found:
             self._roi = self._last = None
             return None
+        self._roi = self._around(found, w, h)
         img = np.concatenate([found[i] for i in found])
-        lo, hi = img.min(0), img.max(0)
-        pad = max(40.0, 1.0 * (hi - lo).max())
-        self._roi = (int(max(0, lo[0] - pad)), int(max(0, lo[1] - pad)),
-                     int(min(w, hi[0] + pad)), int(min(h, hi[1] + pad)))
         pose = self._solve(np.concatenate([self.tags[i] for i in found]), img)
         self._last = pose
         return pose
+
+    def _refine(self, gray, roi):
+        return self._detect(self._precise, gray, roi, APRILTAG_OFFSET)
+
+    @staticmethod
+    def _around(found, w, h):
+        img = np.concatenate(list(found.values()))
+        lo, hi = img.min(0), img.max(0)
+        pad = max(30.0, 0.5 * (hi - lo).max())
+        return (int(max(0, lo[0] - pad)), int(max(0, lo[1] - pad)),
+                int(min(w, hi[0] + pad)), int(min(h, hi[1] + pad)))
 
     def _solve(self, obj, img):
         K, D = self.camera.K, self.camera.dist
