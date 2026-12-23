@@ -159,7 +159,7 @@ func _assault() -> void:
 		text(Decor.PLACES[r.place], Vector2(960, 196), 28, MUTED)
 	var d := _tally()
 	_rows([["Attaques arrêtées", "%d / %d" % [d.n["touchée"], d.threats]],
-		["Contact subi", str(d.n["manquée"])],
+		["Contacts subis", str(d.n["manquée"])],
 		["Départ le plus court réussi", "%d m" % roundi(d.near) if d.near < INF else "aucun"],
 		["Passants épargnés", "%d / %d" % [d.n["correct"], r.rounds.size() - d.threats]],
 		["Arme en ligne (médiane)", _median(d.draw)],

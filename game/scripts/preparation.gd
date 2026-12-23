@@ -54,7 +54,8 @@ func _describe(card: Button, level: Dictionary) -> void:
 	box.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 20)
 	box.mouse_filter = MOUSE_FILTER_IGNORE
 	card.add_child(box)
-	for line in [[level.name, 28, INK], ["%d à %d s pour réagir" % level.time, 26, ACCENT], [level.about, 24, MUTED]]:
+	var time := "%d à %d s pour réagir" % [roundi(Assaut.time_left(level, level.near)), roundi(Assaut.time_left(level, level.far))]
+	for line in [[level.name, 28, INK], [time, 26, ACCENT], [level.about, 24, MUTED]]:
 		var l := Label.new()
 		l.text = line[0]
 		l.add_theme_font_size_override("font_size", line[1])

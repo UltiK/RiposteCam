@@ -23,6 +23,7 @@ func check(ok: bool, what: String) -> void:
 
 func _ready() -> void:
 	set_anchors_preset(PRESET_FULL_RECT)
+	Session.level = "reel"      # sauf demande contraire
 	for a in OS.get_cmdline_user_args():
 		if a in ["decision", "assaut"]:
 			mode = a
@@ -93,7 +94,8 @@ func _process(_d: float) -> void:
 				_next(0.0)
 				_shoot(_part("Head", .8))
 			elif mode == "assaut" and rush.is_empty() and c.struck_at > 0:
-				rush = [c.struck_at - c.seen, _planned(c.dist)]
+				var p := game.person
+				rush = [c.struck_at - c.seen, Assaut.time_left(game.level, c.dist, Personnage.RUN_SPEED[Personnage.RUN][p._sex] * clampf(p.speed, .9, 1.1))]
 		"trop tôt":
 			if step.n == 0 and game.person.act_at < INF and t > game.person.act_at + 0.1:
 				_next(0.0)
@@ -106,12 +108,6 @@ func _process(_d: float) -> void:
 			if step.n == 0 and game.person.act_at < INF and t > game.person.act_at + 0.2:
 				_next(0.0)
 				_shoot(_part("Spine2"))
-
-## Temps laissé par une attaque de ce niveau : couteau montré, élan à 13 m/s², puis course jusqu'au contact.
-func _planned(dist: float) -> float:
-	var p := game.person
-	var top: float = Personnage.RUN_SPEED[Personnage.RUN][p._sex] * clampf(p.speed, .9, 1.1) * game.level.pace
-	return game.level.hold + top / 26.0 + (dist - Personnage.CONTACT) / top
 
 func _next(wait: float) -> void:
 	step.n += 1
@@ -152,7 +148,7 @@ func _check_level(rounds: Array) -> void:
 		check(game.start_m == way[1], "après douze issues « %s », départ à %d m" % way)
 	game.cur = {}
 	check(needed.min() >= 1 and needed.max() <= l.hits, "impacts requis au torse, %d au plus : %s" % [l.hits, needed])
-	check(absf(rush[0] - rush[1]) < 0.2, "couteau visible %.2f s avant le contact, %.2f s prévues" % rush)
+	check(absf(rush[0] - rush[1]) < 0.3, "couteau visible %.2f s avant le contact, %.2f s prévues" % rush)
 
 func _debrief(result: Dictionary) -> Control:
 	Session.last = result

@@ -5,15 +5,15 @@ extends Stand3D
 ## Sur un petit écran, le champ est élargi (38° au moins) pour garder l'agresseur dans l'image jusqu'au contact.
 
 ## start : premier départ, en m ; near et far : bornes des suivants. pace : allure, 1 = course réelle ; hold : s, couteau montré
-## avant la course ; hits : impacts au torse nécessaires, au plus ; calm : passants ; time : s entre couteau visible et contact ;
-## help : consignes affichées jusqu'à la première attaque, avant puis après la sortie du couteau.
+## avant la course ; hits : impacts au torse nécessaires, au plus ; calm : passants ; help : consignes affichées jusqu'à la première
+## attaque, avant puis après la sortie du couteau.
 const LEVELS := {
-	"decouverte": {"name": "Découverte", "start": 14.0, "near": 10.0, "far": 16.0, "pace": 0.55, "hold": 1.0, "hits": 1, "calm": 2, "time": [4, 6],
+	"decouverte": {"name": "Découverte", "start": 14.0, "near": 10.0, "far": 16.0, "pace": 0.55, "hold": 1.0, "hits": 1, "calm": 2,
 		"about": "Il montre son couteau et court lentement.\nUn impact au torse suffit.",
 		"help": ["Arme rangée, observez ses mains", "Couteau : dégainez et tirez au torse"]},
-	"entrainement": {"name": "Entraînement", "start": 13.0, "near": 9.0, "far": 15.0, "pace": 1.0, "hold": 0.4, "hits": 2, "calm": 3, "time": [2, 3],
+	"entrainement": {"name": "Entraînement", "start": 13.0, "near": 9.0, "far": 15.0, "pace": 1.0, "hold": 0.4, "hits": 2, "calm": 3,
 		"about": "Il sort son couteau et court à vitesse réelle.\nUn ou deux impacts au torse."},
-	"reel": {"name": "Réel", "start": 10.0, "near": 6.0, "far": 12.0, "pace": 1.0, "hold": 0.0, "hits": 3, "calm": 3, "time": [1, 2],
+	"reel": {"name": "Réel", "start": 10.0, "near": 6.0, "far": 12.0, "pace": 1.0, "hold": 0.0, "hits": 3, "calm": 3,
 		"about": "Il court dès que son couteau sort.\nUn à trois impacts au torse."},
 }
 const ATTACKS := 7
@@ -26,6 +26,11 @@ var start_m: float = level.start
 var _deck: Array = []
 var _armed_from := -1.0    # depuis quand l'arme est hors de l'écran
 var _wait := 0.0
+
+## Temps entre le couteau visible et le contact, en s, élan à 13 m/s² compris. speed : course réelle, en m/s (5,6 en moyenne).
+static func time_left(l: Dictionary, dist: float, speed := 5.6) -> float:
+	var top: float = speed * l.pace
+	return l.hold + top / 26.0 + (dist - Personnage.CONTACT) / top
 
 func _ready() -> void:
 	count = ATTACKS + level.calm
