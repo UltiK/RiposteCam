@@ -37,9 +37,11 @@ def tag_corners(center, normal, size):
         [-right * h - down * h, right * h - down * h, right * h + down * h, -right * h + down * h])
 
 
-def chevron(size=0.060, angle_deg=45.0, margin=0.006, center=(0.0, 0.060, -0.030)):
+def chevron(size=0.060, angle_deg=45.0, margin=0.006, center=(0.0, 0.080, -0.030)):
     """Deux marqueurs en V, arête vers l'écran, sous le rail. Renvoie {id: coins 4x3}.
 
+    La planche descend 13 mm sous le rail : plus haut, une caméra placée au-dessus de l'écran
+    voit l'avant de l'arme mordre sur la bordure blanche et ne détecte plus rien.
     Le relief est indispensable : l'orientation d'un marqueur plat vu de face est mal déterminée.
     """
     a = np.radians(angle_deg)
@@ -51,7 +53,7 @@ def chevron(size=0.060, angle_deg=45.0, margin=0.006, center=(0.0, 0.060, -0.030
     return tags
 
 
-def flat(size=0.060, center=(0.0, 0.060, -0.030)):
+def flat(size=0.060, center=(0.0, 0.080, -0.030)):
     return {0: tag_corners(center, [0, 0, 1.0], size)}
 
 
