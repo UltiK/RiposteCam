@@ -90,7 +90,7 @@ func _resolve(s: Dictionary, h: Dictionary, t: float) -> void:
 	super(s, h, t)
 	if cur.outcome == "touchée":
 		cur.stop_m = Vector2(person.position.x, person.position.z).length()
-		_say("Arrêté à %.1f m en %.2f s" % [cur.stop_m, cur.stop], true, s.pos)
+		_say("%s à %.1f m en %.2f s" % [person.how.capitalize(), cur.stop_m, cur.stop], true, s.pos)
 
 func _result() -> Dictionary:
 	return {"mode": "assaut", "version": 2, "level": Session.level, "place": Session.place, "rounds": rounds}

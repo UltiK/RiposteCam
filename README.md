@@ -139,6 +139,7 @@ La réaction dépend de l'endroit touché, dans les deux exercices en 3D :
 | Haut du bras armé | Lâche son arme une fois sur deux |
 | Jambe | Boite ; à genoux au deuxième impact, ce qui arrête un agresseur au couteau |
 
+- Un tir qui traverse un bras devant le tronc ou la tête compte pour ce qui est derrière.
 - À genoux avec une arme à feu, la personne peut encore tirer.
 - La chute est calculée : elle dépend de la posture, de l'élan et de l'endroit touché.
 - « Traces de sang », dans le menu : une tache discrète sur le vêtement et une brève brume à l'impact. Sur Non, un simple point sombre et

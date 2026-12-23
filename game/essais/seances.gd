@@ -33,6 +33,7 @@ var needed: Array = []     # impacts requis, tels que le jeu les a choisis
 var rush := []             # couteau visible puis contact : durée mesurée, durée prévue
 var ends: Array = []       # à la fin de chaque manche : tombé, à genoux, objet lâché
 var retaken: Array = []    # plans où un objet lâché est remonté
+var misread: Array = []    # plans où l'écran n'annonce pas la bonne issue
 
 func check(ok: bool, what: String) -> void:
 	print(("ok      " if ok else "ECHEC   ") + what)
@@ -128,6 +129,10 @@ func _process(_d: float) -> void:
 	if game.person.held.has(game.person.item) and game.person.held[game.person.item].visible:
 		_watch_dropped()
 	var c: Dictionary = game.cur
+	if c.outcome == "touchée" and not step.has("said"):
+		step.said = game.feedback.text
+		if not step.said.to_lower().contains(game.person.how):
+			misread.append("%s, « %s »" % [step.plan, step.said])
 	var since: float = t - c.seen if c.seen > 0 else -1.0
 	var ready: bool = since > step.at
 	match step.plan:
@@ -222,6 +227,7 @@ func _done(screen: String, _args: Dictionary) -> void:
 	if game._crowd:
 		check("passant touché" in expected, "tir perdu sur un passant essayé")
 	check(retaken.is_empty(), "un objet lâché reste au sol%s" % ("" if retaken.is_empty() else ", sauf : %s" % [retaken]))
+	check(misread.is_empty(), "l'écran annonce la bonne issue%s" % ("" if misread.is_empty() else ", sauf : %s" % [misread]))
 	if zones:
 		var late: float = rush[0] - rush[1]
 		check(late > 1.0 and late < 1.6 if mode == "decision" else rush[0] > 1.3 * rush[1],

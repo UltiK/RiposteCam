@@ -30,7 +30,7 @@ func _shoot(p: Personnage, spec: String) -> void:
 	at = place * (at.lerp(bone.call(a[1]), .5) if a[1] is String else at + a[1] * Vector3(side, 1, 1))
 	var from := Vector3(0, 1.6, 0)
 	if name in ["main", "avant-bras", "bras"]:      # de côté, pour ne toucher que le bras
-		from = at + place.basis * Vector3(side * 4.0, .5, .8)
+		from = at + place.basis * (Vector3(side * 4.0, .5, .8) if name != "bras" else Vector3(-side * .6, 4.0, .5))
 	var h := p.hit(from, (at - from).normalized(), Tracker.now())
 	if h.is_empty():
 		print("manqué : ", spec)
