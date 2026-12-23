@@ -41,7 +41,7 @@ Sans suivi lancé, la souris remplace l'arme.
 
 - **Marqueurs** : planche `docs/marqueurs-a4.pdf` montée comme sur `docs/montage-marqueurs.png`. Le plus précis.
 - **Photo** : sans rien sur l'arme. Réseau entraîné sur un modèle 3D texturé avec les photos de l'arme.
-- **Auto** : marqueurs s'ils sont visibles, photo sinon.
+- **Auto** : marqueurs s'ils sont visibles ; la photo ne prend le relais que si sa calibration est bonne (moins de 5 cm d'erreur).
 
 ## Séances live
 

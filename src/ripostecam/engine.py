@@ -13,6 +13,7 @@ from .photo import MODEL, PhotoTracker
 from .trigger import ClickModel, pick_shots
 
 LEARN_SHOTS = 8
+PHOTO_MAX_ERROR = 0.05   # m, au-delà le mode photo ferait sauter la visée au lieu de la secourir
 SHOT_WAIT = 0.12     # attente maximale d'une image postérieure au tir
 
 
@@ -49,7 +50,7 @@ class Engine:
             self.seen[name] = pose is not None
             if pose is not None:
                 self.poses[name].append((t, pose))
-        src = next((n for n in ("marqueurs", "photo") if self.seen.get(n) and self.cfg.mode in (n, "auto")), None)
+        src = next((n for n in ("marqueurs", "photo") if self.seen.get(n) and self._allowed(n)), None)
         if src != self.source and src is not None and self.source is not None:
             self.aim = AimHistory()  # ne pas mélanger deux suivis dans un même lissage
         self.source = src or self.source
@@ -59,12 +60,19 @@ class Engine:
                 self.aim.add(t, xy)
         return src
 
+    def _allowed(self, name):
+        """En automatique, la photo ne prend le relais que si sa calibration est bonne."""
+        if self.cfg.mode != "auto" or name == "marqueurs" or "marqueurs" not in self.cfg.calibrations:
+            return self.cfg.mode in (name, "auto")
+        c = self.cfg.calibrations.get(name)
+        return c is not None and c["loo_m"] <= PHOTO_MAX_ERROR
+
     def _needed(self, name):
         if self._samples is not None or self.cfg.mode == name:
             return True
         if self.cfg.mode != "auto":
             return False
-        return name == "marqueurs" or not self.seen["marqueurs"]
+        return name == "marqueurs" or (self._allowed(name) and not self.seen["marqueurs"])
 
     # --- tir --------------------------------------------------------------------
     def sound(self, event):
