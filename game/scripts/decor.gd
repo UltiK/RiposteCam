@@ -7,6 +7,7 @@ var eye := Vector3(0, 1.6, 0)
 var least_fov := 0.0       # champ vertical minimal : au-dessous, la photo manque de finesse
 var most_width := 110.0    # champ horizontal maximal
 var night := false         # assez sombre pour une lampe torche
+var crowd := {}            # réglages des passants (voir Passants) ; vide s'il n'y en a pas
 
 static func create(place: String) -> Decor:
 	return SousSol.new() if place == "sous_sol" else DecorPhoto.new(place)
@@ -18,6 +19,10 @@ func build(_back: float, _half: float) -> void:
 ## Vrai si une personne peut se tenir là, visible en entier.
 func is_free(_p: Vector3) -> bool:
 	return true
+
+## Distance du premier obstacle du décor dans une direction.
+func reach(_dir: Vector3) -> float:
+	return INF
 
 ## Personnages à prendre en compte pour les ombres.
 func shade(_people: Array) -> void:
