@@ -20,9 +20,8 @@ def test_arme_tournee_vers_la_camera_ne_vise_pas_a_cote():
     assert hit_screen(Pose(np.diag([-1.0, 1, -1]), np.array([0, 0, -2.0]))) is None
 
 
-# 3 m est hors de la plage conseillée en 1080p : des images y sont perdues.
-@pytest.mark.parametrize("distance,limit_cm,min_seen", [(1.0, 0.5, 23), (1.5, 1.0, 23), (2.0, 1.5, 23), (3.0, 4.0, 20)])
-def test_marqueurs_bout_en_bout(distance, limit_cm, min_seen):
+@pytest.mark.parametrize("distance,limit_cm", [(1.0, 0.3), (1.5, 0.4), (2.0, 0.8), (3.0, 2.0)])
+def test_marqueurs_bout_en_bout(distance, limit_cm):
     rng = np.random.default_rng(1)
     screen = camera_in_screen((0, -0.45, 0), 8)
     tracker, err = MarkerTracker(CAM), []
@@ -34,7 +33,7 @@ def test_marqueurs_bout_en_bout(distance, limit_cm, min_seen):
             err.append(np.linalg.norm(h - target))
     med = 100 * np.median(err)
     print(f"{distance} m : {len(err)}/25 images, médiane {med:.2f} cm, p95 {100 * np.percentile(err, 95):.2f} cm")
-    assert len(err) >= min_seen and med < limit_cm
+    assert len(err) == 25 and med < limit_cm
 
 
 def test_calibration_retrouve_l_ecran_et_ecarte_un_tir_rate():
