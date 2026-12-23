@@ -71,7 +71,9 @@ class Engine:
             if xy is not None:
                 self.aim.add(t, xy)
                 near = max(abs(xy[0]) / self.cfg.screen_w_m, abs(xy[1]) / self.cfg.screen_h_m) < 0.5 + AIMED[1]
-                if near or self._samples is not None or src not in self.cfg.calibrations:      # non calibrée : on ignore où elle vise
+                if self._samples is not None or src not in self.cfg.calibrations:      # non calibrée : on ignore où elle vise
+                    near = True
+                if near and self._in_view(t):
                     self._aimed = t
         self._seen_until = t
         return src
@@ -89,6 +91,13 @@ class Engine:
         if self.cfg.mode != "auto":
             return False
         return name == "marqueurs" or (self._allowed(name) and not self.seen["marqueurs"])
+
+    def _in_view(self, t):
+        """Arme à l'image juste avant t. Le suivi photo la voit parfois où elle n'est pas : il ne compte qu'en l'absence de marqueurs."""
+        poses = self.poses["marqueurs"]
+        if self.cfg.mode == "photo" or not poses and "marqueurs" not in self.cfg.calibrations:
+            poses = self.poses.get("photo", ())
+        return bool(poses) and poses[-1][0] > t - AIMED[0]
 
     # --- tir --------------------------------------------------------------------
     def use_mic(self, name):
@@ -120,8 +129,7 @@ class Engine:
     def sound(self, c):
         """Bruit sec, tir ou non (voir trigger.Click)."""
         if self._learning is not None:
-            # Sans l'arme à l'image, c'est qu'on la prend en main ou qu'on touche au clavier.
-            if not any(p and p[-1][0] > c.t - AIMED[0] for p in self.poses.values()):
+            if not self._in_view(c.t):      # on prend l'arme en main, ou on touche au clavier
                 return
             self._learning.append(c)
             count = len(pick_shots(self._learning))

@@ -155,6 +155,20 @@ def test_ce_que_le_micro_doit_ecouter(monkeypatch):
     assert eng.listening(now + 9.1) == "tout" and eng.listening(now + 9.5) == "strict"
 
 
+def test_la_photo_ne_fait_pas_croire_a_une_arme_en_main():
+    """Le suivi photo voit parfois une arme absente : dès que les marqueurs servent, eux seuls comptent."""
+    eng = Engine(Config(mode="auto", calibrations={}), photo=False)
+    eng.poses["photo"] = [(5.0, None)]
+    assert eng._in_view(5.1)
+    eng.cfg.calibrations["marqueurs"] = {}
+    assert not eng._in_view(5.1)
+    eng.poses["marqueurs"].append((5.0, None))
+    assert eng._in_view(5.1) and not eng._in_view(5.5)
+    eng.cfg.mode = "photo"
+    eng.poses["photo"] = [(6.0, None)]
+    assert eng._in_view(6.1)
+
+
 def test_un_apprentissage_par_micro():
     sent = []
     eng = Engine(Config(mode="marqueurs"), sent.append, photo=False)
