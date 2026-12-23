@@ -53,7 +53,7 @@ func setup(id: String, clips := IDLES + [RUN, JOG]) -> void:
 		lib.add_animation(n, load("res://assets/animations/%s_%s.res" % [_sex, n]))
 	model.add_child(anim)
 	anim.add_animation_library("", lib)
-	skel.motion_scale = skel.get_bone_global_rest(skel.find_bone("Bip01")).origin.y / (0.895 if _sex == "m" else 0.89)
+	skel.motion_scale = skel.get_bone_global_rest(skel.find_bone("Bip01")).origin.y / (0.895 if _sex == "m" else 0.923)
 	skel.add_child(gestes)
 	gestes.after = _after_pose
 	held = {"arme": Accessoires.pistol(), "telephone": Accessoires.phone(), "couteau": Accessoires.knife()}
