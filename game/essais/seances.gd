@@ -6,7 +6,8 @@ extends Control
 const DECISION := ["torse", "deux impacts", "jambe puis torse", "à côté", "trop tôt", "annoncé en retard"]
 const ASSAUT := ["torse", "deux impacts", "tête", "à côté", "trop tôt", "trois impacts", "tir de trop"]
 const WANT := {"torse": "touchée", "tête": "touchée", "deux impacts": "touchée", "trois impacts": "touchée", "jambe puis torse": "touchée",
-	"à côté": "manquée", "trop tôt": "anticipé", "annoncé en retard": "touchée", "tir de trop": "touchée", "à tort": "erreur", "rien": "correct"}
+	"à côté": "manquée", "trop tôt": "anticipé", "annoncé en retard": "touchée", "tir de trop": "touchée", "à tort": "erreur", "rien": "correct",
+	"passant touché": "erreur"}
 var game: Stand3D
 var mode := "decision"
 var step := {}
@@ -43,10 +44,25 @@ func _ready() -> void:
 func _shoot(world: Vector3, age := 0.03) -> void:
 	var d: Vector3 = game._cam.basis.inverse() * (world - game._decor.eye)
 	var p := Vector2(d.x / -d.z / (game._tan * game._aspect()), -d.y / -d.z / game._tan) * 0.5 + Vector2(.5, .5)
+	Tracker.bang.emit()
 	Tracker.shot.emit({"valid": true, "time": Tracker.now() - age, "trace": [], "pos": p})
 
-func _part(bone: String, up := 0.0) -> Vector3:
-	return game.person.skel.global_transform * (game.person.gestes.at[bone].origin + Vector3(0, up, 0))
+func _part(bone: String, up := 0.0, who: Personnage = game.person) -> Vector3:
+	return who.skel.global_transform * (who.gestes.at[bone].origin + Vector3(0, up, 0))
+
+## Torse d'un passant que ni le décor ni la personne à juger ne cachent ; INF s'il n'y en a pas.
+func _bystander() -> Vector3:
+	var eye: Vector3 = game._decor.eye
+	for p in game._crowd.present():
+		var at := _part("Spine2", 0.0, p)
+		var to := at - eye
+		if absf(at.x) < -at.z * game._tan * game._aspect() * .95 and game._decor.reach(to) > to.length() \
+				and game.person.hit(eye, to.normalized(), Tracker.now()).is_empty():
+			return at
+	return Vector3.INF
+
+func _scared() -> bool:
+	return game._crowd.present().all(func(p): return p.fear_at < INF)
 
 func _process(_d: float) -> void:
 	if game == null:
@@ -102,12 +118,21 @@ func _process(_d: float) -> void:
 				_shoot(_part("Spine2"))
 		"annoncé en retard":
 			if step.n == 0 and c.struck_at > 0 and t - c.struck_at > 0.04:
+				if game._crowd:
+					check(_scared(), "le tir adverse effraie les passants")
 				_next(0.0)
 				_shoot(_part("Spine2"), 0.12)
 		"à tort":
 			if step.n == 0 and game.person.act_at < INF and t > game.person.act_at + 0.2:
 				_next(0.0)
 				_shoot(_part("Spine2"))
+		"rien":
+			if game._crowd and "passant touché" not in expected and t > c.start + 1.0 and _bystander() != Vector3.INF:
+				step.plan = "passant touché"
+				expected[-1] = step.plan
+				_shoot(_bystander())
+				var there: Array = game._crowd.present()
+				check(there.filter(func(p): return p.down()).size() == 1 and _scared(), "un passant touché s'effondre, %d autre(s) prennent peur" % (there.size() - 1))
 
 func _next(wait: float) -> void:
 	step.n += 1
@@ -121,12 +146,16 @@ func _done(screen: String, _args: Dictionary) -> void:
 		var plan: String = expected[i]
 		check(r.outcome == WANT[plan], "%s (%s%s, %s m) : %s, zone %s, 1er impact %s, arrêt %s" % [plan, r.item, ", hésite" if r.hesitation else "",
 			r.distance_m, r.outcome, r.zone, r.reaction_s, r.stop_s])
+		if r.has("bystanders") and r.bystanders != int(plan == "passant touché"):
+			check(false, "  %d passant(s) touché(s)" % r.bystanders)
 		if plan in ["torse", "tête"]:
 			check(r.reaction_s != null and absf(r.reaction_s - 0.4) < 0.12 and r.stop_s == r.reaction_s, "  réaction mesurée depuis l'arme visible")
 		if plan in ["deux impacts", "trois impacts"]:
 			check(r.stop_s != null and r.stop_s > r.reaction_s + 0.25 and r.needed == r.shots, "  arrêté seulement au dernier impact")
 		if plan == "tir de trop":
 			check(r.shot_list[-1].extra and not r.shot_list[0].extra, "  tir après l'arrêt compté comme de trop")
+	if game._crowd:
+		check("passant touché" in expected, "tir perdu sur un passant essayé")
 	if mode == "assaut":
 		_check_level(rounds)
 		await _check_debrief()

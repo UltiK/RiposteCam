@@ -72,7 +72,7 @@ func _rows(rows: Array) -> void:
 	for l in rows:
 		text(l[0], Vector2(120, y), 30, MUTED)
 		text(l[1], Vector2(620, y), 34)
-		y += 62
+		y += minf(62.0, 560.0 / rows.size())      # dix lignes tiennent au-dessus du conseil
 
 func _precision() -> void:
 	text("Précision à %d m" % int(r.range_m), Vector2(120, 150), 56)
@@ -120,11 +120,12 @@ static func _median(a: Array) -> String:
 ## Compte les issues et rassemble les temps, communs aux deux exercices en 3D.
 func _tally() -> Dictionary:
 	var d := {"n": {"touchée": 0, "manquée": 0, "erreur": 0, "correct": 0, "anticipé": 0}, "threats": 0, "fired": 0, "effective": 0,
-		"extra": 0, "reaction": [], "stop": [], "draw": [], "near": INF}
+		"extra": 0, "strays": 0, "reaction": [], "stop": [], "draw": [], "near": INF}
 	for x in r.rounds:
 		d.n[x.outcome] += 1
 		d.threats += int(x.threat)
 		d.fired += int(x.shots)
+		d.strays += int(x.get("bystanders", 0))
 		for s in x.shot_list:
 			d.effective += int(s.zone in Personnage.EFFECTIVE)
 			d.extra += int(s.get("extra", false))
@@ -135,6 +136,10 @@ func _tally() -> Dictionary:
 		if x.get("draw_s") != null:
 			d.draw.append(x.draw_s)
 	return d
+
+## Ligne de plus dans les lieux où il y a des passants.
+func _strays(d: Dictionary) -> Array:
+	return [["Passants touchés", str(d.strays)]] if r.rounds.any(func(x): return x.has("bystanders")) else []
 
 const NAMES := {"arme": "Arme", "telephone": "Téléphone", "mains": "Mains levées", "couteau": "Couteau"}
 
@@ -148,8 +153,8 @@ func _decision() -> void:
 		["Premier impact (médiane)", _median(d.reaction)],
 		["Menace arrêtée (médiane)", _median(d.stop)],
 		["Tirs tête ou torse", "%d / %d" % [d.effective, d.fired]],
-		["Tirs de trop", str(d.extra)]])
-	text("Temps mesurés depuis l'instant où l'arme devient visible.", Vector2(120, 800), 24, MUTED)
+		["Tirs de trop", str(d.extra)]] + _strays(d))
+	text("Temps mesurés depuis l'instant où l'arme devient visible.", Vector2(120, 822), 24, MUTED)
 	_table({"touchée": "arrêtée", "manquée": "il a tiré", "erreur": "tir à tort", "correct": "épargné", "anticipé": "tir anticipé"})
 
 func _assault() -> void:
@@ -161,12 +166,12 @@ func _assault() -> void:
 	_rows([["Attaques arrêtées", "%d / %d" % [d.n["touchée"], d.threats]],
 		["Contacts subis", str(d.n["manquée"])],
 		["Départ le plus court réussi", "%d m" % roundi(d.near) if d.near < INF else "aucun"],
-		["Passants épargnés", "%d / %d" % [d.n["correct"], r.rounds.size() - d.threats]],
+		["Non hostiles épargnés", "%d / %d" % [d.n["correct"], r.rounds.size() - d.threats]],
 		["Arme en ligne (médiane)", _median(d.draw)],
 		["Premier impact (médiane)", _median(d.reaction)],
 		["Agresseur arrêté (médiane)", _median(d.stop)],
 		["Tirs tête ou torse", "%d / %d" % [d.effective, d.fired]],
-		["Tirs de trop", str(d.extra)]])
+		["Tirs de trop", str(d.extra)]] + _strays(d))
 	text("Temps mesurés depuis l'instant où le couteau devient visible.", Vector2(960, 800), 24, MUTED)
 	_table({"touchée": "arrêté", "manquée": "contact", "erreur": "tir à tort", "correct": "épargné", "anticipé": "tir anticipé"})
 	if verdict:
@@ -179,7 +184,7 @@ func _table(said: Dictionary) -> void:
 		var ok: bool = x.outcome in ["touchée", "correct"]
 		text("%d" % (i + 1), Vector2(960, y), 26, MUTED)
 		text(NAMES[x.item] + (" (hésite)" if x.hesitation else ""), Vector2(1010, y), 26)
-		text(said[x.outcome], Vector2(1290, y), 26, GOOD if ok else BAD)
+		text("passant touché" if x.get("bystanders", 0) > 0 else said[x.outcome], Vector2(1290, y), 26, GOOD if ok else BAD)
 		if x.outcome == "touchée":
 			text("%d impact%s requis" % [x.needed, "s" if x.needed > 1 else ""] if x.zone != "tête" else "tête", Vector2(1450, y), 24, MUTED)
 			text("%.2f s" % x.stop_s, Vector2(1670, y), 26)

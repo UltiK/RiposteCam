@@ -1,5 +1,5 @@
 extends SceneTree
-## Convertit les personnages et attitudes Rocketbox (FBX) en ressources Godot légères.
+## Convertit les personnages et attitudes Rocketbox (FBX) en ressources Godot légères. Ce qui est déjà converti n'est pas refait.
 ## godot --headless --path game --script ../tools/assets/bake_animations.gd -- <microsoft-rocketbox>
 
 const NAMES := ["idle_neutral_01", "idle_nervous_01", "idle_waiting_01", "idle_look_around_01", "idle_waiting_02", "cell_phone_talk_01",
@@ -23,8 +23,12 @@ func own(n: Node, root: Node) -> void:
 
 func people(src: String) -> void:
 	for d in DirAccess.get_directories_at("res://assets/personnages"):
-		var name := d.capitalize().replace(" ", "_")
-		var scene := read(src + "/Assets/Avatars/Adults/%s/Export/%s.fbx" % [name, name])
+		var out := "res://assets/personnages/%s/modele.scn" % d
+		if FileAccess.file_exists(out):
+			continue
+		var w := d.capitalize().split(" ")
+		var name := "%s_%s_%s" % ([w[0], w[1], w[2]] if w[1] == "Adult" else [w[1], w[0], w[2]])
+		var scene := read(src + "/Assets/Avatars/%s/%s/Export/%s.fbx" % ["Adults" if w[1] == "Adult" else "Professions", name, name])
 		var skel: Skeleton3D = scene.find_children("*", "Skeleton3D", true, false)[0]
 		var raw: ImporterMeshInstance3D = skel.find_children("*", "ImporterMeshInstance3D", true, false)[0]
 		var mesh := MeshInstance3D.new()
@@ -48,14 +52,12 @@ func people(src: String) -> void:
 		own(root, root)
 		var p := PackedScene.new()
 		p.pack(root)
-		ResourceSaver.save(p, "res://assets/personnages/%s/modele.scn" % d, ResourceSaver.FLAG_COMPRESS)
+		ResourceSaver.save(p, out, ResourceSaver.FLAG_COMPRESS)
 		print(d)
 
-## Avec « animations » en second argument, ne refait pas les personnages. Une animation déjà convertie n'est pas refaite.
 func _init() -> void:
-	if OS.get_cmdline_user_args().size() < 2:
-		people(OS.get_cmdline_user_args()[0])
-	var src: String = OS.get_cmdline_user_args()[0] + "/Assets/Animations/all_animations_max_motextr_static/"
+	people(OS.get_cmdline_user_args()[0])
+	var src: String = OS.get_cmdline_user_args()[0] + "/Assets/Animations/all_animations_max_motextr_"
 	DirAccess.make_dir_recursive_absolute("res://assets/animations")
 	for g in ["m", "f"]:
 		var model: Node = load("res://assets/personnages/%s/modele.scn" % ("male_adult_01" if g == "m" else "female_adult_01")).instantiate()
@@ -63,10 +65,11 @@ func _init() -> void:
 		for n in NAMES:
 			var out := "res://assets/animations/%s_%s.res" % [g, n]
 			var moves: bool = n.begins_with("run") or n.begins_with("walk")
-			var path := (src.replace("_static", "_xy") if moves or n == "crouch_in" else src) + "%s_%s.max.fbx" % [g, n]
-			if FileAccess.file_exists(out) or not FileAccess.file_exists(path):
+			# Une même attitude n'existe pas toujours sur place (static) : à défaut, version avec déplacement.
+			var found := (["xy"] if moves else ["static", "xy", "xyz"]).map(func(k): return src + "%s/%s_%s.max.fbx" % [k, g, n]).filter(FileAccess.file_exists)
+			if FileAccess.file_exists(out) or found.is_empty():
 				continue
-			var scene := read(path)
+			var scene := read(found[0])
 			var player: AnimationPlayer = scene.find_children("*", "AnimationPlayer", true, false)[0]
 			var a: Animation = player.get_animation(player.get_animation_list()[0]).duplicate(true)
 			for i in range(a.get_track_count() - 1, -1, -1):

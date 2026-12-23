@@ -83,6 +83,8 @@ choisit juste avant de commencer et il est gardé pour la fois suivante.
 
 - Le parking, la ruelle et la gare sont de vraies photos panoramiques plaquées sur le relief de la scène : les personnages
   passent derrière les piliers et font de l'ombre au sol, les balles perdues marquent les murs. Chaque lieu a son écho.
+- Dans la ruelle et la gare, des passants marchent, attendent, téléphonent ou discutent derrière la personne à juger. Aux détonations,
+  ils sursautent, puis s'enfuient ou s'accroupissent. Un tir perdu qui touche l'un d'eux compte comme une faute.
 - La nuit, la touche **T** allume ou éteint une lampe torche fixée sous le canon. Elle éclaire là où l'arme vise et s'éteint quand
   la caméra ne voit plus l'arme.
 - Dans ces trois lieux, le champ est d'au moins 30° de haut pour que la photo reste nette. Sur un petit écran, les personnes
@@ -127,6 +129,7 @@ couteau et courent vers vous ; deux ou trois passants lèvent les mains ou sorte
 - Capture d'un écran : `godot --path game -- --ecran=preparation --exercice=assaut --niveau=reel --capture=sortie.png:3` ; pour un bilan,
   `--ecran=debrief --seance=fichier.json`
 - Vue d'un lieu avec des personnages : `godot --path game res://essais/lieu.tscn -- sortie.png parking torche=.6,.4 male_adult_05:arme:.5:6`
+  (avec les passants de la ruelle ou de la gare après 3 s : `foule=1:3`)
 - Planche d'images d'un geste : `godot --path game res://essais/planche.tscn -- sortie.png male_adult_05:arme:0:0:.13::`
 - Stand sans caméra : `python tools/fake_tracker.py`
 - Latence écran + caméra : `python tools/measure_latency.py --camera 0 --fps 60`
