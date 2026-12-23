@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ripostecam"
+version = "0.1.0"
+description = "Simulateur d'entraînement : suivi d'arme par caméra, visée et détection de tir"
+requires-python = ">=3.10,<3.14"
+dependencies = ["numpy", "scipy", "opencv-contrib-python>=4.10", "onnxruntime", "sounddevice"]
+
+[project.optional-dependencies]
+body = ["mediapipe"]
+train = ["torch", "onnx"]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+ripostecam = ["models/*.onnx"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
