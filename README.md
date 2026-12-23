@@ -103,18 +103,28 @@ Douze manches, une personne à la fois : elle sort une arme, sort un téléphone
 
 ## Attaque au couteau
 
-Dix manches, arme au holster ou canon baissé : l'attaque ne part que si l'arme est hors de l'écran depuis un moment.
-Sept agresseurs sortent un couteau et courent vers vous, à 5 à 6,5 m/s ; trois passants lèvent les mains ou sortent un téléphone.
+Arme au holster ou canon baissé : l'attaque ne part que si l'arme est hors de l'écran depuis un moment. Sept agresseurs sortent un
+couteau et courent vers vous ; deux ou trois passants lèvent les mains ou sortent un téléphone.
 
-- Départ à 10 m, puis 1 m de moins après un succès et 1 m de plus après un contact (entre 5 et 16 m).
-- Le bilan donne le temps pour remettre l'arme en ligne, le premier impact, l'arrêt et le départ le plus court réussi.
+| Niveau | Premier départ | Couteau montré avant la course | Course | Impacts au torse | Temps pour réagir |
+|---|---|---|---|---|---|
+| Découverte | 14 m | 1 s | lente | 1 | 4 à 6 s |
+| Entraînement | 13 m | 0,4 s | réelle, 5 à 6,5 m/s | 1 ou 2 | 2 à 3 s |
+| Réel | 10 m | 0 s | réelle | 1 à 3 | 1 à 2 s |
+
+- Le départ avance de 1 m après un succès et recule de 1 m après un contact. Le niveau est gardé d'une séance à l'autre.
+- Le bilan donne le temps pour remettre l'arme en ligne, le premier impact, l'arrêt et le départ le plus court réussi. Il conseille le
+  niveau suivant dès 5 attaques arrêtées sur 7 sans tir à tort, le précédent en dessous de 2.
 - Sur un petit écran le champ est élargi à 38° pour garder l'agresseur dans l'image : il paraît donc plus loin qu'en vrai.
 
 ## Développement
 
 - Tests : `pip install -e ".[dev]"` puis `python -m pytest -s`
 - Tests du stand : `godot --headless --path game --script tests.gd`
-- Séance jouée par un tireur automatique (environ 50 s) : `godot --path game res://essais/seances.tscn -- decision` (ou `assaut`, suivi au besoin d'un lieu : `parking`)
+- Séance jouée par un tireur automatique (environ 50 s) : `godot --path game res://essais/seances.tscn -- decision` (ou `assaut`), suivi au
+  besoin d'un lieu (`parking`) et d'un niveau (`decouverte` ; `reel` par défaut)
+- Capture d'un écran : `godot --path game -- --ecran=preparation --exercice=assaut --niveau=reel --capture=sortie.png:3` ; pour un bilan,
+  `--ecran=debrief --seance=fichier.json`
 - Vue d'un lieu avec des personnages : `godot --path game res://essais/lieu.tscn -- sortie.png parking torche=.6,.4 male_adult_05:arme:.5:6`
 - Planche d'images d'un geste : `godot --path game res://essais/planche.tscn -- sortie.png male_adult_05:arme:0:0:.13::`
 - Stand sans caméra : `python tools/fake_tracker.py`

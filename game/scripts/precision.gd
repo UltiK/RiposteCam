@@ -10,6 +10,7 @@ var flash := -10.0
 var missed := 0
 
 func _ready() -> void:
+	range_m = get_meta("args", {}).get("range_m", range_m)      # « Recommencer » garde la distance
 	Tracker.shot.connect(_on_shot)
 
 func _unhandled_input(e: InputEvent) -> void:

@@ -19,14 +19,17 @@ func _ready() -> void:
 	laser.set_anchors_preset(PRESET_FULL_RECT)
 	add_child(laser)
 	var first := "menu"
+	var args := {}
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--ecran="):
-			first = a.get_slice("=", 1)
-		elif a.begins_with("--lieu="):
-			Session.place = a.get_slice("=", 1)
-		elif a.begins_with("--capture="):
-			_capture(a.get_slice("=", 1))
-	go(first)
+		var value := a.get_slice("=", 1)
+		match a.get_slice("=", 0):
+			"--ecran": first = value
+			"--exercice": args.exercise = value
+			"--lieu": Session.place = value
+			"--niveau": Session.level = value
+			"--seance": Session.last = JSON.parse_string(FileAccess.get_file_as_string(value))
+			"--capture": _capture(value)
+	go(first, args)
 
 func go(screen: String, args := {}) -> void:
 	if current:
@@ -49,7 +52,7 @@ func _input(e: InputEvent) -> void:
 			Tracker.send({"cmd": "calib_cancel"})
 			go("menu")
 
-# Essais automatiques : --capture=fichier.png:secondes
+# Essais : --ecran=preparation --exercice=assaut, --ecran=debrief --seance=fichier.json, --capture=fichier.png:secondes
 func _capture(arg: String) -> void:
 	await get_tree().create_timer(float(arg.get_slice(":", 1))).timeout
 	await RenderingServer.frame_post_draw

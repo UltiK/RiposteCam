@@ -33,6 +33,25 @@ func draw_trace(trace: Array, map: Callable) -> void:
 		var c := Color("4aa3ff") if dt < -0.25 else (ACCENT if dt <= 0.0 else BAD)
 		draw_line(map.call(Vector2(trace[i - 1][1], trace[i - 1][2])), map.call(Vector2(trace[i][1], trace[i][2])), c, 2.0, true)
 
+## Habille un bouton : fond uni, bord orange s'il est choisi, liseré clair si Entrée le déclenche.
+static func dress(b: Button, side := 12) -> void:
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+		var s := StyleBoxFlat.new()
+		s.bg_color = Color("2a333d") if state in ["hover", "pressed", "hover_pressed"] else Color("1e252d")
+		s.set_corner_radius_all(10)
+		s.set_content_margin_all(12)
+		s.content_margin_left = side
+		s.content_margin_right = side
+		if state == "focus":
+			s.draw_center = false
+			s.set_border_width_all(3)
+			s.border_color = INK
+			s.set_expand_margin_all(6)
+		elif b.toggle_mode and "pressed" in state:
+			s.set_border_width_all(5)
+			s.border_color = ACCENT
+		b.add_theme_stylebox_override(state, s)
+
 func tracking_banner() -> void:
 	if Tracker.connected and not Tracker.valid:
 		centered("Arme non suivie", size.y - 30, 26, BAD)

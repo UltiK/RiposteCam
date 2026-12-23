@@ -12,8 +12,9 @@ var laser := false          # point laser à l'endroit visé (touche L)
 var laser_used := false     # allumé à un moment de l'exercice en cours
 var torch := false          # lampe torche dans les lieux sombres (touche T)
 var place := "sous_sol"     # lieu des exercices en 3D
+var level := "decouverte"   # niveau de l'attaque au couteau
 var last := {}
-var keep_files := true
+var keep_files := true      # faux pendant les essais : ni réglages ni séances écrits
 
 func _ready() -> void:
 	if FileAccess.file_exists(PATH):
@@ -29,11 +30,14 @@ func _ready() -> void:
 			torch = d.get("torch", torch)
 			if d.get("place") in Decor.PLACES:
 				place = d.place
+			if d.get("level") in Assaut.LEVELS:
+				level = d.level
 
 func save_settings() -> void:
-	FileAccess.open(PATH, FileAccess.WRITE).store_string(JSON.stringify(
-		{"screen_w_cm": screen_w_cm, "distance_cm": distance_cm, "mode": mode, "volume": volume, "laser": laser, "headphones": headphones,
-			"torch": torch, "place": place, "sensitivity": sensitivity}))
+	if keep_files:
+		FileAccess.open(PATH, FileAccess.WRITE).store_string(JSON.stringify(
+			{"screen_w_cm": screen_w_cm, "distance_cm": distance_cm, "mode": mode, "volume": volume, "laser": laser, "headphones": headphones,
+				"torch": torch, "place": place, "level": level, "sensitivity": sensitivity}))
 	send_screen()
 
 func screen_h_cm() -> float:
