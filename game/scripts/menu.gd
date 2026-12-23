@@ -33,6 +33,15 @@ func _ready() -> void:
 	o.selected = modes.find(Session.mode)
 	o.item_selected.connect(func(i): Session.mode = modes[i]; Session.save_settings())
 	s.add_child(o)
+	_spin(s, "Volume des tirs (%)", Session.volume, 0, 100, func(v): Session.volume = v)
+	s.add_child(_label("Son du jeu"))
+	var h := OptionButton.new()
+	h.add_theme_font_size_override("font_size", 26)
+	h.add_item("Haut-parleurs")
+	h.add_item("Casque")
+	h.selected = int(Session.headphones)
+	h.item_selected.connect(func(i): Session.headphones = i == 1; Session.save_settings())
+	s.add_child(h)
 
 func _label(t: String) -> Label:
 	var l := Label.new()
@@ -45,7 +54,7 @@ func _spin(parent: Node, title: String, value: float, lo: float, hi: float, sett
 	var s := SpinBox.new()
 	s.min_value = lo
 	s.max_value = hi
-	s.step = 0.5
+	s.step = 0.1
 	s.value = value
 	s.custom_minimum_size = Vector2(200, 50)
 	s.get_line_edit().add_theme_font_size_override("font_size", 26)
@@ -62,7 +71,7 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), BG)
 	text("RiposteCam", Vector2(140, 150), 72)
 	text("Stand d'entraînement", Vector2(140, 200), 30, MUTED)
-	line_y = 560.0
+	line_y = 690.0
 	var st: Dictionary = Tracker.status
 	if not Tracker.connected:
 		_line("Suivi", false, "non lancé : la souris remplace l'arme")

@@ -93,3 +93,16 @@ def test_analyse_d_une_seance_live(tmp_path, ok):
     assert r["son"]["acceptes_par_etape"] == {"silence": 0, "tir": 6, "culasse": 0}
     assert r["suivi"]["tir"]["marqueurs"] == 1.0
     assert (tmp_path / "vue2d.mp4").stat().st_size > 1000
+
+
+def test_detonation_du_stand_ignoree_par_le_micro():
+    import time
+    eng = Engine(Config(mode="marqueurs"), photo=False)
+    ev = lambda t: (t, 50, np.zeros(72), 1.0, True, -20.0)
+    eng.command({"cmd": "bang"})
+    now = time.monotonic()
+    eng.sound(ev(now - 0.05))      # le vrai tir, entendu juste avant : gardé
+    eng.sound(ev(now + 0.09))      # la détonation des haut-parleurs : ignorée
+    assert len(eng._shots) == 1
+    eng.sound(ev(now + 0.30))      # tir suivant : gardé
+    assert len(eng._shots) == 2

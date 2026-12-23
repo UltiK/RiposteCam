@@ -48,10 +48,23 @@ Sans suivi lancé, la souris remplace l'arme.
 Chaque séance est dans `data/seances/<date>/`, ignoré par git : `video.mp4`, `son.wav`, `rapport.json` et
 `vue2d.mp4`, qui ne montre que le point visé par le canon et les tirs.
 
+## Décision en 3D
+
+Douze manches, une personne à la fois : elle sort une arme, sort un téléphone ou lève les mains, parfois après une hésitation.
+
+- La salle est à l'échelle réelle vue de votre place : renseignez la largeur de l'écran et votre distance dans le menu.
+  Sur un petit écran, les personnes sont donc loin (16 à 24 m pour 31,6 cm à 1,50 m).
+- La réaction part de l'instant où l'arme dépasse du corps. Un tir avant est compté « anticipé ».
+- Seuls la tête et le torse arrêtent la menace. Sans cela, elle tire 1,5 à 2,2 s après avoir montré l'arme.
+- Avec des haut-parleurs, le micro ignore 0,2 s après chaque détonation. Un casque filaire évite cette coupure : réglez
+  « Son du jeu » sur Casque.
+- Origine et licences des personnages et des sons : `game/assets/CREDITS.md`.
+
 ## Développement
 
 - Tests : `pip install -e ".[dev]"` puis `python -m pytest -s`
 - Tests du stand : `godot --headless --path game --script tests.gd`
+- Séance Décision jouée par un tireur automatique (environ 50 s) : `godot --path game res://essais/decision.tscn`
 - Stand sans caméra : `python tools/fake_tracker.py`
 - Latence écran + caméra : `python tools/measure_latency.py --camera 0 --fps 60`
 - Mode photo, dans `tools/photo_mode/` : `prepare.py`, `backgrounds.py` et `real_guns.py` (vraies photos Open Images),

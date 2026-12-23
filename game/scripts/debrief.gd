@@ -64,28 +64,39 @@ func _precision() -> void:
 
 func _decision() -> void:
 	text("Décision", Vector2(120, 150), 56)
-	var n := {"touchée": 0, "manquée": 0, "erreur": 0, "correct": 0}
+	var n := {"touchée": 0, "manquée": 0, "erreur": 0, "correct": 0, "anticipé": 0}
 	var times := []
 	var threats := 0
+	var fired := 0
+	var effective := 0
 	for x in r.rounds:
 		n[x.outcome] += 1
 		threats += int(x.threat)
+		fired += int(x.shots)
+		for s in x.get("shot_list", []):
+			effective += int(s.zone in Personnage.EFFECTIVE)
 		if x.outcome == "touchée":
 			times.append(x.reaction_s)
 	times.sort()
-	_rows([["Menaces traitées", "%d / %d" % [n["touchée"], threats]],
+	_rows([["Menaces neutralisées", "%d / %d" % [n["touchée"], threats]],
+		["Il a tiré le premier", str(n["manquée"])],
+		["Tirs avant menace visible", str(n["anticipé"])],
 		["Non hostiles épargnés", "%d / %d" % [n["correct"], r.rounds.size() - threats]],
-		["Tirs sur non hostile", str(n["erreur"])],
-		["Temps de réaction médian", "%.2f s" % times[times.size() / 2] if times.size() else "aucun"],
-		["Plus rapide", "%.2f s" % times[0] if times.size() else "aucun"]])
-	var names := {"arme": "Arme", "telephone": "Téléphone", "portefeuille": "Portefeuille", "mains_vides": "Mains vides"}
+		["Réaction médiane", "%.2f s" % times[times.size() / 2] if times.size() else "aucune"],
+		["Plus rapide", "%.2f s" % times[0] if times.size() else "aucune"],
+		["Tirs tête ou torse", "%d / %d" % [effective, fired]]])
+	text("Réaction mesurée depuis l'instant où l'arme devient visible.", Vector2(120, 740), 24, MUTED)
+	var names := {"arme": "Arme", "telephone": "Téléphone", "mains": "Mains levées"}
+	var said := {"touchée": "neutralisée", "manquée": "il a tiré", "erreur": "tir à tort", "correct": "épargné", "anticipé": "tir anticipé"}
 	var y := 260.0
 	for i in r.rounds.size():
 		var x: Dictionary = r.rounds[i]
 		var ok: bool = x.outcome in ["touchée", "correct"]
-		text("%d" % (i + 1), Vector2(1080, y), 26, MUTED)
-		text(names[x.item], Vector2(1140, y), 26)
-		text({"touchée": "touchée", "manquée": "non traitée", "erreur": "tir à tort", "correct": "épargné"}[x.outcome], Vector2(1380, y), 26, GOOD if ok else BAD)
+		text("%d" % (i + 1), Vector2(960, y), 26, MUTED)
+		text(names[x.item] + (" (hésite)" if x.hesitation else ""), Vector2(1010, y), 26)
+		text(said[x.outcome], Vector2(1330, y), 26, GOOD if ok else BAD)
+		if x.zone != null:
+			text(x.zone, Vector2(1530, y), 26)
 		if x.reaction_s != null:
-			text("%.2f s" % x.reaction_s, Vector2(1620, y), 26)
+			text("%.2f s" % x.reaction_s, Vector2(1650, y), 26)
 		y += 50

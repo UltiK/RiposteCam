@@ -5,7 +5,10 @@ const PATH := "user://reglages.json"
 var screen_w_cm := 60.0
 var distance_cm := 150.0
 var mode := "auto"
+var volume := 60.0          # % du niveau maximal, pour les détonations
+var headphones := false     # au casque, le micro n'entend pas le jeu
 var last := {}
+var keep_files := true
 
 func _ready() -> void:
 	if FileAccess.file_exists(PATH):
@@ -14,10 +17,12 @@ func _ready() -> void:
 			screen_w_cm = d.get("screen_w_cm", screen_w_cm)
 			distance_cm = d.get("distance_cm", distance_cm)
 			mode = d.get("mode", mode)
+			volume = d.get("volume", volume)
+			headphones = d.get("headphones", headphones)
 
 func save_settings() -> void:
 	FileAccess.open(PATH, FileAccess.WRITE).store_string(JSON.stringify(
-		{"screen_w_cm": screen_w_cm, "distance_cm": distance_cm, "mode": mode}))
+		{"screen_w_cm": screen_w_cm, "distance_cm": distance_cm, "mode": mode, "volume": volume, "headphones": headphones}))
 	send_screen()
 
 func screen_h_cm() -> float:
@@ -35,6 +40,8 @@ func px_per_cm(view: Vector2) -> Vector2:
 
 func store(result: Dictionary) -> void:
 	last = result
+	if not keep_files:
+		return
 	DirAccess.make_dir_recursive_absolute("user://seances")
 	var name := Time.get_datetime_string_from_system().replace(":", "-")
 	var f := FileAccess.open("user://seances/%s-%s.json" % [name, result.mode], FileAccess.WRITE)

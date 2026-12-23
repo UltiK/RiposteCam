@@ -1,4 +1,5 @@
 """Cœur du suivi, indépendant de la caméra, du micro et du jeu : mêmes calculs en direct et en relecture."""
+import time
 from collections import deque
 
 import cv2
@@ -14,6 +15,7 @@ from .trigger import ClickModel, pick_shots
 
 LEARN_SHOTS = 8
 PHOTO_MAX_ERROR = 0.05   # m, au-delà le mode photo ferait sauter la visée au lieu de la secourir
+BANG_GUARD = 0.2      # s, durée pendant laquelle une détonation jouée par le stand peut tromper le micro
 SHOT_WAIT = 0.12     # attente maximale d'une image postérieure au tir
 
 
@@ -30,6 +32,7 @@ class Engine:
             self.cal[name] = Calibration.from_dict(d) if d else default_calibration(cfg.screen_h_m)
         self.click = ClickModel(**cfg.click) if cfg.click else ClickModel()
         self.on_click_model = lambda model: None
+        self._bang = -1e9
         self.aim = AimHistory()
         self.poses = {n: deque(maxlen=90) for n in self.trackers}
         self.seen = {n: False for n in self.trackers}
@@ -78,6 +81,8 @@ class Engine:
     def sound(self, event):
         """Événement du détecteur sonore (t, ratio, signature, similarité, accepté, niveau)."""
         t, _, _, sim, ok, _ = event
+        if self._bang <= t < self._bang + BANG_GUARD:   # détonation jouée par le stand, reprise par le micro
+            return
         if self._learning is not None:
             self._learning.append(event)
             count = len(pick_shots(self._learning))
@@ -147,6 +152,8 @@ class Engine:
         elif cmd == "mode" and m["value"] in ("marqueurs", "photo", "auto"):
             self.cfg.mode = m["value"]
             self.aim = AimHistory()
+        elif cmd == "bang":
+            self._bang = time.monotonic()
         elif cmd == "learn":
             self._learning = []
         elif cmd == "calib_start":
