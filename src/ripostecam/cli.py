@@ -5,26 +5,30 @@ import socket
 import sys
 import threading
 import time
+from pathlib import Path
+
+import numpy as np
 
 from .config import DEFAULT, Config
 
 TO_GAME, FROM_GAME = ("127.0.0.1", 5005), ("127.0.0.1", 5006)
+CALIBRATION_SOUND = Path("data/calibration/son.wav")
 
 
 def run(cfg, path, photo=True, body=True):
     """Suivi en direct, envoyé au stand par UDP local."""
-    from .engine import Engine
-    from .live import open_camera
     from . import trigger
+    from .engine import Engine
+    from .live import open_camera, save_sound
     tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     rx.bind(FROM_GAME)
-    rx.setblocking(False)
+    rx.settimeout(0.2)
     send = lambda m: tx.sendto(json.dumps(m).encode(), TO_GAME)
     cap = open_camera(cfg)
     eng = Engine(cfg, send, photo=photo)
-    # « wake » : une image ou un tir vient d'arriver. Le fil audio passe devant les calculs au bout de 1 ms au plus.
-    lock, sounds, latest, wake = threading.Lock(), [], [None, 0.0], threading.Event()
+    # « wake » : une image, un tir ou un ordre du stand vient d'arriver. Le fil audio passe devant les calculs au bout de 1 ms au plus.
+    lock, sounds, orders, latest, wake = threading.Lock(), [], [], [None, 0.0], threading.Event()
     stop = threading.Event()
     sys.setswitchinterval(0.001)
 
@@ -38,20 +42,39 @@ def run(cfg, path, photo=True, body=True):
                 latest[:] = [img, time.monotonic() - cfg.camera_delay_ms / 1000]
             wake.set()
 
+    def listen():
+        while not stop.is_set():
+            try:
+                m = json.loads(rx.recv(65536))
+            except (OSError, ValueError):
+                continue
+            if m.get("cmd") in ("bang", "case"):      # son joué par le stand : le micro doit le savoir tout de suite
+                eng.command(m)
+            else:
+                orders.append(m)
+                wake.set()
+
     def shot(t):
         eng.shot(t)
         wake.set()
 
-    threading.Thread(target=grab, daemon=True).start()
+    threads = [threading.Thread(target=f, daemon=True) for f in (grab, listen)]
+    for th in threads:
+        th.start()
     mic = speaker = None
     try:
-        found, speaker = trigger.current_devices()
-        device = cfg.microphone if cfg.microphone is not None else found and found["index"]
-        mic = trigger.Microphone(trigger.ClickDetector(eng.click, shot), sounds.append, device)
+        found, speaker = trigger.choose(cfg)
+        eng.use_mic(found["name"])
+        mic = trigger.Microphone(trigger.ClickDetector(eng.click, shot, eng.listening), sounds.append, found["index"])
         eng.on_click_model = mic.set_model
         mic.start()
-        print("Micro :", "choisi dans config.json" if cfg.microphone is not None else found and found["name"])
+        print("Micro :", found["name"])
+        if trigger.WIRELESS.search(found["name"]):
+            print("Micro sans fil : tirs en retard et son étouffé. Choisissez celui de l'ordinateur dans les réglages du son du système.")
+        elif not eng.click.shape:
+            print("Le son de vos tirs n'est pas encore appris avec ce micro : faites la calibration dans le stand.")
     except Exception as e:
+        mic = None
         print("Micro indisponible, aucun tir ne sera détecté :", e)
     if speaker and speaker["wireless"]:
         print(f"Sortie son sans fil ({speaker['name']}) : la détonation arrivera en retard. Préférez un casque filaire.")
@@ -85,17 +108,21 @@ def run(cfg, path, photo=True, body=True):
             now = time.monotonic()
             eng.flush_shots(now)
             send(eng.aim_message(now))      # à chaque tour, pas seulement à chaque image : la visée affichée reste fluide
-            try:
-                while True:
-                    m = json.loads(rx.recv(65536))
-                    eng.command(m)
-                    if m.get("cmd") in ("calib_finish", "mode", "screen"):
-                        cfg.save(path)
-            except (BlockingIOError, ValueError):
-                pass
+            while orders:
+                m = orders.pop(0)
+                eng.command(m)
+                if m.get("cmd") in ("calib_finish", "mode", "screen", "sensitivity"):
+                    cfg.save(path)
+                if mic and m.get("cmd") == "learn":
+                    mic.tape = []
+                elif mic and mic.tape and m.get("cmd") in ("calib_finish", "calib_cancel"):
+                    # Reste sur l'ordinateur : sert à comprendre une calibration qui se passe mal.
+                    tape, mic.tape = np.concatenate(mic.tape), None
+                    threading.Thread(target=save_sound, args=(CALIBRATION_SOUND, tape)).start()
             if now - t_status > 0.5:
-                send({"type": "status", "mode": cfg.mode, "seen": eng.seen, "mic": mic is not None, "speaker": speaker,
-                      "learned": bool(eng.click.template), "calibrated": list(cfg.calibrations),
+                send({"type": "status", "mode": cfg.mode, "seen": eng.seen, "mic": eng.mic if mic else "", "speaker": speaker,
+                      "wireless": bool(trigger.WIRELESS.search(eng.mic)), "sound_lost": mic.lost if mic else 0,
+                      "learned": bool(eng.click.shape), "calibrated": list(cfg.calibrations),
                       "fps": round(n / (now - t_status)), "compute_ms": round(1000 * sum(spent) / max(len(spent), 1), 1),
                       "body": {k: [round(c, 3) for c in v] for k, v in bt.points.items()} if bt else {}})
                 n, t_status, spent = 0, now, []
@@ -108,7 +135,10 @@ def run(cfg, path, photo=True, body=True):
             mic.stop()
         if bt:
             bt.stop()
-        time.sleep(0.1)
+        for th in threads:
+            th.join(1)
+        rx.close()
+        tx.close()
         cap.release()
 
 
@@ -125,18 +155,16 @@ def check(cfg):
         ok = False
         print("[échec]", e)
     try:
-        import numpy as np
         import sounddevice as sd
 
-        from .trigger import current_devices
-        found, speaker = current_devices()
-        device = cfg.microphone if cfg.microphone is not None else found and found["index"]
-        x = sd.rec(24000, samplerate=48000, channels=1, device=device, blocking=True)
+        from .trigger import choose
+        found, speaker = choose(cfg)
+        x = sd.rec(24000, samplerate=48000, channels=1, device=found["index"], blocking=True)
         if float(np.abs(x).max()) == 0:
             ok = False
             print("[échec] micro muet : autorisez le micro pour votre terminal (Réglages > Confidentialité > Micro)")
         else:
-            print("[ok] micro :", sd.query_devices(device, "input")["name"])
+            print("[ok] micro :", found["name"])
         if speaker:
             print("[à changer] sortie son sans fil, préférez un casque filaire :" if speaker["wireless"] else "[ok] sortie son :", speaker["name"])
     except Exception as e:
@@ -144,7 +172,6 @@ def check(cfg):
         print("[échec] micro :", e)
     from .photo import MODEL, SIZE, session
     if MODEL.exists():
-        import numpy as np
         s = session()
         x = np.zeros((1, 3, SIZE, SIZE), np.float32)
         s.run(None, {"image": x})
@@ -192,10 +219,9 @@ def support(cfg, path, video=None, seconds=20):
     print(f"Pli {fold:.1f}°, marge {margin:.1f} mm, champ {fov:.1f}°, écart {err:.2f} px sur {n} images")
     if err > 1.5:
         raise SystemExit("Écart trop grand, rien n'est enregistré : vérifiez que la planche est rigide et imprimée à 100 %.")
-    if cfg.calibrations and max(
-            abs(fold - cfg.fold_deg), abs(margin - cfg.fold_margin_mm), abs(fov - cfg.hfov_deg)) > 0.5:
+    if cfg.calibrations and abs(fov - cfg.hfov_deg) > 0.5:
         cfg.calibrations = {}
-        print("La calibration de l'écran dépendait des anciennes valeurs : refaites-la dans le stand.")
+        print("La calibration de l'écran dépendait de l'ancien champ : refaites-la dans le stand.")
     cfg.fold_deg, cfg.fold_margin_mm, cfg.hfov_deg = fold, margin, fov
     cfg.save(path)
 
@@ -232,8 +258,6 @@ def main(argv=None):
     elif not folder:
         p.error("indiquez le dossier de la séance")
     print(json.dumps(analyse(folder, cfg, use_body=not a.sans_corps), indent=1, ensure_ascii=False))
-    if cfg.click:
-        cfg.save(a.config)
 
 
 if __name__ == "__main__":

@@ -1,9 +1,10 @@
 class_name Torche
 extends Node3D
-## Lampe torche fixée sous le canon : elle éclaire là où l'arme vise. Faisceau serré, avec ombres, et halo large.
+## Lampe torche fixée sous le canon : elle éclaire là où l'arme vise. Faisceau serré et halo large. Partie presque de l'œil,
+## elle ne ferait sur les personnages que des ombres cachées derrière eux : on les évite, elles brûlaient les vêtements clairs.
 
 const COLOR := Color(1.0, .97, .90)
-const CONE := [[2.6, 10.0, 0.9], [0.5, 36.0, 0.8]]      # énergie, demi-angle, adoucissement du bord
+const CONE := [[6.0, 10.0, 0.9], [0.5, 36.0, 0.8]]      # énergie, demi-angle, adoucissement du bord
 const DECAY := 1.0
 const FOCUS := 7.0         # m, distance où le faisceau croise la ligne de visée
 var lit := false
@@ -18,8 +19,6 @@ func _init() -> void:
 		s.spot_angle_attenuation = c[2]
 		s.spot_attenuation = DECAY
 		s.spot_range = 60.0
-		s.shadow_enabled = _spots.is_empty()
-		s.shadow_bias = .03
 		add_child(s)
 		_spots.append(s)
 	visible = false

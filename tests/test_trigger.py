@@ -1,6 +1,6 @@
 import numpy as np
 
-from ripostecam.trigger import N_BANDS, RATE, ClickDetector, ClickModel, pick_devices, pick_shots, signature
+from ripostecam.trigger import RATE, ClickDetector, ClickModel, pick_devices, pick_shots
 
 
 def burst(rng, freqs, decay, gain):
@@ -24,35 +24,62 @@ def run(det, rng, sounds, gap=0.5):
     return out
 
 
+def pulls(rng, n, gain=0.15):
+    """Pressions complètes toutes les 1,4 s : armement, chute du chien 20 dB plus fort, retour de détente."""
+    return [s for _ in range(n) for s in (click(rng, gain / 15), click(rng, gain), click(rng, gain / 15), *[np.zeros(1)] * 4)]
+
+
+PULLS = lambda n: [100 + (7 * i + 1.5) * 0.2 for i in range(n)]
+learned = lambda rng: ClickModel.learn(run(ClickDetector(), rng, pulls(rng, 8), gap=0.2))
+
+
+def fired(rng, sounds, gap=0.2, model=None, context=lambda t: "tout"):
+    times = []
+    heard = run(ClickDetector(model or learned(rng), times.append, context), rng, sounds, gap)
+    return times, heard
+
+
 def test_apprentissage_puis_tri_des_bruits():
     rng = np.random.default_rng(3)
-    learned = [e[2] for e in run(ClickDetector(), rng, [click(rng) for _ in range(10)])]
-    assert len(learned) == 10
-    det = ClickDetector(ClickModel.learn(learned))
     sounds = [click(rng) if i % 2 == 0 else knock(rng) for i in range(60)]
-    times = [e[0] for e in run(det, rng, sounds) if e[4]]
+    model = ClickModel.learn(run(ClickDetector(), rng, [click(rng) for _ in range(8)]))
+    times, heard = fired(rng, sounds, 0.5, model)
     expected = [100 + (i + 0.5) * 0.5 for i in range(0, 60, 2)]
     print(f"{len(times)} tirs détectés sur 30, 30 leurres")
-    assert len(times) == 30
-    assert np.abs(np.array(times) - expected).max() < 0.005
+    assert len(times) == 30 and np.abs(np.array(times) - expected).max() < 0.005
+    assert len([c for c in heard if c.verdict != "tir"]) == 30
 
 
 def test_un_seul_tir_par_pression():
-    """Armement, chute du chien, retour de détente : même timbre, seul le deuxième (+20 dB) compte."""
     rng = np.random.default_rng(5)
-    pulls = lambda n: [s for _ in range(n) for s in (click(rng, 0.01), click(rng, 0.15), click(rng, 0.01), np.zeros(1),
-                                                    np.zeros(1), np.zeros(1), np.zeros(1))]
-    heard = run(ClickDetector(), rng, pulls(8), gap=0.2)
+    heard = run(ClickDetector(), rng, pulls(rng, 8), gap=0.2)
     assert len(heard) == 24 and len(pick_shots(heard)) == 8
-    times = [e[0] for e in run(ClickDetector(ClickModel.from_events(heard)), rng, pulls(20), gap=0.2) if e[4]]
-    expected = [100 + (7 * i + 1.5) * 0.2 for i in range(20)]
-    assert len(times) == 20 and np.abs(np.array(times) - expected).max() < 0.005
+    times, _ = fired(rng, pulls(rng, 20))
+    assert len(times) == 20 and np.abs(np.array(times) - PULLS(20)).max() < 0.005
+
+
+def test_un_bruit_pendant_l_apprentissage_ne_durcit_pas_la_suite():
+    """Une manipulation presque aussi forte que les tirs : avant, elle resserrait le seuil au point de perdre les tirs suivants."""
+    rng = np.random.default_rng(11)
+    sounds = pulls(rng, 8)
+    sounds[3], sounds[17] = knock(rng), click(rng, 0.04)
+    model = ClickModel.learn(run(ClickDetector(), rng, sounds, gap=0.2))
+    times, _ = fired(rng, pulls(rng, 20, gain=0.06), model=model)      # tireur plus loin : 8 dB de moins
+    assert len(times) == 20 and np.abs(np.array(times) - PULLS(20)).max() < 0.005
+
+
+def test_armement_pris_pour_le_tir_ne_compte_pas_double():
+    """Arme bien plus près du micro qu'à l'apprentissage : l'armement atteint le niveau d'un tir."""
+    rng = np.random.default_rng(12)
+    model = learned(rng)
+    model.cocking = -200.0
+    times, _ = fired(rng, pulls(rng, 20, gain=0.5), model=model)
+    assert len(times) == 20 and np.all(np.min(np.abs(np.array(times)[:, None] - PULLS(20)), 1) < 0.21)
 
 
 def test_tir_annonce_en_quelques_millisecondes():
     rng, now, late = np.random.default_rng(7), [0.0], []
-    model = ClickModel.from_events(run(ClickDetector(), rng, [click(rng) for _ in range(8)], gap=0.6))
-    det = ClickDetector(model, lambda t: late.append((t, now[0] - t)))
+    det = ClickDetector(learned(rng), lambda t: late.append((t, now[0] - t)))
     x = rng.normal(0, 0.001, 21 * RATE)
     for i in range(20):
         a = int((i + 0.5 + rng.uniform(0, 0.01)) * RATE)
@@ -66,23 +93,26 @@ def test_tir_annonce_en_quelques_millisecondes():
 
 
 def test_bruits_aussi_forts_que_le_tir():
-    """Souffle, sifflement, grondement, même claquement noyé dans un bruit continu : rien de tout cela n'est un tir."""
-    rng, shots = np.random.default_rng(9), []
-    model = ClickModel.from_events(run(ClickDetector(), rng, [click(rng) for _ in range(8)], gap=0.6))
+    """Souffle, sifflements, grondement, et même un son au timbre exact du tir, mais qui dure."""
+    rng = np.random.default_rng(9)
+    model = ClickModel.learn(run(ClickDetector(), rng, [click(rng) for _ in range(8)], gap=0.6))
     n = np.arange(int(0.3 * RATE)) / RATE
     ramp = np.minimum(n / 0.1, 1)
-    sounds = [0.1 * rng.normal(size=len(n)) * ramp, 0.2 * np.sin(2 * np.pi * 2500 * n) * ramp, 0.2 * np.sin(2 * np.pi * 6000 * n)]
-    run(ClickDetector(model, shots.append), rng, sounds + [knock(rng) for _ in range(10)])
-    assert shots == []
+    lasting = lambda: 0.02 * (sum(np.sin(2 * np.pi * f * n) for f in (3100, 5200, 8700)) + 0.5 * rng.normal(size=len(n)))
+    sounds = [0.1 * rng.normal(size=len(n)) * ramp, 0.2 * np.sin(2 * np.pi * 2500 * n) * ramp, 0.2 * np.sin(2 * np.pi * 6000 * n), lasting(), lasting()]
+    times, heard = fired(rng, sounds + [knock(rng) for _ in range(10)], 0.5, model)
+    assert times == [] and "trop long" in {c.verdict for c in heard}
 
 
-def test_ancien_reglage_converti():
-    """Les réglages d'avant décrivaient 3 tranches de 10 ms : le choc est dans la plus forte."""
-    rng = np.random.default_rng(3)
-    hit = signature(click(rng)[:288])
-    old = np.concatenate([rng.normal(0, .02, N_BANDS) - .1, hit + .2, rng.normal(0, .02, N_BANDS) - .1])
-    m = ClickModel(old.tolist(), 0.43, 12.0, -20.0)
-    assert len(m.template) == N_BANDS and m.score(hit) > 0.99 and m.min_similarity > 0.7 and m.min_level == -20.0
+def test_contexte():
+    """Arme hors de vue : seuls les tirs évidents. Haut-parleurs qui tonnent : rien."""
+    rng = np.random.default_rng(13)
+    model = learned(rng)
+    exact = lambda gain: [burst(rng, (3100, 5200, 8700), 0.004, gain) for _ in range(10)]
+    count = lambda gain, context: len(fired(rng, exact(gain), 0.8, model, lambda t: context)[0])
+    assert count(0.15, "strict") == 10 and count(0.15, "rien") == 0
+    assert count(0.04, "strict") == 0 and count(0.04, "net") == 0 and count(0.04, "tout") == 10      # 11,5 dB plus faible
+    assert count(0.018, "tout") == 0 and count(0.018, "large") == 10                                 # 18,5 dB
 
 
 def test_micro_integre_plutot_que_celui_du_casque_sans_fil():
@@ -94,5 +124,6 @@ def test_micro_integre_plutot_que_celui_du_casque_sans_fil():
     mic, out = pick_devices(pods, 2, 3)
     assert mic is pods[2] and not out["wireless"] and out["ms"] == 10
     assert pick_devices(pods[:1], 0, -1) == (pods[0], None)      # pas d'autre micro : celui-là vaut mieux que rien
+    assert pick_devices(pods[1:3], -1, 0)[0] is pods[2]          # aucun micro par défaut dans le système
     usb = [d("Micro USB", 1, 0), d("Micro MacBook Pro", 1, 0)]
     assert pick_devices(usb, 0, -1)[0] is usb[0]                 # un micro filaire choisi dans le système est respecté

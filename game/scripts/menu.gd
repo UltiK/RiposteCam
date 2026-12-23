@@ -21,28 +21,16 @@ func _ready() -> void:
 	s.columns = 2
 	s.position = Vector2(980, 270)
 	s.add_theme_constant_override("h_separation", 24)
-	s.add_theme_constant_override("v_separation", 18)
+	s.add_theme_constant_override("v_separation", 12)
 	add_child(s)
 	_spin(s, "Largeur visible de l'écran (cm)", Session.screen_w_cm, 20, 500, func(v): Session.screen_w_cm = v)
 	_spin(s, "Distance du tireur (cm)", Session.distance_cm, 40, 600, func(v): Session.distance_cm = v)
-	s.add_child(_label("Mode de suivi"))
-	var o := OptionButton.new()
-	o.add_theme_font_size_override("font_size", 26)
-	var modes := ["auto", "marqueurs", "photo"]
-	for m in ["Automatique", "Marqueurs", "Photo (sans marqueur)"]:
-		o.add_item(m)
-	o.selected = modes.find(Session.mode)
-	o.item_selected.connect(func(i): Session.mode = modes[i]; Session.save_settings())
-	s.add_child(o)
+	_choice(s, "Mode de suivi", {"auto": "Automatique", "marqueurs": "Marqueurs", "photo": "Photo (sans marqueur)"}, Session.mode,
+		func(v): Session.mode = v)
+	_choice(s, "Sensibilité du micro", {"basse": "Basse", "normale": "Normale", "haute": "Haute"}, Session.sensitivity,
+		func(v): Session.sensitivity = v)
 	_spin(s, "Volume des tirs (%)", Session.volume, 0, 100, func(v): Session.volume = v)
-	s.add_child(_label("Son du jeu"))
-	var h := OptionButton.new()
-	h.add_theme_font_size_override("font_size", 26)
-	h.add_item("Haut-parleurs")
-	h.add_item("Casque")
-	h.selected = int(Session.headphones)
-	h.item_selected.connect(func(i): Session.headphones = i == 1; Session.save_settings())
-	s.add_child(h)
+	_choice(s, "Son du jeu", {false: "Haut-parleurs", true: "Casque"}, Session.headphones, func(v): Session.headphones = v)
 
 func _label(t: String) -> Label:
 	var l := Label.new()
@@ -61,6 +49,16 @@ func _spin(parent: Node, title: String, value: float, lo: float, hi: float, sett
 	s.get_line_edit().add_theme_font_size_override("font_size", 26)
 	s.value_changed.connect(func(v): setter.call(v); Session.save_settings())
 	parent.add_child(s)
+
+func _choice(parent: Node, title: String, names: Dictionary, value: Variant, setter: Callable) -> void:
+	parent.add_child(_label(title))
+	var o := OptionButton.new()
+	o.add_theme_font_size_override("font_size", 26)
+	for k in names:
+		o.add_item(names[k])
+	o.selected = names.keys().find(value)
+	o.item_selected.connect(func(i): setter.call(names.keys()[i]); Session.save_settings())
+	parent.add_child(o)
 
 func _line(label: String, ok: bool, detail: String) -> void:
 	draw_circle(Vector2(992, line_y - 9), 9, GOOD if ok else BAD)
@@ -81,10 +79,12 @@ func _draw() -> void:
 		_line("Suivi", true, "%d images/s, %.1f ms de calcul" % [st.get("fps", 0), st.get("compute_ms", 0.0)])
 		_line("Arme (marqueurs)", seen.get("marqueurs", false), "")
 		_line("Arme (photo)", seen.get("photo", false), "" if not seen.get("marqueurs", false) else "en réserve")
-		_line("Micro", st.get("mic", false), "")
+		var mic: String = st.get("mic", "")
+		_line("Micro", mic != "" and not st.get("wireless", false), "indisponible" if mic == "" else
+			mic if not st.get("wireless", false) else mic + ", sans fil : choisissez celui de l'ordinateur")
 		var out = st.get("speaker")
 		if out is Dictionary and out.wireless:
 			_line("Sortie son", false, "sans fil, en retard : préférez un casque filaire")
-		_line("Son du tir appris", st.get("learned", false), "")
+		_line("Son de vos tirs", st.get("learned", false), "appris" if st.get("learned", false) else "à apprendre avec ce micro : Calibration")
 		_line("Calibration", not st.get("calibrated", []).is_empty(), ", ".join(PackedStringArray(st.get("calibrated", []))))
 	text("Aucune bille ni gaz pendant les séances. L : laser pendant un exercice. Échap : quitter ou revenir au menu.", Vector2(140, size.y - 60), 24, MUTED)

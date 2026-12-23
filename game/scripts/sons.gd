@@ -1,6 +1,6 @@
 extends Node
 ## Détonations enregistrées (assets/sons) : le coup et la culasse, l'écho du lieu, puis la douille qui retombe.
-## Le suivi est prévenu de chaque détonation, pour que le micro ne la prenne pas pour un tir.
+## Sur haut-parleurs, le suivi est prévenu de la détonation et de la douille, pour que le micro ne les prenne pas pour un tir.
 
 const PLACES := ["sous_sol", "ruelle", "parking", "gare"]
 const CASE_DB := -7.0
@@ -55,6 +55,8 @@ func _drop_case() -> void:
 		return
 	get_tree().create_timer(randf_range(0.5, 0.72)).timeout.connect(func():
 		if live:
+			if not Session.headphones:
+				_tx.put_packet('{"cmd": "case"}'.to_utf8_buffer())
 			_play(_others, "douille", _cases[place], CASE_DB, 0.06))
 
 func _play(voice: AudioStreamPlayer, kind: String, takes: Array, db: float, detune: float) -> void:

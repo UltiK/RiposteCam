@@ -11,9 +11,8 @@ import numpy as np
 
 from ripostecam import cli, live, trigger
 from ripostecam.config import Config
-from ripostecam.engine import LEARN_SHOTS
 from ripostecam.geometry import Camera, aim_pose, camera_in_screen
-from ripostecam.trigger import RATE
+from ripostecam.trigger import N_BANDS, RATE
 from ripostecam.weapon import chevron
 from scene import render
 from test_trigger import click
@@ -41,7 +40,7 @@ CLICKS = []
 class FakeMic:
     """Un claquement toutes les 0,3 s, envoyé en temps réel au vrai détecteur."""
     def __init__(self, detector, on_event, device=None):
-        self.detector, self.on_event, self.go = detector, on_event, True
+        self.detector, self.on_event, self.go, self.lost, self.tape = detector, on_event, True, 0, None
 
     def set_model(self, model):
         self.detector.model = model
@@ -69,7 +68,7 @@ class FakeMic:
 def test_jouer_de_bout_en_bout(tmp_path, monkeypatch):
     monkeypatch.setattr(live, "open_camera", lambda cfg: FakeCap(7))
     monkeypatch.setattr(trigger, "Microphone", FakeMic)
-    monkeypatch.setattr(trigger, "current_devices", lambda: (None, {"name": "Haut-parleurs", "ms": 9, "wireless": False}))
+    monkeypatch.setattr(trigger, "choose", lambda cfg: ({"name": "Micro", "index": 0}, {"name": "Haut-parleurs", "ms": 9, "wireless": False}))
     game = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     game.bind(cli.TO_GAME)
     game.settimeout(0.5)
@@ -107,8 +106,8 @@ def test_jouer_de_bout_en_bout(tmp_path, monkeypatch):
     assert abs(len(late["bang"]) - len(after)) <= 1 and np.median(late["bang"]) < 12 and np.median(late["shot"]) < 80
     assert kinds["status"][-1]["speaker"]["ms"] == 9 and len(kinds["aim"]) > 5 * kinds["status"][-1]["fps"]
     assert kinds["status"][-1]["seen"] and kinds["status"][-1]["fps"] > 15
-    assert json.loads((tmp_path / "c.json").read_text())["click"]
-    assert LEARN_SHOTS == 8
+    assert kinds["status"][-1]["mic"] == "Micro" and kinds["status"][-1]["learned"]
+    assert len(json.loads((tmp_path / "c.json").read_text())["clicks"]["Micro"]["shape"]) == N_BANDS
 
 
 def test_live_enregistre_puis_analyse(tmp_path, monkeypatch):
@@ -138,13 +137,15 @@ def test_live_enregistre_puis_analyse(tmp_path, monkeypatch):
             self.go = False
 
     monkeypatch.setitem(sys.modules, "sounddevice", types.SimpleNamespace(InputStream=Stream))
+    monkeypatch.setattr(trigger, "choose", lambda cfg: ({"name": "Micro", "index": 0}, None))
     monkeypatch.setattr(live, "open_camera", lambda cfg: FakeCap(30))
     for f in ("namedWindow", "setWindowProperty", "imshow", "destroyAllWindows"):
         monkeypatch.setattr(cv2, f, lambda *a: None)
     monkeypatch.setattr(cv2, "waitKey", lambda _: -1)
-    cfg = Config(width=1280, height=720, fps=30, mode="marqueurs")
+    cfg = Config(width=1280, height=720, fps=30, mode="marqueurs", clicks={"Micro": {"shape": [1.0]}})
     out = live.record(cfg, tmp_path, [("tir", 4, "Tirs", (.5, .5)), ("coins", 1, "Coin", (.1, .1))])
     r = live.analyse(out, cfg, use_body=False)
     print(json.dumps(r, ensure_ascii=False)[:1500])
-    assert r["son"]["acceptes_par_etape"]["tir"] in (7, 8)
+    assert r["son"]["acceptes_par_etape"]["tir"] in (7, 8) and r["son"]["micro"] == "Micro"
+    assert cfg.clicks == {"Micro": {"shape": [1.0]}}      # le son appris dans le stand n'est pas remplacé
     assert r["suivi"]["tir"]["marqueurs"] == 1.0

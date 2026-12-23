@@ -9,6 +9,8 @@ var total := 8
 var index := 0
 var result := {}
 var warning := ""
+var refused := ""             # dernier bruit écarté, montré un instant
+var refused_at := -10.0
 var started := false
 
 func _ready() -> void:
@@ -32,6 +34,9 @@ func _on_message(m: Dictionary) -> void:
 			step = "cibles"
 			Tracker.send({"cmd": "calib_start"})
 			_next_target()
+		"noise":
+			refused = "Bruit écarté : %s (%+d dB par rapport à vos tirs)" % [m.why, m.gap]
+			refused_at = Tracker.now()
 		"calib_shot":
 			if step != "cibles":
 				return
@@ -58,8 +63,9 @@ func _draw() -> void:
 	match step:
 		"son":
 			centered("Apprentissage du son", size.y * .38, 52)
-			centered("Tirez %d fois à sec, au calme, sans viser de cible" % total, size.y * .46, 32, MUTED)
+			centered("Face à l'écran, tirez %d fois à sec, au calme" % total, size.y * .46, 32, MUTED)
 			centered("%d / %d" % [learned, total], size.y * .58, 80, ACCENT)
+			_microphone()
 		"cibles":
 			centered("Visez le centre de la cible et tirez  (%d / %d)" % [index + 1, GRID.size()], size.y * .32, 32, MUTED)
 			var c := to_px(GRID[index])
@@ -68,6 +74,10 @@ func _draw() -> void:
 			draw_circle(c, 6, BAD)
 			if warning:
 				centered(warning, size.y * .40, 28, BAD)
+			elif Tracker.now() - refused_at < 2.5:
+				centered(refused, size.y * .40, 28, ACCENT)
+			var seen := Tracker.valid
+			centered("Arme vue par la caméra" if seen else "Arme non vue : tournez les deux marqueurs vers la caméra", size.y * .68, 28, GOOD if seen else BAD)
 		"calcul":
 			centered("Calcul en cours", size.y * .5, 44)
 		"fin":
@@ -81,3 +91,16 @@ func _draw() -> void:
 			else:
 				centered("Pas assez de tirs valides, recommencez", size.y * .45, 44, BAD)
 			centered("Échap : menu", size.y * .7, 28, MUTED)
+
+func _microphone() -> void:
+	var st: Dictionary = Tracker.status
+	var mic: String = st.get("mic", "")
+	if st.is_empty():
+		return
+	if mic == "":
+		centered("Micro indisponible : regardez le message du Terminal", size.y * .72, 28, BAD)
+	elif st.get("wireless", false):
+		centered("Micro sans fil : %s" % mic, size.y * .72, 28, BAD)
+		centered("Choisissez celui de l'ordinateur dans les réglages du son, puis relancez « ripostecam jouer »", size.y * .76, 26, MUTED)
+	else:
+		centered("Micro : %s" % mic, size.y * .72, 26, MUTED)

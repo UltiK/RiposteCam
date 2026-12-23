@@ -1,11 +1,21 @@
-"""Suivi de l'arme par marqueurs ArUco en V."""
+"""Suivi de l'arme par marqueurs ArUco en V.
+
+Le carton plié n'est pas rigide : d'une séance à l'autre, l'angle entre les deux faces varie de plusieurs degrés, assez pour
+rendre la pose incohérente. Il est donc estimé en continu, avec la distance des marqueurs à l'arête.
+"""
 import cv2
 import numpy as np
 
 from .geometry import Pose
-from .weapon import DICT, chevron
+from .weapon import DICT, tags_for
 
 MAX_REPROJ_PX = 3.0
+MAX_REPROJ_PART = 0.03      # idem, en part du côté d'un marqueur : de près, le même défaut compte plus de pixels
+CORNER_PX = 0.5             # précision d'un coin
+BLURRED_PX = 1.5            # écart au-delà duquel une image n'apprend rien sur la planche
+DOUBT = np.array([6.0, 1.0]) ** 2           # variances de départ : pli en degrés, marge en mm
+DRIFT = np.array([0.03, 0.003]) ** 2        # et ce qu'elles regagnent à chaque image
+LIMITS = np.array([[60.0, 3.0], [130.0, 14.0]])
 
 
 def refine_quad(gray, quad, passes=2):
@@ -60,9 +70,11 @@ def refine_quad(gray, quad, passes=2):
 
 
 class MarkerTracker:
-    def __init__(self, camera, tags=None):
+    def __init__(self, camera, fold_deg=90.0, margin_mm=6.0):
         self.camera = camera
-        self.tags = tags or chevron()
+        self.shape = np.array([fold_deg, margin_mm])     # pli et marge de la planche
+        self.tags = tags_for(*self.shape)
+        self._var = np.diag(DOUBT)
         q = cv2.aruco.DetectorParameters()
         q.minMarkerPerimeterRate = 0.01
         # Tolérant : seuls nos deux identifiants comptent et la géométrie est vérifiée ensuite.
@@ -95,13 +107,52 @@ class MarkerTracker:
             self._roi = self._last = None
             return None
         self._roi = self._around(found, w, h)
-        img = np.concatenate([found[i] for i in found])
         try:
-            pose = self._solve(np.concatenate([self.tags[i] for i in found]), img)
-        except cv2.error:  # géométrie dégénérée
-            pose = None
-        self._last = pose
+            self._last = self.locate(found)
+        except (cv2.error, np.linalg.LinAlgError):  # géométrie dégénérée
+            self._last = None
+        return self._last
+
+    def locate(self, found):
+        """Pose de l'arme d'après les coins lus, {identifiant: 4 points}. Affine au passage la forme de la planche."""
+        img = np.concatenate([found[i] for i in found])
+        side = np.linalg.norm(img[::4] - img[1::4], axis=1).mean()
+        limit = max(MAX_REPROJ_PX, MAX_REPROJ_PART * side)
+        pose, err = self._solve(found, img)
+        if pose is None or len(found) < 2:
+            return pose if err < limit else None
+        blurred = max(BLURRED_PX, 0.5 * limit)
+        if err > limit:      # la planche a bougé depuis la dernière mesure : on la remesure sur cette image
+            before = self.shape, self._var, self.tags
+            self._var = np.diag(DOUBT)
+            for _ in range(6):
+                self._learn(found, img, pose, np.inf)
+                pose, err = self._solve(found, img)
+                if pose is None:
+                    break
+            if pose is None or err > blurred:      # non : c'est l'image qui est mauvaise
+                self.shape, self._var, self.tags = before
+                return None
+        self._learn(found, img, pose, blurred)
         return pose
+
+    def _learn(self, found, img, pose, blurred):
+        """Ce qu'aucun mouvement de l'arme n'explique vient de la planche (filtre de Kalman sur le pli et la marge)."""
+        project = lambda shape: cv2.projectPoints(np.concatenate([(t := tags_for(*shape))[i] for i in found]), pose.rvec, pose.t,
+                                                  self.camera.K, self.camera.dist)
+        at, jac = project(self.shape)
+        r = (img - at.reshape(-1, 2)).ravel()
+        step = np.array([[0.5, 0.0], [0.0, 0.1]])
+        J = np.stack([(project(self.shape + d)[0] - project(self.shape - d)[0]).ravel() / (2 * d.sum()) for d in step], 1)
+        move = np.linalg.qr(jac[:, :6])[0]
+        r, J = r - move @ (move.T @ r), J - move @ (move.T @ J)
+        rest = r - J @ np.linalg.lstsq(J, r, rcond=None)[0]
+        if np.sqrt(np.mean(rest ** 2) * 2) > blurred:
+            return
+        self._var = np.linalg.inv(np.linalg.inv(self._var) + J.T @ J / CORNER_PX ** 2)
+        self.shape = np.clip(self.shape + self._var @ (J.T @ r) / CORNER_PX ** 2, *LIMITS)
+        self._var = self._var + np.diag(DRIFT)
+        self.tags = tags_for(*self.shape)
 
     @staticmethod
     def _around(found, w, h):
@@ -111,7 +162,9 @@ class MarkerTracker:
         return (int(max(0, lo[0] - pad)), int(max(0, lo[1] - pad)),
                 int(min(w, hi[0] + pad)), int(min(h, hi[1] + pad)))
 
-    def _solve(self, obj, img):
+    def _solve(self, found, img):
+        """Meilleure pose et son écart en pixels, pour la forme actuelle de la planche."""
+        obj = np.concatenate([self.tags[i] for i in found])
         K, D = self.camera.K, self.camera.dist
         starts = []
         if self._last is not None:
@@ -120,11 +173,11 @@ class MarkerTracker:
             # Un seul marqueur : deux solutions possibles, départagées par la pose précédente.
             _, rv, tv, _ = cv2.solvePnPGeneric(obj, img, K, D, flags=cv2.SOLVEPNP_IPPE)
             if not starts:
-                return None  # ambigu : on attend de voir les deux marqueurs
+                return None, np.inf  # ambigu : on attend de voir les deux marqueurs
         else:
             _, rv, tv, _ = cv2.solvePnPGeneric(obj, img, K, D, flags=cv2.SOLVEPNP_SQPNP)
         starts += [(r.ravel(), t.ravel()) for r, t in zip(rv, tv)]
-        best = None
+        best, cost = (None, np.inf), np.inf
         for r, t in starts:
             r, t = cv2.solvePnPRefineLM(obj, img, K, D, np.array(r, float).reshape(3, 1),
                                         np.array(t, float).reshape(3, 1))
@@ -132,6 +185,6 @@ class MarkerTracker:
             jump = 0.0
             if len(obj) == 4:
                 jump = np.linalg.norm(Pose.from_rvec(r, t).R - self._last.R)
-            if t[2, 0] > 0 and err < MAX_REPROJ_PX and (best is None or err + jump < best[0]):
-                best = (err + jump, Pose.from_rvec(r, t))
-        return best[1] if best else None
+            if t[2, 0] > 0 and err + jump < cost:
+                best, cost = (Pose.from_rvec(r, t), err), err + jump
+        return best

@@ -28,8 +28,8 @@ while time.monotonic() - t0 < duration:
         last = now
         if learn is not None:
             learn += 1
-            send({"type": "learn", "count": learn, "total": 8})
-            if learn == 8:
+            send({"type": "learn", "count": learn, "total": 5})
+            if learn == 5:
                 learn = None
                 send({"type": "learn_done"})
         elif calib:
@@ -38,10 +38,11 @@ while time.monotonic() - t0 < duration:
             send({"type": "bang", "age": 0.005})
             send({"type": "shot", "valid": True, "x": pos[0], "y": pos[1], "age": 0.03,
                   "trace": [[h[0] - now, h[1], h[2]] for h in hist if now - h[0] < 1]})
-            send({"type": "noise", "similarity": 0.21})
+            send({"type": "noise", "why": "trop faible", "gap": -18})
     n += 1
     if n % 30 == 0:
-        send({"type": "status", "mode": "auto", "seen": {"marqueurs": True, "photo": False}, "mic": True, "learned": True,
+        send({"type": "status", "mode": "auto", "seen": {"marqueurs": True, "photo": False}, "mic": "Micro MacBook Pro",
+              "wireless": False, "sound_lost": 0, "speaker": None, "learned": True,
               "calibrated": ["marqueurs"], "fps": 60, "compute_ms": 7.2, "body": {
                   "epaule_g": [.6, .35, 1], "epaule_d": [.4, .35, 1], "coude_g": [.64, .5, 1], "coude_d": [.36, .5, 1],
                   "poignet_g": [.51, .47, 1], "poignet_d": [.49, .47, 1], "hanche_g": [.56, .72, 1], "hanche_d": [.44, .72, 1]}})
