@@ -16,6 +16,7 @@ OUT = Path(__file__).resolve().parents[2] / "game" / "assets"
 PEOPLE = ["male_adult_01", "male_adult_05", "male_adult_08", "male_adult_14", "male_adult_18",
           "female_adult_01", "female_adult_05", "female_adult_11"]
 PASSERS = ["male_adult_03", "male_adult_12", "male_business_02", "female_adult_09", "female_adult_14", "female_business_01"]
+PAINTED = ["male_adult_03"]      # ses mèches découpées ressemblent à des griffures : la chevelure peinte suffit
 
 
 def source(name):
@@ -36,7 +37,8 @@ def people(src):
                 continue
             img = Image.open(tga)
             if kind.startswith("opacity"):
-                img.resize((512, 512), Image.LANCZOS).save(dst / f"{kind}.png", optimize=True)
+                img = Image.new("RGBA", (8, 8)) if name in PAINTED else img.resize((512, 512), Image.LANCZOS)
+                img.save(dst / f"{kind}.png", optimize=True)
             else:
                 side = 512 if name in PASSERS and kind != "body_color" else 1024      # les passants restent à plus de 7 m
                 img.convert("RGB").resize((side, side), Image.LANCZOS).save(dst / f"{kind}.jpg", quality=88)
