@@ -130,8 +130,8 @@ le chronomètre compte jusqu'au dernier tir. La cible est à sa taille réelle v
 haute que l'écran, la vue s'élargit et la cible paraît plus loin : l'écran de préparation le dit.
 
 Déroulement, avec les ordres d'une épreuve IPSC : la consigne, « Chargez et tenez-vous prêt », « Êtes-vous prêt ? », « Attention », puis le
-bip, 1 à 4 s plus tard. Un instructeur les dit à voix haute ; « Voix de l'instructeur », dans Paramètres, le fait taire. Sur
-haut-parleurs, le micro n'écoute pas pendant qu'il parle : ses « t » passeraient pour des tirs. L'arme doit être hors de l'écran : si elle
+bip, 1 à 4 s plus tard. Un instructeur les dit à voix haute ; « Voix de l'instructeur », dans Paramètres, propose deux
+hommes, deux femmes ou le silence : chaque choix se fait entendre aussitôt. Sur haut-parleurs, le micro n'écoute pas pendant qu'il parle : ses « t » passeraient pour des tirs. L'arme doit être hors de l'écran : si elle
 y paraît ou tire avant le bip, c'est un faux départ et le passage recommence. Après les tirs, vous voyez la cible de près, chaque impact
 numéroté, puis les trous sont bouchés.
 

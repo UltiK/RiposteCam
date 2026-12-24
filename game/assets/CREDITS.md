@@ -52,7 +52,7 @@
   [Fabric 034](https://ambientcg.com/a/Fabric034) et [Rubber 004](https://ambientcg.com/a/Rubber004) d'ambientCG, CC0.
 - **Cible et bip** : la cible est dessinée ici d'après les cotes du règlement IPSC ; le bip est calculé d'après la note des chronomètres de
   tir du commerce.
-- **Voix de l'instructeur** : voix de synthèse inventée d'après une description, avec
+- **Voix des instructeurs** : voix de synthèse inventées d'après des descriptions, avec
   [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) (Apache 2.0). Personne n'est imité.
 - **Parking, ruelle et gare** : panoramas HDR de Greg Zaal, [Poly Haven](https://polyhaven.com), CC0 :
   [Parking Garage](https://polyhaven.com/a/parking_garage), [Cobblestone Street Night](https://polyhaven.com/a/cobblestone_street_night)

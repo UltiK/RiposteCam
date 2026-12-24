@@ -10,6 +10,9 @@ const AUDIBLE := 40.0          # %, leur volume minimal : l'exercice en dépend
 ## Ce que dit l'instructeur du stand de tir : les consignes de Chrono.ORDERS, puis les ordres.
 const LINES := ["tetes_torses", "cinq_torses", "deux_tirs", "torses_tete", "rechargement", "chargez", "pret", "attention", "etui",
 	"faux_depart", "cessez"]
+## Les instructeurs, dans assets/sons/voix, et leur nom dans les réglages ; "" : personne ne parle.
+const SPEAKERS := {"homme_b": "Homme B, chaleureux", "homme_c": "Homme C, posé", "femme_b": "Femme B, énergique", "femme_c": "Femme C, ferme",
+	"": "Aucune"}
 const TAIL := .7               # s, écho du stand à la fin de chaque phrase
 var live := false              # exercice en cours : le tir s'entend
 var place := "sous_sol"        # lieu de l'exercice, pour l'écho
@@ -17,7 +20,8 @@ var _mine: Array = []
 var _theirs: Array = []
 var _echo := {}
 var _cases := {}
-var _lines := {}
+var _lines := {}               # phrases de l'instructeur choisi
+var _speaker := ""
 var _beep: AudioStream = load("res://assets/sons/bip.ogg")
 var _last := {"tir": -1, "adverse": -1, "echo": -1, "douille": -1}      # clés fixes : deux fils y écrivent
 var _me := _voice()            # réservé au tireur : joué depuis le fil réseau de Tracker
@@ -40,8 +44,6 @@ func _ready() -> void:
 	for p in PLACES:
 		_echo[p] = load_set.call("echo_" + p, 2, "ogg")
 		_cases[p] = load_set.call("douille_" + p, 5, "ogg")
-	for line in LINES:
-		_lines[line] = load("res://assets/sons/voix_%s.ogg" % line)
 	_me.play()
 	_others.play()
 	Tracker.bang.connect(_drop_case)
@@ -68,8 +70,12 @@ func beep() -> float:
 
 ## L'instructeur parle. Renvoie la durée de la phrase ; nulle si sa voix est coupée.
 func say(line: String) -> float:
-	if not Session.voice:
+	if Session.voice == "":
 		return 0.0
+	if _speaker != Session.voice:
+		_speaker = Session.voice
+		for l in LINES:
+			_lines[l] = load("res://assets/sons/voix/%s/%s.ogg" % [_speaker, l])
 	_clearly(_lines[line], VOICE_DB)
 	if not Session.headphones:
 		warn("bang", _lines[line].get_length())      # aucun tir n'est attendu, et « têtes » ou « torses » passeraient parfois pour un
