@@ -5,7 +5,7 @@
 - **Détonations** : *The Free Firearm Sound Library* de Ben Jaszczak, Brian Nelson, Kevin Heras et Matthew Nanney
   (Still North Media), domaine public CC0 (`LICENCE-sons-CC0.txt`), depuis
   [ce miroir](https://github.com/buddingmonkey/FreeFirearmsSFXLibrary). Tirs réels de Walther PPQ 9 mm, deux micros
-  superposés, puis la culasse du même pistolet ; l'écho de chaque lieu est ajouté par calcul.
+  superposés et tassés, un grave ajouté par calcul, puis la culasse du même pistolet ; l'écho de chaque lieu est ajouté par calcul.
 - **Douilles** : freesound.org, CC0 : [Bouncing Shell Casings](https://freesound.org/s/318964/) de GryffDavid et
   [Bullet casings falling](https://freesound.org/s/834236/) de barryshamir.
 - **Ambiances, événements et musique** : enregistrements de freesound.org, tous CC0, retouchés et mélangés :

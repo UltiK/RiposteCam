@@ -264,9 +264,9 @@ func _apply() -> void:
 
 func _light(delta: float) -> void:
 	super(delta)
-	if _flash.visible != _lit:
+	if _flash.visible or _lit:
 		_lit = _flash.visible
-		target.glow(_flash.position, 7.0 if _lit else 0.0)
+		target.glow(_flash.position, _flash.light_energy / .12 if _lit else 0.0)
 
 # --- affichage ----------------------------------------------------------------------
 

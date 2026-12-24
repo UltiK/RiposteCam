@@ -70,12 +70,12 @@ func _open(fov: float, back: float, focus: Vector2) -> void:
 		magazine.may = _may_reload
 		add_child(magazine)
 	_flash.light_color = Color("ffca8a")
-	_flash.omni_range = 9.0
+	_flash.omni_range = 16.0
 	_flash.position = _decor.eye + Vector3(0.12, -0.12, -0.7)
 	_flash.visible = false
 	add_child(_flash)
 	_his.light_color = Color("ffd9a0")
-	_his.omni_range = 6.0
+	_his.omni_range = 11.0
 	_his.visible = false
 	add_child(_his)
 	add_child(_torch)
@@ -166,15 +166,20 @@ static func _part(item: String, hesitates: bool, dist: float, t: float) -> Dicti
 ## Lueurs, ombres et torche, à chaque image.
 func _light(delta: float) -> void:
 	var t := Tracker.now()
-	_flash.visible = t - _flash_at < 0.04
-	_decor.glow(0, _flash.position, 7.0 if _flash.visible else 0.0)
-	_his.visible = t - _his_at < 0.05
-	_decor.glow(1, _his.position, 5.0 if _his.visible else 0.0)
+	_glow(0, _flash, t - _flash_at)
+	_glow(1, _his, t - _his_at)
 	_decor.shade(_present())
 	var beat := Ambiance.beat()
 	if beat >= 0.0:
 		_decor.pulse(pow(1.0 - beat, 2.0))
 	_aim_torch(delta)
+
+## L'éclair d'un tir baigne le lieu, puis meurt en un dixième de seconde : l'œil garde le souvenir du flash.
+func _glow(place: int, lamp: OmniLight3D, age: float) -> void:
+	var u := exp(-maxf(age - .02, 0.0) / .035) if age >= 0.0 and age < .16 else 0.0
+	lamp.visible = u > 0.0
+	lamp.light_energy = _decor.flare * .12 * u
+	_decor.glow(place, lamp.position, _decor.flare * u * (1.0 if place == 0 else .7))
 
 ## « who » tire vers un point : flamme, fumée, recul et détonation.
 func _fire(who: Personnage, toward: Vector3) -> void:

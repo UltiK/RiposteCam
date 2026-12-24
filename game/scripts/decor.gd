@@ -8,6 +8,7 @@ var eye := Vector3(0, 1.6, 0)
 var least_fov := 0.0       # champ vertical minimal : au-dessous, la photo manque de finesse
 var most_width := 110.0    # champ horizontal maximal
 var night := false         # assez sombre pour une lampe torche
+var flare := 14.0          # force de l'éclair des tirs sur le lieu
 var crowd := {}            # réglages des passants (voir Passants) ; vide s'il n'y en a pas
 var ways: Array = []       # allées, du tireur vers le fond, finissant hors de vue : points (x, demi-largeur, z)
 var streets: Array = []    # rues qui partent sur les côtés, en partie cachées : dernier point tout à fait visible

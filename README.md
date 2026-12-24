@@ -151,6 +151,8 @@ Décision, Attaque au couteau et Mode immersif se jouent dans un sous-sol, un pa
   personnages passent derrière les piliers et font de l'ombre au sol, les balles perdues marquent les murs. Chaque lieu a son écho.
 - Chaque lieu a son ambiance : gouttes et tuyaux au sous-sol, portières et pneus au parking, chiens et sirènes dans la ruelle,
   annonces et trains à la gare, rires et musique devant la boîte. « Volume de l'ambiance », dans Paramètres, la règle à part ; 0 la coupe.
+  Une détonation la coupe net, comme dans un micro qui règle seul son niveau ; elle revient en deux secondes environ.
+- Chaque tir éclaire le lieu un dixième de seconde, bien plus la nuit que le jour.
 - Dans la ruelle, à la gare et devant la boîte, des passants marchent, attendent, téléphonent ou discutent derrière la personne à
   juger. Aux détonations, ils sursautent, puis s'enfuient ou s'accroupissent. Un tir perdu qui touche l'un d'eux compte comme une faute.
 - La nuit, la touche **T** allume ou éteint une lampe torche fixée sous le canon. Elle éclaire là où l'arme vise et s'éteint quand

@@ -31,6 +31,7 @@ func _voice() -> AudioStreamPlayer:
 	return p
 
 func _ready() -> void:
+	AudioServer.add_bus_effect(0, AudioEffectHardLimiter.new())      # un tir, son écho et l'ambiance ensemble ne saturent pas
 	_tx.set_dest_address("127.0.0.1", 5006)
 	var load_set := func(name: String, n: int, ext: String) -> Array:
 		return range(1, n + 1).map(func(i): return load("res://assets/sons/%s_%d.%s" % [name, i, ext]))

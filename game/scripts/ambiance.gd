@@ -1,6 +1,7 @@
 extends Node
 ## Ambiance du lieu : une boucle, des sons ponctuels au hasard, les sons d'événements et la musique (assets/sons).
-## Tout passe par ses propres bus, créés ici : celui des tirs reste direct. Après une détonation, l'ambiance s'efface une seconde.
+## Tout passe par ses propres bus, créés ici : celui des tirs reste direct. Une détonation coupe l'ambiance, comme dans un micro qui règle
+## son niveau tout seul : elle ne remonte que peu à peu. L'arme du joueur, elle, s'entend toujours.
 ## Sur haut-parleurs, le suivi est prévenu des bruits secs, et la musique reste étouffée : ses percussions sonnent comme des tirs.
 
 const PATH := "res://assets/sons/"
@@ -25,7 +26,13 @@ const SPEAKER_OPEN := .2           # sur haut-parleurs : musique coupée au-dess
 const SPOT_WAIT := Vector2(6, 25)  # s entre deux sons ponctuels
 const VOICES := 8                  # sons ponctuels et événements simultanés
 const NEAR := 2.0                  # m : plus près, un événement ne devient pas plus fort
-const STUN := -20.0                # dB au moment d'une détonation, puis remontée
+const LOUD := {"boite": .9}        # part du volume réglé, selon le lieu
+const QUIET := .5                  # partout ailleurs
+const CUES := 3.0                  # dB de plus pour les événements hors de la boîte : ils préviennent le joueur
+const OWN := ["vide", "recharge", "touche"]      # ce que le joueur fait ou subit : jamais coupé
+const MUTED := -50.0               # dB, dès la détonation
+const MUTE_FOR := .3               # s, puis remontée
+const RISE := 26.0                 # dB par seconde
 const BPM := 127.0                 # musique de la boîte de nuit
 const FIRST_BEAT := 0.0            # s
 const SILENT := -60.0
@@ -43,7 +50,8 @@ var _music := AudioStreamPlayer.new()
 var _open := 0.0                   # portes : 0 fermées, 1 ouvertes
 var _open_to := 0.0
 var _music_to := SILENT
-var _stun := 0.0                   # 1 : à l'instant de la détonation
+var _duck := 0.0                   # dB retirés par la dernière détonation
+var _hold := 0.0                   # s avant de remonter
 var _next_spot := 0.0
 var _last_spot := ""
 var _latency := 0.0
@@ -60,8 +68,10 @@ func _ready() -> void:
 		var files := [n, n + "_1", n + "_2"].map(func(f): return PATH + f + ".ogg")
 		_takes[n] = files.filter(func(f): return ResourceLoader.exists(f)).map(func(f): return load(f))
 	_add_bus("Ambiance", "Master")                  # réglage de l'utilisateur et sourdine après un tir
+	_add_bus("Arme", "Master")
 	_add_bus("Evenements", "Ambiance")
-	AudioServer.add_bus_effect(_bus.Evenements, _reverb)
+	for b in ["Arme", "Evenements"]:
+		AudioServer.add_bus_effect(_bus[b], _reverb)
 	_add_bus("Musique", "Ambiance")
 	_muffle.db = AudioEffectFilter.FILTER_12DB
 	AudioServer.add_bus_effect(_bus.Musique, _muffle)
@@ -125,7 +135,10 @@ func play(name: String, at := Vector3.INF, db := 0.0) -> void:
 		pan = clampf(at.x / maxf(d, NEAR), -.85, .85)
 		db -= 20.0 * log(maxf(d, NEAR) / NEAR) / log(10.0) * .6
 	_warn(name)
-	_emit(_takes[name].pick_random(), pan, db)
+	if name in OWN:
+		_emit(_takes[name].pick_random(), pan, db, "Arme")
+	else:
+		_emit(_takes[name].pick_random(), pan, db if LOUD.has(_place) else db + CUES)
 
 func _warn(name: String) -> void:
 	if Session.headphones or not SHARP.has(name):
@@ -137,7 +150,7 @@ func _warn(name: String) -> void:
 		for s in RELOAD_CLICKS:
 			get_tree().create_timer(s).timeout.connect(Sons.warn.bind("bang"))
 
-func _emit(stream: AudioStream, pan: float, db: float) -> void:
+func _emit(stream: AudioStream, pan: float, db: float, bus := "Evenements") -> void:
 	var i := 0
 	for k in VOICES:                                # la première voix libre, sinon la plus avancée
 		if not _voices[k].playing:
@@ -145,6 +158,7 @@ func _emit(stream: AudioStream, pan: float, db: float) -> void:
 			break
 		if _voices[k].get_playback_position() > _voices[i].get_playback_position():
 			i = k
+	AudioServer.set_bus_send(_bus["Voix%d" % i], bus)
 	_pan[i].pan = pan
 	_voices[i].stream = stream
 	_voices[i].volume_db = db
@@ -168,13 +182,22 @@ func beat() -> float:
 	var t := _music.get_playback_position() + AudioServer.get_time_since_last_mix() - _latency
 	return fposmod((t - FIRST_BEAT) * BPM / 60.0, 1.0)
 
-## Une détonation : l'ambiance et la musique s'effacent, puis remontent.
+## Une détonation : l'ambiance et la musique se coupent net, puis remontent.
 func stun() -> void:
-	_stun = 1.0
+	_duck = MUTED
+	_hold = MUTE_FOR
+	_level()
+
+func _level() -> void:
+	var own := linear_to_db(maxf(Session.ambience, .001) / 100.0)
+	AudioServer.set_bus_volume_db(_bus.Arme, own)
+	AudioServer.set_bus_volume_db(_bus.Ambiance, own + linear_to_db(LOUD.get(_place, QUIET)) + _duck)
 
 func _process(delta: float) -> void:
-	_stun = move_toward(_stun, 0.0, delta / 1.1)
-	AudioServer.set_bus_volume_db(_bus.Ambiance, linear_to_db(maxf(Session.ambience, .001) / 100.0) + STUN * _stun * _stun)
+	_hold = maxf(_hold - delta, 0.0)
+	if _hold <= 0.0:
+		_duck = move_toward(_duck, 0.0, RISE * delta)
+	_level()
 	for i in 2:
 		_fade(_loop[i], 0.0 if i == _on and _place != "" else SILENT, delta)
 	if _place == "":

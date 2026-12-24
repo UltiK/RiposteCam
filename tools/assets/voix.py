@@ -2,9 +2,10 @@
 
 Usage : python tools/assets/voix.py <dossier de travail>
 Le dossier contient deux modèles Qwen3-TTS (Apache 2.0) : modele/ (1.7B-VoiceDesign), qui invente la voix, et base/ (0.6B-Base), qui la garde
-d'un ordre à l'autre. Demande qwen-tts, soundfile, scipy et ffmpeg. Les prises restent dans le dossier : seules celles qui manquent sont
+d'un ordre à l'autre. Demande qwen-tts, soundfile, scipy et ffmpeg (librubberband). Les prises restent dans le dossier : seules celles qui manquent sont
 refaites, une dizaine de minutes sur 4 cœurs. D'une prise à l'autre, le ton change : écoutez-les, puis choisissez dans KEPT.
 """
+import subprocess
 import sys
 from pathlib import Path
 
@@ -23,6 +24,7 @@ SAID = {"chargez": "Chargez et tenez-vous prêt.", "pret": "Êtes-vous prêt ?",
         "etui": "Arme à l'étui.", "faux_depart": "Faux départ.", "cessez": "Cessez le tir."}
 ECHO = .4                  # niveau de l'écho du stand par rapport à la voix
 LEVEL = .16                # niveau de la voix
+DEEPER = .87, .95          # hauteur de la voix, puis taille de la gorge, par rapport aux prises : un peu plus grave
 KEPT = {"chargez": 2, "attention": 2, "deux_tirs": 2, "torses_tete": 2, "faux_depart": 2, "cessez": 2, "cinq_torses": 3}      # sinon, la 1
 
 
@@ -52,9 +54,9 @@ def say(work, seed):
         sf.write(work / str(seed) / f"{key}.wav", x, rate)
 
 
-def alone(x, rate):
-    """La phrase sans le silence qui l'entoure, à la cadence du jeu."""
-    x = sosfiltfilt(butter(2, 80, "high", fs=RATE, output="sos"), resample_poly(x, RATE, rate))
+def alone(x):
+    """La phrase sans le silence qui l'entoure."""
+    x = sosfiltfilt(butter(2, 80, "high", fs=RATE, output="sos"), x)
     level = np.sqrt(np.convolve(x ** 2, np.ones(960) / 960, "same"))
     on = np.flatnonzero(level > level.max() * 10 ** (-36 / 20))
     x = x[max(on[0] - int(.02 * RATE), 0):on[-1] + int(.06 * RATE)].copy()
@@ -62,6 +64,16 @@ def alone(x, rate):
     x[:n] *= np.linspace(0, 1, n)
     x[-n:] *= np.linspace(1, 0, n)
     return x
+
+
+def deeper(x):
+    """Voix plus grave, au même débit. La gorge change moins que la note : sinon, on entend un ralenti."""
+    pitch, throat = DEEPER
+    steps = f"rubberband=pitch={throat}:formant=shifted:pitchq=quality,rubberband=pitch={pitch / throat}:formant=preserved:pitchq=quality"
+    raw = ["-f", "f32le", "-ar", str(RATE), "-ac", "1"]
+    out = subprocess.run(["ffmpeg", "-v", "error", *raw, "-i", "-", "-af", steps, *raw, "-"], input=np.pad(x, (0, RATE // 4)).astype("<f4").tobytes(),
+                         capture_output=True, check=True).stdout
+    return np.frombuffer(out, "<f4").astype(float)
 
 
 def placed(x, rng):
@@ -85,7 +97,7 @@ def main(work):
             say(work, s)
     for i, key in enumerate(SAID):
         x, rate = sf.read(work / str(KEPT.get(key, 1)) / f"{key}.wav")
-        save(placed(alone(x, rate), np.random.default_rng(i)), OUT / f"voix_{key}.ogg", 4)
+        save(placed(alone(deeper(resample_poly(x, RATE, rate))), np.random.default_rng(i)), OUT / f"voix_{key}.ogg", 4)
 
 
 if __name__ == "__main__":

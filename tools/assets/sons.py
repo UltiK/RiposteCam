@@ -65,10 +65,10 @@ def rms(x):
     return np.sqrt((x ** 2).mean())
 
 
-def dry(x):
+def dry(x, hold=.07, fade=.055):
     """Le coup sans l'écho du lieu d'enregistrement : la traîne d'origine s'éteint en un quart de seconde."""
     t = np.arange(int(.45 * RATE)) / RATE
-    y = x[:len(t)] * np.exp(-np.maximum(t - .07, 0) / .055)[:, None]
+    y = x[:len(t)] * np.exp(-np.maximum(t - hold, 0) / fade)[:, None]
     y[:24] *= np.linspace(0, 1, 24)[:, None]
     return y
 
@@ -76,6 +76,26 @@ def dry(x):
 def squash(x, drive):
     """Compression douce de l'attaque, pour garder l'ampleur sans écrêter."""
     return np.tanh(drive * x / np.abs(x).max()) / np.tanh(drive)
+
+
+def blast(x, push):
+    """Le coup tel qu'un micro proche le subit : le souffle reste au plafond une soixantaine de millisecondes, l'attaque claque, la poitrine
+    encaisse. push : force du tassement."""
+    t = np.arange(len(x)) / RATE
+    env = np.sqrt(np.convolve((x ** 2).mean(1), np.hanning(480) / 240, "same")) + 1e-4
+    y = x * np.minimum((env / env.max()) ** -push, 14)[:, None]                    # tassement : remonte le corps du coup sous son attaque
+    thump = np.sin(2 * np.pi * (52 * t + 95 * .035 * (1 - np.exp(-t / .035)))) * np.minimum(t / .002, 1) * np.exp(-t / .060)
+    y = y / np.abs(y).max() + (.20 * thump)[:, None] + .20 * band(y, 110, 420) / np.abs(y).max()
+    crack = np.exp(-t / .006)[:, None] * sosfiltfilt(butter(2, 2500, "high", fs=RATE, output="sos"), x, axis=0)
+    y += .6 * crack / np.abs(crack).max()
+    y -= .5 * band(y, 38, 130, 1)                                                   # le grave seul mangerait la place du claquement
+    return squash(sosfilt(butter(2, 38, "high", fs=RATE, output="sos"), y, axis=0), 5)
+
+
+def hush(x, after, gain):
+    """Baisse l'aigu de la traîne, sans toucher au corps du coup : sur haut-parleurs, c'est là que le micro guette le tir suivant."""
+    t = np.arange(len(x)) / RATE
+    return x - ((1 - gain) * np.clip((t - after) / .03, 0, 1))[:, None] * sosfiltfilt(butter(2, 1300, "high", fs=RATE, output="sos"), x, axis=0)
 
 
 def slide(src, take, t):
@@ -177,13 +197,13 @@ def main(library, cases, only):
     shots = []
     for n, (p, q) in enumerate(pairs):
         p, q = p / np.abs(p).max(), q / np.abs(q).max()
-        near = squash((p + .7 * q + .8 * sosfilt(low, p, axis=0))[int(.019 * RATE):], 3.5)
-        shots.append(dry(near))
+        near = blast((p + .7 * q + .8 * sosfilt(low, p, axis=0))[int(.019 * RATE):], .5)
+        shots.append(hush(dry(near, .10, .075), .10, .3))
         if only:
             continue
         mine = with_slide(shots[-1], *slide(src, *SLIDES[n]))
-        save(.86 * mine / np.abs(mine).max(), OUT / f"tir_{n + 1}.wav")
-        far = dry(squash(sosfilt(distant, q, axis=0)[int(.019 * RATE):], 2.0))
+        save(.95 * mine / np.abs(mine).max(), OUT / f"tir_{n + 1}.wav")
+        far = dry(blast(sosfilt(distant, q, axis=0)[int(.019 * RATE):], .3), .08, .06)
         save(.70 * far / np.abs(far).max(), OUT / f"tir_adverse_{n + 1}.wav")
     y = beep()
     save(.5 * y / np.abs(y).max(), OUT / "bip.ogg")
@@ -192,7 +212,7 @@ def main(library, cases, only):
         if only and place not in only:
             continue
         for k in (0, 1):
-            save(.86 * tail(shots[2 * k], p, np.random.default_rng(10 * i + k)), OUT / f"echo_{place}_{k + 1}.ogg")
+            save(hush(.86 * tail(shots[2 * k], p, np.random.default_rng(10 * i + k)), .02, .3), OUT / f"echo_{place}_{k + 1}.ogg")
         for k, x in enumerate(drops):
             n = int(1.7 * RATE)
             q = dict(p, length=1.7, wet=.25 * p["wet"], rt=[min(r, 1.6) for r in p["rt"]])

@@ -77,6 +77,7 @@ func _init(place: String) -> void:
 	most_width = 98.0
 	var l: Dictionary = LIGHTS[place]
 	night = l.night
+	flare = l.get("flare", 14.0 if night else 6.0)
 	_expo = l.expo
 	_left = l.get("left", -INF)
 	_right = l.get("right", INF)
