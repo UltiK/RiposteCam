@@ -2,14 +2,21 @@ extends Node
 ## Détonations enregistrées (assets/sons) : le coup et la culasse, l'écho du lieu, puis la douille qui retombe.
 ## Sur haut-parleurs, le suivi est prévenu de la détonation et de la douille, pour que le micro ne les prenne pas pour un tir.
 
-const PLACES := ["sous_sol", "ruelle", "parking", "gare", "boite"]
+const PLACES := ["sous_sol", "ruelle", "parking", "gare", "boite", "stand"]
 const CASE_DB := -7.0
+const AUDIBLE := 25.0          # %, volume minimal du bip et de l'instructeur : l'exercice en dépend
+## Ce que dit l'instructeur du stand de tir : les consignes de Chrono.ORDERS, puis les ordres.
+const LINES := ["tetes_torses", "cinq_torses", "deux_tirs", "torses_tete", "rechargement", "chargez", "pret", "attention", "etui",
+	"faux_depart", "cessez"]
+const TAIL := .7               # s, écho du stand à la fin de chaque phrase
 var live := false              # exercice en cours : le tir s'entend
 var place := "sous_sol"        # lieu de l'exercice, pour l'écho
 var _mine: Array = []
 var _theirs: Array = []
 var _echo := {}
 var _cases := {}
+var _lines := {}
+var _beep: AudioStream = load("res://assets/sons/bip.ogg")
 var _last := {"tir": -1, "adverse": -1, "echo": -1, "douille": -1}      # clés fixes : deux fils y écrivent
 var _me := _voice()            # réservé au tireur : joué depuis le fil réseau de Tracker
 var _others := _voice()
@@ -30,6 +37,8 @@ func _ready() -> void:
 	for p in PLACES:
 		_echo[p] = load_set.call("echo_" + p, 2, "ogg")
 		_cases[p] = load_set.call("douille_" + p, 5, "ogg")
+	for line in LINES:
+		_lines[line] = load("res://assets/sons/voix_%s.ogg" % line)
 	_me.play()
 	_others.play()
 	Tracker.bang.connect(_drop_case)
@@ -42,9 +51,30 @@ func enemy_shot() -> void:
 	Ambiance.stun()
 	_bang(_others, "adverse", _theirs, -2.0)
 
-## Prévient le suivi d'un bruit que vont jouer les haut-parleurs : « bang » ou « case » (voir Engine.listening).
-func warn(kind: String) -> void:
-	_tx.put_packet(('{"cmd": "%s"}' % kind).to_utf8_buffer())
+## Le bip du chronomètre. Renvoie l'instant où il s'entend, à l'horloge du jeu.
+func beep() -> float:
+	if not Session.headphones:
+		warn("bang")
+		get_tree().create_timer(.15).timeout.connect(warn.bind("bang"))      # il dure 0,3 s
+	_clearly(_beep)
+	return Tracker.now() + AudioServer.get_time_to_next_mix() + AudioServer.get_output_latency()
+
+## L'instructeur parle. Renvoie la durée de la phrase ; nulle si sa voix est coupée.
+func say(line: String) -> float:
+	if not Session.voice:
+		return 0.0
+	_clearly(_lines[line])
+	if not Session.headphones:
+		warn("bang", _lines[line].get_length())      # aucun tir n'est attendu, et « têtes » ou « torses » passeraient parfois pour un
+	return _lines[line].get_length() - TAIL
+
+func _clearly(what: AudioStream) -> void:
+	(_others.get_stream_playback() as AudioStreamPlaybackPolyphonic).play_stream(what, 0.0, linear_to_db(maxf(Session.volume, AUDIBLE) / 100.0))
+
+## Prévient le suivi d'un bruit que vont jouer les haut-parleurs : « bang », le micro est alors sourd, ou « case » (voir Engine.listening).
+## lasts : durée d'un « bang » plus long qu'une détonation, en s.
+func warn(kind: String, lasts := 0.0) -> void:
+	_tx.put_packet(('{"cmd": "%s", "for": %.2f}' % [kind, lasts]).to_utf8_buffer())
 
 func _bang(voice: AudioStreamPlayer, kind: String, takes: Array, db: float) -> void:
 	if Session.volume <= 0.0:

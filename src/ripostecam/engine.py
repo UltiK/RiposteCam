@@ -37,7 +37,7 @@ class Engine:
             self.cal[name] = Calibration.from_dict(d) if d else default_calibration(cfg.screen_h_m)
         self.on_click_model = lambda model: None
         self.use_mic("")
-        self._bang = self._case = -1e9       # sons joués par les haut-parleurs du stand
+        self._bang = self._bang_end = self._case = -1e9       # sons joués par les haut-parleurs du stand
         self._aimed = -1e9           # dernière image où l'arme vise l'écran, ou presque
         self._seen_until = -1e9      # heure de la dernière image traitée, arme visible ou non
         self.aim = AimHistory()
@@ -107,7 +107,7 @@ class Engine:
 
     def listening(self, t):
         """Ce que le micro doit prendre pour un tir à l'instant t (voir ClickDetector). Appelé depuis le fil audio."""
-        if self._bang - BANG_LATE <= t < self._bang + BANG_GUARD:
+        if self._bang - BANG_LATE <= t < self._bang_end:
             return "rien"
         if self._learning is not None:
             return "tout"
@@ -204,8 +204,9 @@ class Engine:
             self.aim = AimHistory()
         elif cmd == "sensitivity" and m["value"] in ("basse", "normale", "haute"):
             self.cfg.sensitivity = m["value"]
-        elif cmd == "bang":
+        elif cmd == "bang":      # détonation, ou instructeur qui parle : durée dans « for »
             self._bang = time.monotonic()
+            self._bang_end = max(self._bang_end, self._bang + (m.get("for") or BANG_GUARD))
         elif cmd == "case":
             self._case = time.monotonic()
         elif cmd == "learn":

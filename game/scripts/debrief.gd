@@ -9,6 +9,7 @@ var r := {}
 var verdict := []          # ce que la séance donne pour le niveau : phrase et couleur
 
 func _ready() -> void:
+	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	r = Session.last
 	if r.is_empty():
 		return
@@ -73,6 +74,8 @@ func _draw() -> void:
 		_watch()
 	elif r.mode == "survie":
 		_survival()
+	elif r.mode == "chrono":
+		_timed()
 	else:
 		_decision()
 	text(("Échap : menu" if r.is_empty() else "Entrée : valider     Échap : menu") + ("     Séance avec laser" if r.get("laser", false) else ""), Vector2(120, size.y - 50), 24, MUTED)
@@ -98,11 +101,11 @@ func _precision() -> void:
 	var g := Stats.group_stats(pts)
 	pulls.sort()
 	_rows([["Score", "%d / %d" % [sum, pts.size() * 10]],
-		["Groupement (écart maximal)", "%.1f cm" % g.spread],
-		["Rayon moyen", "%.1f cm" % g.mean_radius],
-		["Décalage du groupement", "%.1f cm %s" % [absf(g.center.x), "à droite" if g.center.x > 0 else "à gauche"]],
-		["", "%.1f cm %s" % [absf(g.center.y), "en bas" if g.center.y > 0 else "en haut"]],
-		["Bougé 200 ms avant départ", "%.1f cm (médiane)" % pulls[pulls.size() / 2] if pulls.size() else "non mesuré"]])
+		["Groupement (écart maximal)", num(g.spread, 1) + " cm"],
+		["Rayon moyen", num(g.mean_radius, 1) + " cm"],
+		["Décalage du groupement", "%s cm %s" % [num(absf(g.center.x), 1), "à droite" if g.center.x > 0 else "à gauche"]],
+		["", "%s cm %s" % [num(absf(g.center.y), 1), "en bas" if g.center.y > 0 else "en haut"]],
+		["Bougé 200 ms avant départ", "%s cm (médiane)" % num(pulls[pulls.size() / 2], 1) if pulls.size() else "non mesuré"]])
 	var c := Vector2(size.x * .76, size.y * .5)
 	var far := 27.0
 	for p in pts:
@@ -127,7 +130,7 @@ func _precision() -> void:
 static func _median(a: Array) -> String:
 	a = a.filter(func(x): return x != null)      # une menace très lointaine n'a pas de temps de réaction
 	a.sort()
-	return "%.2f s" % a[a.size() / 2] if a.size() else "aucune"
+	return num(a[a.size() / 2]) + " s" if a.size() else "aucune"
 
 ## Ce qui a arrêté la menace : l'endroit s'il a suffi, sinon les impacts au thorax qu'il fallait.
 static func _cause(x: Dictionary) -> String:
@@ -208,7 +211,7 @@ func _table(said: Dictionary) -> void:
 		text(what, Vector2(1290, y), 26, GOOD if ok else BAD)
 		if x.outcome == "touchée":
 			text(_cause(x), Vector2(1450, y), 24, MUTED)
-			text("%.2f s" % x.stop_s, Vector2(1670, y), 26)
+			text(num(x.stop_s) + " s", Vector2(1670, y), 26)
 		if r.mode == "assaut" and x.threat:
 			text("%d m" % roundi(x.distance_m), Vector2(1780, y), 26, MUTED)
 		y += 50
@@ -251,12 +254,61 @@ func _watch() -> void:
 static func _told(x: Dictionary) -> String:
 	var r := []
 	if x.outcome == "touchée" and x.stop_s != null:
-		r.append("%.2f s" % x.stop_s)
+		r.append(num(x.stop_s) + " s")
 	if x.taken > 0:
 		r.append("%d reçu%s" % [x.taken, "s" if x.taken > 1 else ""])
 	if x.victims > 0:
 		r.append("%d victime%s" % [x.victims, "s" if x.victims > 1 else ""])
 	return ", ".join(PackedStringArray(r))
+
+## Tir chronométré : chaque passage, et tous les impacts sur la même cible.
+func _timed() -> void:
+	text("Tir chronométré à %d m" % int(r.range_m), Vector2(120, 150), 56)
+	var first := []
+	var splits := []
+	var reloads := []
+	var best := 0.0
+	var zones := {"A": 0, "C": 0, "D": 0, "": 0, "?": 0}
+	for p in r.passes:
+		first.append(p.first_s)
+		reloads.append(p.reload_s)
+		best = maxf(best, p.factor)
+		for i in p.shots.size():
+			zones[p.shots[i].zone] += 1
+			if i > 0 and i not in p.loads.map(func(n): return int(n)):
+				splits.append(p.shots[i].t - p.shots[i - 1].t)
+	var quick: Array = first.filter(func(x): return x != null)
+	var sum := func(key: String) -> int: return r.passes.reduce(func(a, p): return a + int(p[key]), 0)
+	_rows([["Passages sans faute", "%d / %d" % [r.passes.filter(func(p): return p.faults.is_empty()).size(), r.passes.size()]],
+		["Premier tir (médiane)", _median(first)],
+		["Premier tir, le plus rapide", num(quick.min()) + " s" if quick else "aucun"],
+		["Entre deux tirs (médiane)", _median(splits)],
+		["Points", "%d / %d" % [sum.call("points"), sum.call("most")]],
+		["Impacts A, C, D", "%d, %d, %d" % [zones.A, zones.C, zones.D]],
+		["Manqués", str(zones[""])],
+		["Meilleur facteur", num(best)],
+		["Faux départs", str(sum.call("false_starts"))]] + ([["Rechargement (médiane)", _median(reloads)]] if r.counted else [])
+		+ ([["Tirs non vus par la caméra", str(zones["?"])]] if zones["?"] else []))
+	for c in [["Consigne", 880, 0], ["1er tir", 1200, 1], ["Temps", 1300, 1], ["Points", 1400, 1], ["Facteur", 1510, 1]]:
+		text(c[0], Vector2(c[1], 212), 24, MUTED, HORIZONTAL_ALIGNMENT_RIGHT if c[2] else HORIZONTAL_ALIGNMENT_LEFT, 100 if c[2] else -1)
+	var y := 256.0
+	for i in r.passes.size():
+		var p: Dictionary = r.passes[i]
+		text(str(i + 1), Vector2(800, y), 26, MUTED, HORIZONTAL_ALIGNMENT_RIGHT, 50)
+		text(Chrono.ORDERS[p.order].name, Vector2(880, y), 26, INK if p.faults.is_empty() else BAD)
+		for c in [[num(p.first_s) if p.first_s != null else "aucun", 1200], [num(p.total_s) if p.total_s != null else "", 1300],
+				["%d / %d" % [p.points, p.most], 1400], [num(p.factor), 1510]]:
+			text(c[0], Vector2(c[1], y), 26, GOOD if p.record and c[1] == 1510 else INK, HORIZONTAL_ALIGNMENT_RIGHT, 100)
+		y += minf(48.0, 600.0 / r.passes.size())
+	var k := .34
+	var at := Vector2(1640, 190)
+	Cible.draw_flat(self, at, k)
+	for p in r.passes:
+		for s in p.shots:
+			if s.x != null:
+				draw_circle((at + Vector2(s.x, s.y) * k).clamp(at - Vector2(16, 16), at + Cible.SIZE * k + Vector2(16, 16)), 5.5, BAD, true, -1.0, true)
+	text("Facteur : points divisés par le temps. À 7 m, un premier tir en 1,75 s est dans la moyenne ; 1 s est le fait d'un tireur confirmé.",
+		Vector2(120, 868), 24, MUTED)
 
 func _survival() -> void:
 	text("Survie", Vector2(120, 150), 56)

@@ -1,18 +1,19 @@
 extends ScreenBase
-## Avant un exercice en 3D : choix du lieu et, s'il y en a, du niveau. Les choix sont gardés pour la fois suivante. Survie n'a qu'un lieu :
-## l'écran en donne les règles.
+## Avant un exercice en 3D : choix du lieu et, s'il y en a, du niveau. Les choix sont gardés pour la fois suivante. Survie et le tir
+## chronométré n'ont qu'un lieu : l'écran en donne les règles.
 
-const TITLES := {"decision": "Décision", "assaut": "Attaque au couteau", "immersion": "Mode immersif", "survie": "Survie"}
+const TITLES := {"chrono": "Tir chronométré", "decision": "Décision", "assaut": "Attaque au couteau", "immersion": "Mode immersif", "survie": "Survie"}
+const OUTPUTS := {false: "Haut-parleurs", true: "Casque"}
 var exercise := "decision"
 var levels := {}           # niveaux de l'exercice ; vide s'il n'en a pas
 
 func _ready() -> void:
 	exercise = get_meta("args", {}).get("exercise", exercise)
 	levels = {"assaut": Assaut.LEVELS, "immersion": Immersion.LEVELS}.get(exercise, {})
-	if exercise == "survie":
-		_explain()
-	else:
-		_choose()
+	match exercise:
+		"survie": _explain()
+		"chrono": _set_up()
+		_: _choose()
 	var start := Button.new()
 	start.text = "Commencer"
 	start.position = Vector2(120, 900)
@@ -24,36 +25,67 @@ func _ready() -> void:
 	start.grab_focus()
 
 func _explain() -> void:
-	var view := TextureRect.new()
-	view.texture = load("res://assets/decors/boite/vignette.jpg")
-	view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	view.position = Vector2(120, 230)
-	view.size = Vector2(693, 390)
-	add_child(view)
-	var said := [["Vagues", "Des agresseurs surgissent parmi les fêtards, de plus en plus nombreux."],
+	_picture("boite", Rect2(120, 230, 693, 390))
+	_rules([["Vagues", "Des agresseurs surgissent parmi les fêtards, de plus en plus nombreux."],
 		["Vies", "%d au départ, une regagnée toutes les deux vagues." % Survie.LIVES],
 		["Chargeur", "%d coups. Pour recharger, sortez l'arme de l'écran ; à la souris, clic droit ou R." % Chargeur.FULL],
 		["Points", "%d par agresseur arrêté, plus pour la tête et la vitesse. Civil touché : %d." % [Survie.STOPPED, Survie.CIVILIAN]],
 		["Série", "Tous les %d arrêts d'affilée, le multiplicateur monte, jusqu'à × %d. Un coup reçu l'annule." % [Survie.CHAIN, Survie.TOP]],
-		["Son", "Le mieux est un casque filaire. Sur haut-parleurs, la musique est étouffée, et un tir parti pendant une détonation adverse peut se perdre."]]
-	var outputs := {false: "Haut-parleurs", true: "Casque"}
-	var cards := _row(660, Vector2(333, 78), outputs, Session.headphones, func(on): Session.headphones = on)
-	for on in cards:
-		cards[on].text = outputs[on]
-		cards[on].add_theme_font_size_override("font_size", 28)
+		["Son", "Le mieux est un casque filaire. Sur haut-parleurs, la musique est étouffée, et un tir parti pendant une détonation adverse peut se perdre."]],
+		Vector2(870, 222), 740, 30)
+	_named(Vector2(120, 660), Vector2(333, 78), OUTPUTS, Session.headphones, func(on): Session.headphones = on)
+
+## Tir chronométré : consigne, distance, nombre de passages, cartouches, son.
+func _set_up() -> void:
+	_picture("stand", Rect2(1200, 200, 600, 338))
+	_rules([["Départ", "Arme à l'étui, ou canon baissé si les marqueurs gênent. Le bip vient 1 à 4 s après « Attention »."],
+		["Points", "A : 5, C : 3, D : 1. Impact manquant, tir de trop ou rechargement oublié : -%d." % Cible.PENALTY],
+		["Facteur", "Points divisés par le temps du dernier tir."],
+		["Recharger", "Sortez l'arme de l'écran, le temps de changer de chargeur ; à la souris, clic droit ou R."],
+		["Son", "Deux tirs à moins de 0,2 s n'en font qu'un ; 0,15 s au casque filaire."]],
+		Vector2(1200, 566), 436, 24)
+	var orders := {}
+	for k in Chrono.ORDERS:
+		orders[k] = Chrono.ORDERS[k].name.replace("rechargez, ", "rechargez,\n")
+	orders["hasard"] = "Au hasard"
+	var cards := _named(Vector2(120, 236), Vector2(320, 104), orders, Session.order, func(k): Session.order = k, 3)
+	var ranges := {}
+	for d in Chrono.RANGES:
+		ranges[d] = "%d m" % d
+	_named(Vector2(120, 524), Vector2(184, 70), ranges, Session.range_m, func(d): Session.range_m = d)
+	_named(Vector2(120, 658), Vector2(140, 70), {5: "5", 10: "10", 20: "20"}, Session.passes, func(n): Session.passes = n)
+	var reload := func(on: bool) -> void:
+		Session.reload = on
+		cards.rechargement.disabled = not on
+		if not on and Session.order == "rechargement":
+			cards.hasard.button_pressed = true
+	_named(Vector2(620, 658), Vector2(240, 70), {false: "Illimitées", true: "%d par chargeur" % Chargeur.FULL}, Session.reload, reload)
+	reload.call(Session.reload)
+	_named(Vector2(120, 792), Vector2(320, 70), OUTPUTS, Session.headphones, func(on): Session.headphones = on)
+
+func _picture(where: String, r: Rect2) -> void:
+	var view := TextureRect.new()
+	view.texture = load("res://assets/decors/%s/vignette.jpg" % where)
+	view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	view.position = r.position
+	view.size = r.size
+	add_child(view)
+
+## Règles en deux colonnes : titre, explication large de « width ».
+func _rules(said: Array, at: Vector2, width: float, font_size: int) -> void:
 	var table := GridContainer.new()
 	table.columns = 2
-	table.position = Vector2(870, 222)
-	table.add_theme_constant_override("h_separation", 30)
-	table.add_theme_constant_override("v_separation", 18)
+	table.position = at
+	table.add_theme_constant_override("h_separation", font_size)
+	table.add_theme_constant_override("v_separation", font_size / 2 + 3)
 	add_child(table)
 	for r in said:
 		for i in 2:
 			var l := Label.new()
 			l.text = r[i]
-			l.add_theme_font_size_override("font_size", 30 - 2 * i)
+			l.add_theme_font_size_override("font_size", font_size - 2 * i)
 			l.add_theme_color_override("font_color", INK if i else ACCENT)
-			l.custom_minimum_size.x = 740 if i else 150
+			l.custom_minimum_size.x = width if i else font_size * 5.0
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if i else TextServer.AUTOWRAP_OFF
 			l.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 			l.size_flags_vertical = SIZE_SHRINK_BEGIN
@@ -61,7 +93,7 @@ func _explain() -> void:
 
 func _choose() -> void:
 	var n := Decor.PLACES.size()
-	var places := _row(290, Vector2((1680 - 26 * (n - 1)) / n, 270), Decor.PLACES, Session.place, func(p): Session.place = p)
+	var places := _row(Vector2(120, 290), Vector2((1680 - 26 * (n - 1)) / n, 270), Decor.PLACES, Session.place, func(p): Session.place = p)
 	for p in places:
 		var b: Button = places[p]
 		b.text = Decor.PLACES[p]
@@ -71,15 +103,26 @@ func _choose() -> void:
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		b.add_theme_font_size_override("font_size", 24)
 	if levels:
-		var cards := _row(670, Vector2(542, 200), levels, Session.level, func(l): Session.level = l)
+		var cards := _row(Vector2(120, 670), Vector2(542, 200), levels, Session.level, func(l): Session.level = l)
 		for l in cards:
 			_describe(cards[l], levels[l])
 
+## Cartes qui portent simplement le nom de leur choix.
+func _named(at: Vector2, card: Vector2, names: Dictionary, chosen: Variant, choose: Callable, columns := 9) -> Dictionary:
+	var cards := _row(at, card, names, chosen, choose, columns)
+	for k in names:
+		cards[k].text = names[k]
+		cards[k].autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cards[k].add_theme_font_size_override("font_size", 26)
+	return cards
+
 ## Rangée de cartes, une par clé, dont une seule reste choisie. Renvoie clé -> bouton.
-func _row(y: float, card: Vector2, keys: Dictionary, chosen: Variant, choose: Callable) -> Dictionary:
-	var row := HBoxContainer.new()
-	row.position = Vector2(120, y)
-	row.add_theme_constant_override("separation", 26)
+func _row(at: Vector2, card: Vector2, keys: Dictionary, chosen: Variant, choose: Callable, columns := 9) -> Dictionary:
+	var row := GridContainer.new()
+	row.columns = columns
+	row.position = at
+	row.add_theme_constant_override("h_separation", 26 if columns == 9 else 20)
+	row.add_theme_constant_override("v_separation", 20)
 	add_child(row)
 	var group := ButtonGroup.new()
 	var cards := {}
@@ -112,11 +155,21 @@ func _describe(card: Button, level: Dictionary) -> void:
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), BG)
 	text(TITLES[exercise], Vector2(120, 150), 64)
-	if exercise == "survie":
-		if Session.record > 0:
-			text("Record : %s points" % Survie.spaced(Session.record), Vector2(700, 962), 40, GOOD)
-	else:
-		text("Lieu", Vector2(120, 250), 34, MUTED)
+	match exercise:
+		"survie":
+			if Session.record > 0:
+				text("Record : %s points" % Survie.spaced(Session.record), Vector2(700, 962), 40, GOOD)
+		"chrono":
+			for l in [["Consigne", 120, 220], ["Distance de la cible", 120, 508], ["Passages", 120, 642], ["Cartouches", 620, 642], ["Son du jeu", 120, 776]]:
+				text(l[0], Vector2(l[1], l[2]), 28, MUTED)
+			var seems := Session.range_m * tan(deg_to_rad(Chrono.field(Session.range_m) / 2)) / tan(deg_to_rad(Stand3D.real_fov() / 2))
+			if roundi(seems) > Session.range_m:
+				text("plus haute que votre écran : elle paraîtra à %d m environ" % roundi(seems), Vector2(424, 508), 24, MUTED)
+			var best: float = Session.bests.get("%s %d" % [Session.order, Session.range_m], 0.0)
+			if best > 0.0:
+				text("Meilleur facteur : " + num(best), Vector2(700, 962), 36, GOOD)
+		_:
+			text("Lieu", Vector2(120, 250), 34, MUTED)
 	if levels:
 		text("Niveau", Vector2(120, 640), 34, MUTED)
-	text("L : laser     T : lampe torche, dans les lieux sombres     Échap : menu", Vector2(120, size.y - 40), 24, MUTED)
+	text("L : laser     " + ("" if exercise == "chrono" else "T : lampe torche, dans les lieux sombres     ") + "Échap : menu", Vector2(120, size.y - 40), 24, MUTED)

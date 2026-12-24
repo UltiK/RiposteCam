@@ -11,6 +11,11 @@ uniform sampler2D photo : filter_linear_mipmap_anisotropic, repeat_disable;     
 uniform sampler2D light_map : filter_linear, repeat_disable;       // rouge : lumière du lieu ; vert : clarté de la matière ; bleu : vitres du club
 uniform sampler2D relief : filter_linear, repeat_disable;          // distance à l'œil, en mètres
 uniform sampler2D normals : filter_linear, repeat_disable;
+uniform sampler2D near_photo : filter_linear_mipmap_anisotropic, repeat_disable;     // milieu de la photo, plus fin
+uniform vec4 near_span = vec4(0.0);     // son étendue ; largeur nulle s'il n'y en a pas
+uniform sampler2D block_photo : filter_linear_mipmap_anisotropic, repeat_disable;    // stand de tir : le bloc et sa cible
+uniform vec4 block_span = vec4(0.0);
+uniform float block_foot = 0.4;         // sol visible sous son socle, en degrés
 uniform vec3 eye;
 uniform vec3 tint;                  // couleur de la lumière du lieu
 uniform float expo;
@@ -46,9 +51,25 @@ vec3 coded(vec3 c) {
 	return mix(1.055 * pow(max(c, vec3(1e-6)), vec3(1.0 / 2.4)) - 0.055, c * 12.92, lessThan(c, vec3(0.0031308)));
 }
 
+vec2 angles(vec3 d) {
+	return degrees(vec2(atan(d.x, -d.z), atan(d.y, length(d.xz))));
+}
+
 vec2 place(vec3 d) {
-	vec2 a = degrees(vec2(atan(d.x, -d.z), atan(d.y, length(d.xz))));
+	vec2 a = angles(d);
 	return vec2(a.x - span.x, span.y - a.y) / span.zw;
+}
+
+// Remplace la photo par une image plus fine là où il y en a une, en fondu sur ses bords. foot : largeur du fondu en bas ;
+// a : cap et hauteur du pixel ; en degrés.
+vec3 finer(vec3 c, sampler2D map, vec4 s, float foot, vec2 a, vec2 dx, vec2 dy) {
+	vec2 at = vec2(a.x - s.x, s.y - a.y);
+	vec2 rim = min(at, vec2(s.z - at.x, (s.w - at.y) * 0.4 / foot));
+	float u = smoothstep(0.0, 0.4, min(rim.x, rim.y));
+	if (u <= 0.0) {
+		return c;
+	}
+	return mix(c, linear(textureGrad(map, at / s.zw, 0.66 * dx / s.zw, 0.66 * dy / s.zw).rgb) * 4.0, u);
 }
 
 // Part de lumière arrêtée par un membre : bord d'autant plus flou que la lampe est large et le membre loin du point éclairé.
@@ -124,6 +145,13 @@ void fragment() {
 	vec3 n = normalize(textureLod(normals, uv, 0.0).rgb * 2.0 - 1.0);
 	vec3 light = textureLod(light_map, uv, 0.0).rgb;
 	vec3 matter = linear(texture(photo, uv, -0.6).rgb) * 4.0;
+	if (near_span.z > 0.0) {
+		vec2 a = angles(dir);
+		vec2 dx = dFdx(a);
+		vec2 dy = dFdy(a);
+		matter = finer(matter, near_photo, near_span, 0.4, a, dx, dy);
+		matter = finer(matter, block_photo, block_span, block_foot, a, dx, dy);
+	}
 
 	float direct = smoothstep(sunny.x, sunny.y, light.r);
 	float all = ambient;

@@ -26,7 +26,10 @@ const LIGHTS := {
 		{"at": Vector3(8.1, 6.0, -9.5), "size": .25, "power": 37.0, "energy": 2.2, "color": Color(1, .72, .42)},
 		{"at": Vector3(-14, 5.5, -1.3), "size": .25, "power": 10.0, "energy": 1.6, "color": Color(1, .74, .46)},
 		{"at": Vector3(1.0, 3.0, 3.0), "size": .5, "power": 0.0, "energy": 1.2, "color": Color(1, .9, .78)}]},
+	"stand": {"expo": .5, "night": false, "ambient": 1.0, "sky": 1.0, "lamps": []},
 }
+const BLOCK := Rect2(-.62, .22, 1.24, 1.90)      # m, face du bloc balistique du stand de tir
+const BASE := .16                                # m, avancée de son socle
 ## Passants. count : combien à la fois ; cast : personnages chargés ; from, to : distances où ils se trouvent d'abord ; talk : part
 ## des scènes avec une conversation ; ways : allées, du tireur vers le fond, finissant hors de vue (x, demi-largeur, z).
 const CROWDS := {
@@ -60,10 +63,15 @@ var _right := INF
 var _flash := PackedVector4Array([Vector4.ZERO, Vector4.ZERO])
 var _shoes := {}      # squelette -> chaussures, pour les ombres
 var _club: Boite
+var _dir := ""
+var _info := {}
+var _block := 0.0          # distance du bloc et de sa cible ; nul sans bloc
 
 func _init(place: String) -> void:
 	var dir := "res://assets/decors/%s/" % place
 	var info: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(dir + "lieu.json"))
+	_dir = dir
+	_info = info
 	eye.y = info.eye
 	least_fov = 30.0
 	most_width = 98.0
@@ -84,6 +92,9 @@ func _init(place: String) -> void:
 	_light = (load(dir + "lumiere.exr") as Texture2D).get_image()
 	_mat.shader = load("res://scripts/decor_photo.gdshader")
 	_mat.set_shader_parameter("span", Vector4(SPAN.position.x, SPAN.position.y, SPAN.size.x, SPAN.size.y))
+	if info.has("close"):
+		_finer("near", "proche.jpg", info.close)
+		least_fov = 0.0
 	_mat.set_shader_parameter("eye", eye)
 	_mat.set_shader_parameter("tint", _tint)
 	_mat.set_shader_parameter("expo", _expo)
@@ -116,6 +127,21 @@ func _init(place: String) -> void:
 	if place == "boite":
 		_club = Boite.new(_mat)
 		add_child(_club)
+
+func _finer(name: String, file: String, s: Array) -> void:
+	_mat.set_shader_parameter(name + "_photo", load(_dir + file))
+	_mat.set_shader_parameter(name + "_span", Vector4(s[0], s[1], s[2], s[3]))
+
+## Stand de tir : pose le bloc balistique à « far » mètres et renvoie la lumière que reçoit sa cible (voir Cible).
+func block(far: float) -> PackedVector3Array:
+	var b: Dictionary = _info.blocks[str(roundi(far))]
+	_block = far
+	_finer("block", "bloc_%d.jpg" % far, b.span)
+	_mat.set_shader_parameter("block_foot", minf(.4, b.span[3] - b.span[1] - rad_to_deg(atan(eye.y / (far - BASE)))))
+	var r := PackedVector3Array()
+	for c in b.light:
+		r.append(Vector3(c[0], c[1], c[2]) * _expo)
+	return r
 
 func _light_people(l: Dictionary, sky_map: Texture2D) -> void:
 	var env := _env
@@ -181,6 +207,11 @@ func reach(dir: Vector3) -> float:
 	return d if d > 0.0 else INF
 
 func impact(origin: Vector3, dir: Vector3) -> void:
+	if _block > 0.0 and dir.z < 0.0:
+		var at := origin - dir * (_block / dir.z)
+		if BLOCK.has_point(Vector2(at.x, at.y)):
+			pierce(at, Vector3.BACK, Color(.24, .24, .24), Color(.3, .3, .31))
+			return
 	var d := _pixel(_relief, dir).r
 	if d <= 0.0 or d > 60.0:
 		return

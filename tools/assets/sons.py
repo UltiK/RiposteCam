@@ -1,6 +1,6 @@
-"""Prépare les sons du stand : détonation, culasse, douille, écho de chaque lieu.
+"""Prépare les sons du stand : détonation, culasse, douille, écho de chaque lieu, bip du chronomètre.
 
-Usage : python tools/assets/sons.py <freefirearmssfxlibrary> <dossier des douilles>
+Usage : python tools/assets/sons.py <freefirearmssfxlibrary> <dossier des douilles> [lieu à refaire...]
 Le dossier des douilles contient deux enregistrements CC0 de freesound.org, renommés 318964.ogg et 834236.ogg.
 Demande ffmpeg (libvorbis), numpy et scipy. Le résultat est versionné : à relancer seulement pour changer les sons.
 """
@@ -30,7 +30,9 @@ PLACES = {
     "ruelle": dict(rt=(.95, .75, .4), rise=.02, first=((11, 10), (23, -9), (36, 7), (58, 6), (141, 7), (233, -4)), wet=.75, length=1.6),
     "gare": dict(rt=(3.6, 2.9, 1.2), rise=.16, first=((14, 7), (62, 4), (118, 5), (171, -5), (246, 4)), wet=.95, length=3.6),
     "boite": dict(rt=(1.2, .95, .5), rise=.03, first=((17, 9), (39, -8), (64, 7), (97, 6), (188, 6), (305, -4)), wet=.65, length=1.8),
+    "stand": dict(rt=(1.1, .8, .42), rise=.02, first=((9, 9), (12, -8), (26, 7), (31, -6), (53, 5), (163, 5)), wet=.9, length=1.5),
 }
+BEEP = 2400.0, .30         # Hz, s : buzzer d'un chronomètre de tir
 
 
 def load(path):
@@ -139,6 +141,17 @@ def case(folder, name, t, length):
     return np.stack((.38 * late, x), 1) / np.abs(x).max()
 
 
+def beep():
+    """Le chronomètre, tenu par l'instructeur derrière l'épaule droite du tireur : buzzer piézo presque pur, et l'écho du stand."""
+    pitch, length = BEEP
+    t = np.arange(int(length * RATE)) / RATE
+    turn = 2 * np.pi * pitch * (t - .0004 * np.exp(-t / .006))      # il met quelques millisecondes à s'installer
+    x = np.sin(turn) + .14 * np.sin(2 * turn + .6) + .28 * np.sin(3 * turn + 1.1) + .07 * np.sin(5 * turn)
+    x = np.pad(x * np.minimum(t / .002, 1) * np.clip((length - t) / .006, 0, 1), (0, int(.9 * RATE)))
+    y = np.stack((.74 * np.roll(x, 14), x), 1)
+    return y + tail(y, dict(PLACES["stand"], length=len(x) / RATE, wet=.28), np.random.default_rng(7))
+
+
 def save(x, path, quality=5):
     path.parent.mkdir(parents=True, exist_ok=True)
     data = (np.clip(x, -1, 1) * 32767).astype("<i2").tobytes()
@@ -153,7 +166,7 @@ def save(x, path, quality=5):
         w.writeframes(data)
 
 
-def main(library, cases):
+def main(library, cases, only):
     src = library / "Master Tracks/Walther PPQ"
     low = butter(2, 140, "low", fs=RATE, output="sos")
     distant = butter(2, 5200, "low", fs=RATE, output="sos")
@@ -166,12 +179,18 @@ def main(library, cases):
         p, q = p / np.abs(p).max(), q / np.abs(q).max()
         near = squash((p + .7 * q + .8 * sosfilt(low, p, axis=0))[int(.019 * RATE):], 3.5)
         shots.append(dry(near))
+        if only:
+            continue
         mine = with_slide(shots[-1], *slide(src, *SLIDES[n]))
         save(.86 * mine / np.abs(mine).max(), OUT / f"tir_{n + 1}.wav")
         far = dry(squash(sosfilt(distant, q, axis=0)[int(.019 * RATE):], 2.0))
         save(.70 * far / np.abs(far).max(), OUT / f"tir_adverse_{n + 1}.wav")
+    y = beep()
+    save(.5 * y / np.abs(y).max(), OUT / "bip.ogg")
     drops = [case(cases, *c) for c in CASES]
     for i, (place, p) in enumerate(PLACES.items()):
+        if only and place not in only:
+            continue
         for k in (0, 1):
             save(.86 * tail(shots[2 * k], p, np.random.default_rng(10 * i + k)), OUT / f"echo_{place}_{k + 1}.ogg")
         for k, x in enumerate(drops):
@@ -182,4 +201,4 @@ def main(library, cases):
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), Path(sys.argv[2]))
+    main(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3:])

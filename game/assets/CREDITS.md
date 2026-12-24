@@ -27,6 +27,8 @@
     [457606](https://freesound.org/s/457606/) de Pfannkuchn, [324894](https://freesound.org/s/324894/) d'un compte supprimé,
     [242238](https://freesound.org/s/242238/) de ehohnke, [434878](https://freesound.org/s/434878/) de MicktheMicGuy,
     [416288](https://freesound.org/s/416288/) de Fugeni ;
+  - stand de tir : [353159](https://freesound.org/s/353159/) de Kinoton, [724534](https://freesound.org/s/724534/) de HECKFRICKER et
+    [402791](https://freesound.org/s/402791/) de acidsnowflake ;
   - événements : [571797](https://freesound.org/s/571797/) de NachtmahrTV, [440261](https://freesound.org/s/440261/) de adriann,
     [221528](https://freesound.org/s/221528/) de unfa, [141563](https://freesound.org/s/141563/) de avrahamy,
     [150981](https://freesound.org/s/150981/) de soundingoffagain, [609973](https://freesound.org/s/609973/) de starnezio,
@@ -40,6 +42,18 @@
 - **Sortie de boîte** : panorama HDR [Golden Bay](https://polyhaven.com/a/golden_bay) de Greg Zaal, assombri, et modèles
   [Covered Car](https://polyhaven.com/a/covered_car) de MP et [Utility Box 02](https://polyhaven.com/a/utility_box_02) de James Ray Cock,
   [Poly Haven](https://polyhaven.com), CC0. L'enseigne, la porte, le cordon et la colonne d'affiches sont faits ici.
+- **Stand de tir** : salle construite, éclairée et photographiée ici avec Blender. Objets de [Poly Haven](https://polyhaven.com), CC0 :
+  [Korean Fire Extinguisher 01](https://polyhaven.com/a/korean_fire_extinguisher_01) de UM JOORIN,
+  [Security Camera 02](https://polyhaven.com/a/security_camera_02) de Garrison Gager et Yann Kervran,
+  [Cardboard Box 01](https://polyhaven.com/a/cardboard_box_01) de Rahul Chaudhary,
+  [Plastic Crate 02](https://polyhaven.com/a/plastic_crate_02) de Fabi_G et [Fire Alarm](https://polyhaven.com/a/fire_alarm) de Slinc.
+  Matières [Concrete Floor 02](https://polyhaven.com/a/concrete_floor_02) de Rob Tuytel et
+  [Garage Floor](https://polyhaven.com/a/garage_floor) de Jenelle van Heerden, Poly Haven, CC0 ;
+  [Fabric 034](https://ambientcg.com/a/Fabric034) et [Rubber 004](https://ambientcg.com/a/Rubber004) d'ambientCG, CC0.
+- **Cible et bip** : la cible est dessinée ici d'après les cotes du règlement IPSC ; le bip est calculé d'après la note des chronomètres de
+  tir du commerce.
+- **Voix de l'instructeur** : voix de synthèse inventée d'après une description, avec
+  [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) (Apache 2.0). Personne n'est imité.
 - **Parking, ruelle et gare** : panoramas HDR de Greg Zaal, [Poly Haven](https://polyhaven.com), CC0 :
   [Parking Garage](https://polyhaven.com/a/parking_garage), [Cobblestone Street Night](https://polyhaven.com/a/cobblestone_street_night)
   et [Hamburg Hbf](https://polyhaven.com/a/hamburg_hbf). Relief calculé par Metric3D v2 (CC0) ; voyageurs et enseignes de la gare
@@ -47,4 +61,4 @@
 
 Les sons sont des WAV et des Ogg ordinaires (48 kHz, stéréo), réutilisables dans n'importe quel moteur.
 Pour refaire ces fichiers, dans `tools/assets/` : `build_assets.py` puis `bake_animations.gd` (personnages), `sons.py`, `ambiances.py`,
-`objets.py`, `decors.py`.
+`voix.py`, `objets.py`, `decors.py`, `stand_tir.py`.

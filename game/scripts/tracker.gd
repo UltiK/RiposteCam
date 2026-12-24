@@ -18,7 +18,7 @@ var _rx := PacketPeerUDP.new()
 var _tx := PacketPeerUDP.new()
 var _thread := Thread.new()
 var _lock := Mutex.new()
-var _inbox: Array[PackedByteArray] = []
+var _inbox := []                    # [paquet, instant d'arrivée]
 var _stop := false
 var _banged := -10.0
 var _blank := false                # la dernière pression était à vide
@@ -48,7 +48,7 @@ func _listen() -> void:
 				if not dry:
 					Sons.shot()
 			_lock.lock()
-			_inbox.append(raw)
+			_inbox.append([raw, now()])
 			_lock.unlock()
 		OS.delay_usec(300)
 
@@ -63,14 +63,14 @@ func _process(d: float) -> void:
 	var got := _inbox
 	_inbox = []
 	_lock.unlock()
-	for raw in got:
-		var m = JSON.parse_string(raw.get_string_from_utf8())
+	for p in got:
+		var m = JSON.parse_string(p[0].get_string_from_utf8())
 		if m is Dictionary:
 			if not connected:
 				connected = true
 				Session.send_screen()
 			_last_packet = now()
-			_handle(m)
+			_handle(m, p[1])
 	if connected and now() - _last_packet > 2.0:
 		connected = false
 		status = {}
@@ -83,7 +83,8 @@ func _process(d: float) -> void:
 		while _mouse_trace.size() > 0 and now() - _mouse_trace[0][0] > 1.2:
 			_mouse_trace.pop_front()
 
-func _handle(m: Dictionary) -> void:
+## at : arrivée du message, à la même horloge que now().
+func _handle(m: Dictionary, at: float) -> void:
 	match m.get("type", ""):
 		"aim":
 			if m.valid:
@@ -98,7 +99,7 @@ func _handle(m: Dictionary) -> void:
 				_go_off()
 			if _blank:
 				return
-			var info := {"valid": m.valid, "time": now() - float(m.age), "trace": m.get("trace", []), "pos": Vector2(-9, -9)}
+			var info := {"valid": m.valid, "time": at - float(m.age), "trace": m.get("trace", []), "pos": Vector2(-9, -9)}
 			if m.valid:
 				info.pos = Vector2(m.x, m.y)
 			shot.emit(info)

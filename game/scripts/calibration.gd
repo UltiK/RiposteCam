@@ -90,7 +90,7 @@ func _draw() -> void:
 				var y := size.y * .46
 				for k in result.result:
 					var r: Dictionary = result.result[k]
-					centered("%s : erreur attendue %.1f cm, %d tirs, %d écartés" % [k.capitalize(), r.error_cm, r.shots, r.rejected], y, 32)
+					centered("%s : erreur attendue %s cm, %d tirs, %d écartés" % [k.capitalize(), num(r.error_cm, 1), r.shots, r.rejected], y, 32)
 					y += 48
 			else:
 				centered("Pas assez de tirs valides, recommencez", size.y * .45, 44, BAD)

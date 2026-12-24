@@ -37,7 +37,13 @@ Lancez ensuite le suivi (`ripostecam jouer`, une fois `.venv` activé), puis le 
 /Applications/Godot.app/Contents/MacOS/Godot --path game
 ```
 
-Dans le menu, renseignez la largeur visible de l'écran et votre distance, puis faites la calibration.
+Le menu a trois onglets :
+
+- **Entraînement** : les six exercices.
+- **Calibration** : l'état de la caméra, du micro et du suivi, la calibration et la vue 2D. Une pastille rouge sur l'onglet signale
+  un problème.
+- **Paramètres** : renseignez d'abord la largeur visible de l'écran et votre distance, puis faites la calibration.
+
 Sans suivi lancé, la souris remplace l'arme.
 
 ## Commandes
@@ -72,8 +78,8 @@ la caméra voit l'arme : vous pouvez la prendre en main sans rien fausser.
 - Le programme prend le micro de l'ordinateur, même si un casque sans fil est connecté : loin de l'arme, son micro étouffe le
   claquement et le transmet en retard. Pour en choisir un autre, mettez son numéro dans `microphone`, dans `config.json`.
 - Chaque micro garde son propre apprentissage.
-- Des tirs ne passent pas : mettez « Sensibilité du micro » sur Haute. Des bruits passent pour des tirs : sur Basse.
-- « Vue 2D » montre chaque tir reconnu et chaque bruit écarté, avec la raison.
+- Des tirs ne passent pas : mettez « Sensibilité du micro », dans Paramètres, sur Haute. Des bruits passent pour des tirs : sur Basse.
+- « Vue 2D », dans l'onglet Calibration, montre chaque tir reconnu et chaque bruit écarté, avec la raison.
 - Le son de la dernière calibration reste sur l'ordinateur, dans `data/calibration/son.wav`.
 
 ## Du clic à la détonation
@@ -93,6 +99,49 @@ attaque et à son timbre.
 Chaque séance est dans `data/seances/<date>/`, ignoré par git : `video.mp4`, `son.wav`, `rapport.json` et
 `vue2d.mp4`, qui ne montre que le point visé par le canon et les tirs.
 
+## Tir chronométré
+
+L'exercice classique du stand, sur une cible IPSC de carton (45,7 × 76,2 cm, zones A, C et D) : une consigne, l'arme à l'étui, un bip, et
+le chronomètre compte jusqu'au dernier tir. La cible est à sa taille réelle vue de votre place, à 5, 7, 10, 15 ou 25 m. Si elle est plus
+haute que l'écran, la vue s'élargit et la cible paraît plus loin : l'écran de préparation le dit.
+
+Déroulement, avec les ordres d'une épreuve IPSC : la consigne, « Chargez et tenez-vous prêt », « Êtes-vous prêt ? », « Attention », puis le
+bip, 1 à 4 s plus tard. Un instructeur les dit à voix haute ; « Voix de l'instructeur », dans Paramètres, le fait taire. Sur
+haut-parleurs, le micro n'écoute pas pendant qu'il parle : ses « t » passeraient pour des tirs. L'arme doit être hors de l'écran : si elle
+y paraît ou tire avant le bip, c'est un faux départ et le passage recommence. Après les tirs, vous voyez la cible de près, chaque impact
+numéroté, puis les trous sont bouchés.
+
+| Consigne | Tirs |
+|---|---|
+| 2 tête, 2 torse | 4 |
+| 5 torse | 5 |
+| 2 tirs | 2, où vous voulez |
+| 2 torse, 1 tête | 3 (« Mozambique ») |
+| 2 torse, rechargez, 2 torse | 4, seulement si les cartouches sont comptées |
+
+- Points, barème IPSC du 9 mm : A 5, C 3, D 1. Une balle qui touche la ligne prend la meilleure zone. Impact manquant, tir de trop ou
+  rechargement oublié : −10. Un tir que la caméra n'a pas vu ne rapporte ni n'ôte rien.
+- Facteur : points divisés par le temps du dernier tir. Le meilleur est gardé pour chaque consigne et chaque distance, si le passage est
+  sans faute et sans laser.
+- Plus la cible est loin, plus l'erreur du suivi compte : 3 mm sur un écran vu à 80 cm font 3 cm sur une cible à 7 m, mais 9 cm à 25 m,
+  plus que la demi-largeur de la zone A. Sur un ordinateur portable, restez entre 5 et 10 m.
+- La planche de marqueurs ne rentre pas dans un étui ordinaire : partez alors canon baissé, hors de l'écran. Le jeu ne fait pas la
+  différence, mais le premier tir vient plus vite qu'en dégainant.
+- Le temps part de l'instant où le bip sort des haut-parleurs. Le bruit de l'arme qui quitte l'étui ne compte pas comme un tir.
+- Deux tirs trop rapprochés n'en font qu'un. Sur haut-parleurs, le micro est sourd 0,2 s après chaque détonation ; au casque filaire, avec
+  « Son du jeu » sur Casque, il suffit de 0,15 s entre deux tirs.
+
+## Cartouches
+
+« Cartouches », dans Paramètres et avant le tir chronométré, fait compter celles du chargeur de 15 du M9 dans tous les exercices en 3D ;
+Survie les compte toujours. Chargeur vide, la détente claque sans effet.
+
+- Pour recharger, sortez l'arme de l'écran : après une demi-seconde, le rechargement dure un peu plus d'une seconde. À la souris, clic
+  droit ou R.
+- Au-dessus de 5 cartouches, cela n'agit que si rien ne presse, ou si la consigne le demande : la caméra peut perdre l'arme un instant.
+- Au tir chronométré, le chargeur sert d'un passage à l'autre et peut se vider en plein exercice. Le temps entre le dernier tir d'avant et
+  le premier d'après est donné à part.
+
 ## Lieux
 
 Décision, Attaque au couteau et Mode immersif se jouent dans un sous-sol, un parking la nuit, une ruelle la nuit, une gare le jour ou
@@ -101,7 +150,7 @@ Décision, Attaque au couteau et Mode immersif se jouent dans un sous-sol, un pa
 - Le parking, la ruelle, la gare et la sortie de boîte sont de vraies photos panoramiques plaquées sur le relief de la scène : les
   personnages passent derrière les piliers et font de l'ombre au sol, les balles perdues marquent les murs. Chaque lieu a son écho.
 - Chaque lieu a son ambiance : gouttes et tuyaux au sous-sol, portières et pneus au parking, chiens et sirènes dans la ruelle,
-  annonces et trains à la gare, rires et musique devant la boîte. « Volume de l'ambiance », dans le menu, la règle à part ; 0 la coupe.
+  annonces et trains à la gare, rires et musique devant la boîte. « Volume de l'ambiance », dans Paramètres, la règle à part ; 0 la coupe.
 - Dans la ruelle, à la gare et devant la boîte, des passants marchent, attendent, téléphonent ou discutent derrière la personne à
   juger. Aux détonations, ils sursautent, puis s'enfuient ou s'accroupissent. Un tir perdu qui touche l'un d'eux compte comme une faute.
 - La nuit, la touche **T** allume ou éteint une lampe torche fixée sous le canon. Elle éclaire là où l'arme vise et s'éteint quand
@@ -113,7 +162,7 @@ Décision, Attaque au couteau et Mode immersif se jouent dans un sous-sol, un pa
 
 Douze manches, une personne à la fois : elle sort une arme, sort un téléphone ou lève les mains, parfois après une hésitation.
 
-- Le sous-sol est à l'échelle réelle vue de votre place : renseignez la largeur de l'écran et votre distance dans le menu.
+- Le sous-sol est à l'échelle réelle vue de votre place : renseignez la largeur de l'écran et votre distance dans Paramètres.
   Sur un petit écran, les personnes sont donc loin (16 à 24 m pour 31,6 cm à 1,50 m).
 - La réaction part de l'instant où l'arme dépasse du corps. Un tir avant est compté « anticipé ».
 - Son tir est prévu 1,5 à 2,2 s après avoir montré l'arme. Chaque impact le retarde, voir « Impacts et réactions ».
@@ -158,8 +207,7 @@ Sortie de boîte, la nuit : l'exercice le moins réaliste, fait pour s'amuser. D
 de derrière une voiture, par la porte, des bouts de la rue, ou au couteau. Une vague sur trois est une fusillade.
 
 - Cinq vies, une regagnée toutes les deux vagues. Plus les vagues passent, plus les agresseurs sont nombreux, rapides et précis.
-- Chargeur de 15 coups, plein à chaque vague. Pour recharger, sortez l'arme de l'écran une demi-seconde (à la souris : clic droit ou R).
-  Au-dessus de 5 coups restants, cela n'agit qu'entre deux attaques.
+- Chargeur de 15 coups, plein à chaque vague. Voir « Cartouches » pour recharger.
 - 100 points par agresseur arrêté, jusqu'à 100 de plus pour la vitesse et 50 pour la tête. Tous les trois arrêts d'affilée, le
   multiplicateur monte, jusqu'à × 5 ; un coup reçu l'annule. Civil touché : −300 et série perdue. Vague sans faute : +250.
 - Le meilleur score est gardé.
@@ -184,7 +232,7 @@ La réaction dépend de l'endroit touché, dans tous les exercices en 3D :
 - À genoux avec une arme à feu, la personne peut encore tirer.
 - En mode immersif et en Survie, un agresseur désarmé s'enfuit les mains vides.
 - La chute est calculée : elle dépend de la posture, de l'élan et de l'endroit touché.
-- « Traces de sang », dans le menu : une brume brève à l'impact, puis une tache qui s'étend sur le vêtement et déborde de la main
+- « Traces de sang », dans Paramètres : une brume brève à l'impact, puis une tache qui s'étend sur le vêtement et déborde de la main
   portée à la blessure. Si la balle traverse un bras, les deux endroits sont marqués. Sur Non, un simple point sombre et de la poussière.
 
 ## Développement
@@ -195,8 +243,10 @@ La réaction dépend de l'endroit touché, dans tous les exercices en 3D :
   besoin de `zones` (chaque endroit du corps tour à tour), d'un lieu (`parking`) et d'un niveau (`decouverte` ; `reel` par défaut)
 - Partie entière du mode immersif ou de Survie jouée en accéléré (10 à 40 s), avec vérification du déroulement :
   `godot --path game res://essais/scenes.tscn -- immersion ruelle reel` (`spectateur` : il ne tire jamais) ou `-- survie vagues=3`
+- Tir chronométré, chaque règle vérifiée en 10 s : `godot --path game res://essais/chrono.tscn` (`IMAGES=dossier` devant la commande pour
+  garder une image de chaque étape)
 - Capture d'un écran : `godot --path game -- --ecran=preparation --exercice=assaut --niveau=reel --capture=sortie.png:3` ; pour un bilan,
-  `--ecran=debrief --seance=fichier.json`
+  `--ecran=debrief --seance=fichier.json` ; pour un onglet du menu, `--ecran=menu --onglet=parametres`
 - Vue d'un lieu avec des personnages : `godot --path game res://essais/lieu.tscn -- sortie.png parking torche=.6,.4 male_adult_05:arme:.5:6`
   (avec les passants de la ruelle ou de la gare après 3 s : `foule=1:3`)
 - Planche d'images d'un geste ou d'une chute : `godot --path game res://essais/planche.tscn -- sortie.png male_adult_05:arme:0:.6:.2:thorax@.9:0`

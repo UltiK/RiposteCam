@@ -1,10 +1,11 @@
 extends Control
-## Enchaîne les écrans. Échap revient au menu, L allume ou éteint le laser pendant un exercice.
+## Enchaîne les écrans. Échap revient au menu, dans l'onglet d'où l'on vient. L allume ou éteint le laser pendant un exercice.
 
 const SCREENS := {
 	"menu": preload("res://scripts/menu.gd"),
 	"calibration": preload("res://scripts/calibration.gd"),
 	"preparation": preload("res://scripts/preparation.gd"),
+	"chrono": preload("res://scripts/chrono.gd"),
 	"precision": preload("res://scripts/precision.gd"),
 	"decision": preload("res://scripts/decision.gd"),
 	"assaut": preload("res://scripts/assaut.gd"),
@@ -13,8 +14,10 @@ const SCREENS := {
 	"vue2d": preload("res://scripts/vue2d.gd"),
 	"debrief": preload("res://scripts/debrief.gd"),
 }
-const EXERCISES := ["precision", "decision", "assaut", "immersion", "survie"]
+const EXERCISES := ["chrono", "precision", "decision", "assaut", "immersion", "survie"]
+const TABS := {"calibration": {"tab": "calibration"}, "vue2d": {"tab": "calibration"}}      # onglet du menu où ramène chaque écran, sinon le premier
 var current: Control
+var shown := ""
 var laser := Laser.new()
 var depart := Depart.new()
 
@@ -29,6 +32,7 @@ func _ready() -> void:
 		match a.get_slice("=", 0):
 			"--ecran": first = value
 			"--exercice": args.exercise = value
+			"--onglet": args.tab = value
 			"--lieu": Session.place = value
 			"--niveau": Session.level = value
 			"--seance": Session.last = JSON.parse_string(FileAccess.get_file_as_string(value))
@@ -36,6 +40,9 @@ func _ready() -> void:
 	go(first, args)
 
 func go(screen: String, args := {}) -> void:
+	if screen == "menu" and args.is_empty():
+		args = TABS.get(shown, {})
+	shown = screen
 	if current:
 		current.queue_free()
 	current = SCREENS[screen].new()

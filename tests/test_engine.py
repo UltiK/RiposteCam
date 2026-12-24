@@ -146,6 +146,10 @@ def test_ce_que_le_micro_doit_ecouter(monkeypatch):
     assert eng.listening(now + 0.22) == "tout"      # tir suivant
     eng.command({"cmd": "case"})
     assert eng.listening(now + 0.22) == "net"       # la douille tinte
+    eng.command({"cmd": "bang", "for": 2.0})
+    eng.command({"cmd": "bang", "for": 0.0})
+    assert eng.listening(now + 1.9) == "rien"       # l'instructeur parle, même si un tir part pendant ce temps
+    assert eng.listening(now + 2.1) == "strict"
     eng.command({"cmd": "sensitivity", "value": "haute"})
     assert eng.listening(now + 9) == "large"
     eng.command({"cmd": "sensitivity", "value": "basse"})
