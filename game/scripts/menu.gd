@@ -2,19 +2,22 @@ class_name Menu_
 extends ScreenBase
 
 var line_y := 0.0
+var _worn := RegEx.create_from_string("(?i)casque|[ée]couteur|head(phone|set)|earphone|airpods|buds")
+var _aloud := RegEx.create_from_string("(?i)haut-parleur|speaker|hdmi|display")
 
 func _ready() -> void:
 	var box := VBoxContainer.new()
 	box.position = Vector2(140, 260)
 	box.custom_minimum_size = Vector2(620, 0)
-	box.add_theme_constant_override("separation", 14)
+	box.add_theme_constant_override("separation", 12)
 	add_child(box)
-	for e in [["Précision", "precision"], ["Décision", "decision"], ["Attaque au couteau", "assaut"], ["Vue 2D (test du suivi)", "vue2d"], ["Calibration", "calibration"]]:
+	for e in [["Précision", "precision"], ["Décision", "decision"], ["Attaque au couteau", "assaut"], ["Mode immersif", "immersion"], ["Survie", "survie"],
+			["Vue 2D (test du suivi)", "vue2d"], ["Calibration", "calibration"]]:
 		var b := Button.new()
 		b.text = e[0]
-		b.custom_minimum_size = Vector2(620, 84)
+		b.custom_minimum_size = Vector2(620, 74)
 		b.add_theme_font_size_override("font_size", 34)
-		var in_3d: bool = e[1] in ["decision", "assaut"]
+		var in_3d: bool = e[1] in ["decision", "assaut", "immersion", "survie"]
 		b.pressed.connect(func(): goto.emit("preparation" if in_3d else e[1], {"exercise": e[1]}))
 		box.add_child(b)
 	var s := GridContainer.new()
@@ -88,8 +91,13 @@ func _draw() -> void:
 		_line("Micro", mic != "" and not st.get("wireless", false), "indisponible" if mic == "" else
 			mic if not st.get("wireless", false) else mic + ", sans fil : choisissez celui de l'ordinateur")
 		var out = st.get("speaker")
-		if out is Dictionary and out.wireless:
-			_line("Sortie son", false, "sans fil, en retard : préférez un casque filaire")
+		if out is Dictionary:      # telle qu'elle était au lancement du suivi
+			if out.wireless:
+				_line("Sortie son", false, "sans fil, en retard : préférez un casque filaire")
+			elif not Session.headphones and _worn.search(out.name):
+				_line("Sortie son", false, "casque branché : mettez « Son du jeu » sur Casque")
+			elif Session.headphones and _aloud.search(out.name):
+				_line("Sortie son", false, "haut-parleurs : changez « Son du jeu », ou branchez le casque")
 		_line("Son de vos tirs", st.get("learned", false), "appris" if st.get("learned", false) else "à apprendre avec ce micro : Calibration")
 		_line("Calibration", not st.get("calibrated", []).is_empty(), ", ".join(PackedStringArray(st.get("calibrated", []))))
 	text("Aucune bille ni gaz pendant les séances. L : laser pendant un exercice. Échap : quitter ou revenir au menu.", Vector2(140, size.y - 60), 24, MUTED)

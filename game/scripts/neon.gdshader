@@ -1,6 +1,7 @@
 shader_type spatial;
-// Enseigne en tubes de néon : distance au tube le plus proche, d'où le verre éclatant et son halo.
-render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+// Enseigne en tubes de néon : distance au tube le plus proche, d'où le verre éclatant et son halo. Elle se dessine par-dessus la façade,
+// dont le relief mesuré est bosselé ; vue de la rue, personne n'est assez grand pour passer devant.
+render_mode unshaded, blend_add, depth_draw_never, depth_test_disabled, cull_disabled, shadows_disabled, fog_disabled;
 
 uniform vec2 size;                  // du panneau, en m
 uniform vec4 strokes[8];            // traits droits : deux bouts

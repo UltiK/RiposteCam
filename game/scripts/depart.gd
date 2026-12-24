@@ -7,7 +7,7 @@ const EFFECTS := {"flamme": preload("res://scripts/flamme.gdshader"), "fumee": p
 const FLAME := 0.075       # s
 const SMOKE := 1.1
 const KEPT := 5            # fumées affichées en même temps, au plus
-const SHADE := {"ruelle": .50, "parking": .42, "boite": .48, "sous_sol": .78, "gare": .92}      # clarté de la fumée selon le lieu
+const SHADE := {"ruelle": .50, "parking": .42, "boite": .48, "sous_sol": .78, "gare": .92, "precision": .75}      # clarté de la fumée selon le lieu
 var active := false        # vrai seulement pendant un exercice
 var shade := .6
 var _live: Array = []      # [image, début, durée]
@@ -17,9 +17,9 @@ func _init() -> void:
 	z_index = 90
 	Tracker.bang.connect(_go)
 
-func start(screen: String, on_exercise: bool) -> void:
+func start(place: String, on_exercise: bool) -> void:
 	active = on_exercise
-	shade = .75 if screen == "precision" else SHADE.get(Session.place, .5)
+	shade = SHADE.get(place, .5)
 	for x in _live:
 		x[0].queue_free()
 	_live.clear()

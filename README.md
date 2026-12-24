@@ -82,8 +82,9 @@ Une pression s'entend en deux temps : le déclic de la gâchette, puis le chien,
 attaque et à son timbre.
 
 1. Environ 5 ms après un claquement net, le suivi annonce le tir ; le stand joue la détonation aussitôt, sans attendre l'image
-   suivante, puis affiche une flamme et un peu de fumée là où l'arme vise. Si le claquement est seulement plausible (vous avez reculé, l'arme est tournée), il attend 34 ms de vérifier que le
-   son s'éteint comme un choc. Quand l'arme ne vise pas l'écran, seul un claquement net compte.
+   suivante, puis affiche une flamme et un peu de fumée là où l'arme vise. Si le claquement est seulement plausible (vous avez reculé,
+   l'arme est tournée), il attend 34 ms de vérifier que le son s'éteint comme un choc. Quand l'arme ne vise pas l'écran, seul un
+   claquement net compte.
 2. L'impact suit 30 à 60 ms plus tard, dès qu'une image de la caméra montre où l'arme pointait à l'instant du tir. Une caméra à
    60 images/s réduit ce délai.
 
@@ -94,16 +95,18 @@ Chaque séance est dans `data/seances/<date>/`, ignoré par git : `video.mp4`, `
 
 ## Lieux
 
-Décision et Attaque au couteau se jouent dans un sous-sol, un parking la nuit, une ruelle la nuit ou une gare le jour. Le lieu se
-choisit juste avant de commencer et il est gardé pour la fois suivante.
+Décision, Attaque au couteau et Mode immersif se jouent dans un sous-sol, un parking la nuit, une ruelle la nuit, une gare le jour ou
+à la sortie d'une boîte de nuit. Le lieu se choisit juste avant de commencer et il est gardé pour la fois suivante.
 
-- Le parking, la ruelle et la gare sont de vraies photos panoramiques plaquées sur le relief de la scène : les personnages
-  passent derrière les piliers et font de l'ombre au sol, les balles perdues marquent les murs. Chaque lieu a son écho.
-- Dans la ruelle et la gare, des passants marchent, attendent, téléphonent ou discutent derrière la personne à juger. Aux détonations,
-  ils sursautent, puis s'enfuient ou s'accroupissent. Un tir perdu qui touche l'un d'eux compte comme une faute.
+- Le parking, la ruelle, la gare et la sortie de boîte sont de vraies photos panoramiques plaquées sur le relief de la scène : les
+  personnages passent derrière les piliers et font de l'ombre au sol, les balles perdues marquent les murs. Chaque lieu a son écho.
+- Chaque lieu a son ambiance : gouttes et tuyaux au sous-sol, portières et pneus au parking, chiens et sirènes dans la ruelle,
+  annonces et trains à la gare, rires et musique devant la boîte. « Volume de l'ambiance », dans le menu, la règle à part ; 0 la coupe.
+- Dans la ruelle, à la gare et devant la boîte, des passants marchent, attendent, téléphonent ou discutent derrière la personne à
+  juger. Aux détonations, ils sursautent, puis s'enfuient ou s'accroupissent. Un tir perdu qui touche l'un d'eux compte comme une faute.
 - La nuit, la touche **T** allume ou éteint une lampe torche fixée sous le canon. Elle éclaire là où l'arme vise et s'éteint quand
   la caméra ne voit plus l'arme.
-- Dans ces trois lieux, le champ est d'au moins 30° de haut pour que la photo reste nette. Sur un petit écran, les personnes
+- Dans ces quatre lieux, le champ est d'au moins 30° de haut pour que la photo reste nette. Sur un petit écran, les personnes
   paraissent donc plus loin qu'en vrai.
 
 ## Décision en 3D
@@ -135,9 +138,37 @@ couteau et courent vers vous ; deux ou trois passants lèvent les mains ou sorte
   niveau suivant dès 5 attaques arrêtées sur 7 sans tir à tort, le précédent en dessous de 2.
 - Sur un petit écran le champ est élargi à 38° pour garder l'agresseur dans l'image : il paraît donc plus loin qu'en vrai.
 
+## Mode immersif
+
+Une ronde : la vie du lieu suit son cours et des événements surviennent sans prévenir, dangereux une fois sur deux. Rien ne s'affiche
+pendant la scène ; le bilan la raconte dans l'ordre, avec ce que vous avez fait à chaque fois.
+
+- Dangereux : quelqu'un sort une arme ou un couteau, une dispute tourne mal, une fusillade éclate, quelqu'un poursuit
+  un passant au couteau, la lumière lâche et une menace est là quand elle revient. Les agresseurs s'en prennent aux passants autant qu'à
+  vous.
+- Sans danger : un téléphone, des mains qui se lèvent, un pétard, quelqu'un qui court vers vous ou qui s'effondre, une dispute sans suite.
+- Trois niveaux, de 8 à 12 événements : les agresseurs vont de plus en plus vite et, au niveau Réel, ils sont parfois deux.
+- Après des coups de feu, l'écran devient noir et l'heure avance : la scène suivante repart au calme.
+- Le bilan sépare les menaces arrêtées à temps, celles arrêtées après leur premier coup et celles qui sont reparties, les innocents que
+  vous avez touchés et les victimes des agresseurs.
+
+## Survie
+
+Sortie de boîte, la nuit : l'exercice le moins réaliste, fait pour s'amuser. Des agresseurs surgissent par vagues parmi les fêtards,
+de derrière une voiture, par la porte, des bouts de la rue, ou au couteau. Une vague sur trois est une fusillade.
+
+- Cinq vies, une regagnée toutes les deux vagues. Plus les vagues passent, plus les agresseurs sont nombreux, rapides et précis.
+- Chargeur de 15 coups, plein à chaque vague. Pour recharger, sortez l'arme de l'écran une demi-seconde (à la souris : clic droit ou R).
+  Au-dessus de 5 coups restants, cela n'agit qu'entre deux attaques.
+- 100 points par agresseur arrêté, jusqu'à 100 de plus pour la vitesse et 50 pour la tête. Tous les trois arrêts d'affilée, le
+  multiplicateur monte, jusqu'à × 5 ; un coup reçu l'annule. Civil touché : −300 et série perdue. Vague sans faute : +250.
+- Le meilleur score est gardé.
+- Sur haut-parleurs, la musique reste étouffée : ses percussions passeraient pour des tirs. Un casque filaire, avec « Son du jeu » sur
+  Casque, la rend entière.
+
 ## Impacts et réactions
 
-La réaction dépend de l'endroit touché, dans les deux exercices en 3D :
+La réaction dépend de l'endroit touché, dans tous les exercices en 3D :
 
 | Endroit touché | Effet |
 |---|---|
@@ -151,9 +182,10 @@ La réaction dépend de l'endroit touché, dans les deux exercices en 3D :
 
 - Un tir qui traverse un bras devant le tronc ou la tête compte pour ce qui est derrière.
 - À genoux avec une arme à feu, la personne peut encore tirer.
+- En mode immersif et en Survie, un agresseur désarmé s'enfuit les mains vides.
 - La chute est calculée : elle dépend de la posture, de l'élan et de l'endroit touché.
-- « Traces de sang », dans le menu : une brume brève à l'impact, puis une tache qui s'étend sur le vêtement et déborde de la main portée à
-  la blessure. Si la balle traverse un bras, les deux endroits sont marqués. Sur Non, un simple point sombre et de la poussière.
+- « Traces de sang », dans le menu : une brume brève à l'impact, puis une tache qui s'étend sur le vêtement et déborde de la main
+  portée à la blessure. Si la balle traverse un bras, les deux endroits sont marqués. Sur Non, un simple point sombre et de la poussière.
 
 ## Développement
 
@@ -161,6 +193,8 @@ La réaction dépend de l'endroit touché, dans les deux exercices en 3D :
 - Tests du stand : `godot --headless --path game --script tests.gd`
 - Séance jouée par un tireur automatique (environ 50 s) : `godot --path game res://essais/seances.tscn -- decision` (ou `assaut`), suivi au
   besoin de `zones` (chaque endroit du corps tour à tour), d'un lieu (`parking`) et d'un niveau (`decouverte` ; `reel` par défaut)
+- Partie entière du mode immersif ou de Survie jouée en accéléré (10 à 40 s), avec vérification du déroulement :
+  `godot --path game res://essais/scenes.tscn -- immersion ruelle reel` (`spectateur` : il ne tire jamais) ou `-- survie vagues=3`
 - Capture d'un écran : `godot --path game -- --ecran=preparation --exercice=assaut --niveau=reel --capture=sortie.png:3` ; pour un bilan,
   `--ecran=debrief --seance=fichier.json`
 - Vue d'un lieu avec des personnages : `godot --path game res://essais/lieu.tscn -- sortie.png parking torche=.6,.4 male_adult_05:arme:.5:6`

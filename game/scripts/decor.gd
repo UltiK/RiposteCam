@@ -10,6 +10,7 @@ var most_width := 110.0    # champ horizontal maximal
 var night := false         # assez sombre pour une lampe torche
 var crowd := {}            # réglages des passants (voir Passants) ; vide s'il n'y en a pas
 var ways: Array = []       # allées, du tireur vers le fond, finissant hors de vue : points (x, demi-largeur, z)
+var streets: Array = []    # rues qui partent sur les côtés, en partie cachées : dernier point tout à fait visible
 
 static func create(place: String) -> Decor:
 	return SousSol.new() if place == "sous_sol" else DecorPhoto.new(place)

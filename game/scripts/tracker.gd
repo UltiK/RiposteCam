@@ -4,11 +4,13 @@ extends Node
 
 signal bang                        # le coup part : éclair, sans attendre de savoir où il va
 signal shot(info: Dictionary)      # 30 à 50 ms plus tard : pos (0..1), valid, time (s, horloge du jeu), trace [[dt, x, y]]
+signal click                       # détente pressée, chargeur vide : ni bang ni shot
 signal message(m: Dictionary)
 
 const SMOOTH := 0.012              # s, fond les corrections de la visée affichée
 var aim := Vector2(0.5, 0.5)
 var valid := false
+var dry := false                   # chargeur vide, ou rechargement en cours
 var status := {}
 var connected := false
 var simulated := -1.0              # horloge imposée par les essais image par image
@@ -19,6 +21,7 @@ var _lock := Mutex.new()
 var _inbox: Array[PackedByteArray] = []
 var _stop := false
 var _banged := -10.0
+var _blank := false                # la dernière pression était à vide
 var _last_packet := -10.0
 var _target := Vector2(0.5, 0.5)
 var _mouse_trace: Array = []
@@ -42,7 +45,8 @@ func _listen() -> void:
 			var raw := _rx.get_packet()
 			if raw.size() < 60 and raw.get_string_from_utf8().contains("\"bang\""):
 				_banged = now()
-				Sons.shot()
+				if not dry:
+					Sons.shot()
 			_lock.lock()
 			_inbox.append(raw)
 			_lock.unlock()
@@ -88,10 +92,12 @@ func _handle(m: Dictionary) -> void:
 					aim = _target
 			valid = m.valid
 		"bang":
-			bang.emit()
+			_pull()
 		"shot":
 			if now() - _banged > 0.3:      # annonce perdue
 				_go_off()
+			if _blank:
+				return
 			var info := {"valid": m.valid, "time": now() - float(m.age), "trace": m.get("trace", []), "pos": Vector2(-9, -9)}
 			if m.valid:
 				info.pos = Vector2(m.x, m.y)
@@ -101,13 +107,23 @@ func _handle(m: Dictionary) -> void:
 	message.emit(m)
 
 func _go_off() -> void:
-	Sons.shot()
-	bang.emit()
+	if not dry:
+		Sons.shot()
+	_pull()
+
+func _pull() -> void:
+	_blank = dry
+	if dry:
+		click.emit()
+	else:
+		bang.emit()
 
 func _unhandled_input(e: InputEvent) -> void:
 	if connected or not (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT):
 		return
 	_go_off()
+	if _blank:
+		return
 	var t := now()
 	var tr := []
 	for p in _mouse_trace:

@@ -1,6 +1,9 @@
 extends ScreenBase
-## Bilan de la dernière séance, puis la suite : recommencer, ou changer de niveau pour l'attaque au couteau.
+## Bilan de la dernière séance, puis la suite : recommencer, ou changer de niveau s'il y en a.
 
+## Exercices à niveaux : les niveaux, ce que l'on compte, et combien il en faut pour passer au suivant selon le nombre de menaces.
+const LADDERS := {"assaut": {"levels": Assaut.LEVELS, "one": "%d attaque arrêtée sur %d", "many": "%d attaques arrêtées sur %d", "miss": 2},
+	"immersion": {"levels": Immersion.LEVELS, "one": "%d menace arrêtée à temps sur %d", "many": "%d menaces arrêtées à temps sur %d", "miss": 1}}
 const SHUT := 1.0          # s, boutons inactifs : à la souris, un dernier tir ne doit pas les déclencher
 var r := {}
 var verdict := []          # ce que la séance donne pour le niveau : phrase et couleur
@@ -21,26 +24,29 @@ func _ready() -> void:
 			b.disabled = false
 		row.get_child(-1).grab_focus()).set_delay(SHUT)
 
-## Conseille le niveau suivant après 5 attaques arrêtées sans tir à tort, le précédent si moins de 2 l'ont été.
+## Conseille le niveau suivant si presque toutes les menaces ont été arrêtées sans tir à tort, le précédent si moins de 2 l'ont été.
 func _judge(row: HBoxContainer) -> void:
-	var levels: Array = Assaut.LEVELS.keys()
-	var i := levels.find(r.level)
+	var ladder: Dictionary = LADDERS[r.mode]
+	var levels: Dictionary = ladder.levels
+	var names: Array = levels.keys()
+	var i := names.find(r.level)
 	var d := _tally()
 	var stopped: int = d.n["touchée"]
-	var said := ("%d attaques arrêtées sur %d" if stopped > 1 else "%d attaque arrêtée sur %d") % [stopped, d.threats]
-	if stopped >= 5 and d.n["erreur"] == 0:
-		if i + 1 < levels.size():
-			var up: String = Assaut.LEVELS[levels[i + 1]].name
+	var enough: int = d.threats - ladder.miss
+	var said: String = ladder["many" if stopped > 1 else "one"] % [stopped, d.threats]
+	if stopped >= enough and d.n["erreur"] + d.strays == 0:
+		if i + 1 < names.size():
+			var up: String = levels[names[i + 1]].name
 			verdict = [said + ", sans tir à tort : passez au niveau " + up, ACCENT]
-			_action(row, "Niveau suivant : " + up, levels[i + 1])
+			_action(row, "Niveau suivant : " + up, names[i + 1])
 		else:
-			verdict = [said + ", sans tir à tort : niveau %s réussi" % Assaut.LEVELS[r.level].name, GOOD]
+			verdict = [said + ", sans tir à tort : niveau %s réussi" % levels[r.level].name, GOOD]
 	elif stopped < 2 and i > 0:
-		var down: String = Assaut.LEVELS[levels[i - 1]].name
-		verdict = ["%s : le niveau %s laisse plus de temps pour dégainer" % [said, down], ACCENT]
-		_action(row, "Niveau précédent : " + down, levels[i - 1])
+		var down: String = levels[names[i - 1]].name
+		verdict = ["%s : le niveau %s laisse plus de temps pour réagir" % [said, down], ACCENT]
+		_action(row, "Niveau précédent : " + down, names[i - 1])
 	else:
-		verdict = ["Objectif : 5 attaques arrêtées sur %d, sans tir à tort" % d.threats, MUTED]
+		verdict = ["Objectif : " + ladder.many % [enough, d.threats] + ", sans tir à tort", MUTED]
 
 func _action(row: HBoxContainer, title: String, level: String) -> void:
 	var b := Button.new()
@@ -63,6 +69,10 @@ func _draw() -> void:
 		_precision()
 	elif r.mode == "assaut":
 		_assault()
+	elif r.mode == "immersion":
+		_watch()
+	elif r.mode == "survie":
+		_survival()
 	else:
 		_decision()
 	text(("Échap : menu" if r.is_empty() else "Entrée : valider     Échap : menu") + ("     Séance avec laser" if r.get("laser", false) else ""), Vector2(120, size.y - 50), 24, MUTED)
@@ -115,6 +125,7 @@ func _precision() -> void:
 		text(str(i + 1), q + Vector2(-20, 6), 16, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 40)
 
 static func _median(a: Array) -> String:
+	a = a.filter(func(x): return x != null)      # une menace très lointaine n'a pas de temps de réaction
 	a.sort()
 	return "%.2f s" % a[a.size() / 2] if a.size() else "aucune"
 
@@ -126,9 +137,9 @@ static func _cause(x: Dictionary) -> String:
 		return {"tête": "tête", "bassin": "bassin", "jambe": "deux jambes"}[x.zone]
 	return "%d impact%s requis" % [x.needed, "s" if x.needed > 1 else ""]
 
-## Compte les issues et rassemble les temps, communs aux deux exercices en 3D.
+## Compte les issues et rassemble les temps, communs aux exercices en 3D.
 func _tally() -> Dictionary:
-	var d := {"n": {"touchée": 0, "manquée": 0, "erreur": 0, "correct": 0, "anticipé": 0}, "threats": 0, "fired": 0, "effective": 0,
+	var d := {"n": {"touchée": 0, "manquée": 0, "erreur": 0, "correct": 0, "anticipé": 0, "tardive": 0, "échappée": 0, "pour rien": 0}, "threats": 0, "fired": 0, "effective": 0,
 		"extra": 0, "strays": 0, "reaction": [], "stop": [], "draw": [], "near": INF}
 	for x in r.rounds:
 		d.n[x.outcome] += 1
@@ -201,3 +212,79 @@ func _table(said: Dictionary) -> void:
 		if r.mode == "assaut" and x.threat:
 			text("%d m" % roundi(x.distance_m), Vector2(1780, y), 26, MUTED)
 		y += 50
+
+## Somme d'une même valeur sur toute la séance.
+func _sum(key: String) -> int:
+	return r.rounds.reduce(func(a, x): return a + int(x.get(key, 0)), 0)
+
+## Mode immersif : la chronologie de la ronde.
+func _watch() -> void:
+	text("Mode immersif", Vector2(120, 150), 56)
+	text("%s, niveau %s" % [Decor.PLACES[r.place], Immersion.LEVELS[r.level].name], Vector2(900, 150), 36)
+	var d := _tally()
+	var calm: int = r.rounds.size() - d.threats
+	_rows([["Menaces arrêtées à temps", "%d / %d" % [d.n["touchée"], d.threats]],
+		["Arrêtées trop tard", str(d.n["tardive"])],
+		["Jamais arrêtées", str(d.n["échappée"])],
+		["Sans danger, bien jugées", "%d / %d" % [d.n["correct"], calm]],
+		["Innocents touchés par vous", str(d.strays)],
+		["Victimes des agresseurs", str(_sum("victims"))],
+		["Coups reçus", str(_sum("taken"))],
+		["Premier impact (médiane)", _median(d.reaction)],
+		["Menace arrêtée (médiane)", _median(d.stop)],
+		["Tirs tête ou tronc", "%d / %d" % [d.effective, d.fired]],
+		["Tirs de trop ou sans menace", str(d.extra + _sum("stray") + d.n["anticipé"])]])
+	var y := 250.0
+	for x in r.rounds:
+		var said: Array = {"touchée": ["arrêté", GOOD], "tardive": ["arrêté trop tard", ACCENT], "échappée": ["jamais arrêté", BAD], "anticipé": ["tir anticipé", BAD],
+			"erreur": ["tir à tort", BAD], "pour rien": ["tir inutile", ACCENT], "correct": ["bien jugé", GOOD]}[x.outcome]
+		text(x.clock, Vector2(900, y), 24, MUTED)
+		text(x.event, Vector2(1010, y), 26)
+		text("innocent touché" if x.threat and x.bystanders > 0 else said[0], Vector2(1400, y), 26, BAD if x.bystanders > 0 else said[1])
+		text(_told(x), Vector2(1640, y), 24, MUTED)
+		y += 48
+	text("Temps mesurés depuis l'instant où l'arme devient visible.", Vector2(900, 824), 22, MUTED)
+	if verdict:
+		text(verdict[0], Vector2(120, 868), 30, verdict[1])
+
+## Ce qui s'est passé, en quelques mots.
+static func _told(x: Dictionary) -> String:
+	var r := []
+	if x.outcome == "touchée" and x.stop_s != null:
+		r.append("%.2f s" % x.stop_s)
+	if x.taken > 0:
+		r.append("%d reçu%s" % [x.taken, "s" if x.taken > 1 else ""])
+	if x.victims > 0:
+		r.append("%d victime%s" % [x.victims, "s" if x.victims > 1 else ""])
+	return ", ".join(PackedStringArray(r))
+
+func _survival() -> void:
+	text("Survie", Vector2(120, 150), 56)
+	text("%s points" % Survie.spaced(int(r.score)), Vector2(120, 262), 84, ACCENT)
+	text("Nouveau record" if r.beaten else "Record : %s" % Survie.spaced(int(r.record)), Vector2(120, 316), 30, GOOD if r.beaten else MUTED)
+	var d := _tally()
+	var said := [["Vague atteinte", str(r.waves.size())],
+		["Agresseurs arrêtés", str(r.rounds.size())],
+		["Dont d'un tir à la tête", str(r.rounds.filter(func(x): return x.zone == "tête").size())],
+		["Meilleure série", str(int(r.chain))],
+		["Premier impact (médiane)", _median(d.reaction)],
+		["Tirs au but", "%d / %d" % [r.landed, r.fired]],
+		["Civils touchés par vous", str(int(r.hurt))],
+		["Coups reçus", str(int(r.taken))],
+		["Durée", "%d min %02d" % [int(r.duration_s) / 60, int(r.duration_s) % 60]]]
+	var y := 390.0
+	for l in said:
+		text(l[0], Vector2(120, y), 30, MUTED)
+		text(l[1], Vector2(620, y), 34)
+		y += 54
+	for c in [["Vague", 960, HORIZONTAL_ALIGNMENT_LEFT], ["Arrêtés", 1080, HORIZONTAL_ALIGNMENT_RIGHT], ["Reçus", 1250, HORIZONTAL_ALIGNMENT_RIGHT],
+			["Civils", 1420, HORIZONTAL_ALIGNMENT_RIGHT], ["Points", 1600, HORIZONTAL_ALIGNMENT_RIGHT]]:
+		text(c[0], Vector2(c[1], 262), 24, MUTED, c[2], 150)
+	y = 312.0
+	for w in r.waves.slice(-11):      # les dernières, si la partie a été longue
+		text(str(int(w.wave)), Vector2(960, y), 28)
+		text("%d / %d" % [w.stopped, w.foes], Vector2(1080, y), 28, GOOD if w.stopped == w.foes else INK, HORIZONTAL_ALIGNMENT_RIGHT, 150)
+		text(str(int(w.taken)), Vector2(1250, y), 28, BAD if w.taken > 0 else MUTED, HORIZONTAL_ALIGNMENT_RIGHT, 150)
+		text(str(int(w.hurt)), Vector2(1420, y), 28, BAD if w.hurt > 0 else MUTED, HORIZONTAL_ALIGNMENT_RIGHT, 150)
+		text(Survie.spaced(int(w.score)), Vector2(1600, y), 28, INK, HORIZONTAL_ALIGNMENT_RIGHT, 150)
+		y += 46

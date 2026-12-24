@@ -8,6 +8,7 @@ const PEOPLE := ["male_adult_01", "male_adult_05", "male_adult_08", "male_adult_
 const LATE := 0.2          # s, un tir est connu avec un léger retard : on attend avant de conclure
 const FADE := 0.14
 const ENOUGH := 0.5        # s après la mise hors de combat, au-delà un tir est de trop
+const MUFFLED := .12       # musique de la boîte de nuit, entendue de la rue : voir Ambiance.music
 
 var rng := RandomNumberGenerator.new()
 var count := 12
@@ -20,7 +21,8 @@ var feedback := {"t": -10.0, "text": "", "ok": true, "pos": Vector2.ZERO}
 var _cast := {}
 var _order: Array = []
 var _cam := Camera3D.new()
-var _decor := Decor.create(Session.place)
+var place := _where()
+var _decor := Decor.create(place)
 var _tan := 0.3
 var _checked := -10.0
 var _flash := OmniLight3D.new()      # lueur du tir sur la scène
@@ -30,6 +32,10 @@ var _his_at := -10.0
 var _torch := Torche.new()
 var _crowd: Passants                 # nul si le lieu n'en a pas
 var _beam := Vector2(.5, .5)         # point éclairé par la torche, à l'écran
+
+## Lieu de l'exercice : celui que le joueur a choisi, sauf si l'exercice a le sien.
+func _where() -> String:
+	return Session.place
 
 ## Champ vertical adapté au lieu : assez large pour la photo, sans dépasser ses bords.
 func _fit(fov: float) -> float:
@@ -41,8 +47,10 @@ func _open(fov: float, back: float, focus: Vector2) -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--graine="):
 			rng.seed = int(a.get_slice("=", 1))
-	Sons.place = Session.place
-	Ambiance.start(Session.place)
+	Sons.place = place
+	Ambiance.start(place)
+	if place == "boite":
+		Ambiance.music(MUFFLED)
 	_tan = tan(deg_to_rad(fov / 2.0))
 	_decor.build(back, back * _tan * _aspect())
 	add_child(_decor)
@@ -146,6 +154,9 @@ func _light(delta: float) -> void:
 	_his.visible = t - _his_at < 0.05
 	_decor.glow(1, _his.position, 5.0 if _his.visible else 0.0)
 	_decor.shade(_present())
+	var beat := Ambiance.beat()
+	if beat >= 0.0:
+		_decor.pulse(pow(1.0 - beat, 2.0))
 	_aim_torch(delta)
 
 ## « who » tire vers un point : flamme, fumée, recul et détonation.

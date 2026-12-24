@@ -37,11 +37,13 @@ const CROWDS := {
 		[Vector3(-.9, 1.7, -7), Vector3(-.9, 1.7, -15), Vector3(.2, 1.8, -20), Vector3(1.2, 2.0, -30), Vector3(.9, 1.3, -35), Vector3(4.6, .4, -40)],
 		[Vector3(4.6, 1.0, -7), Vector3(4.4, 1.2, -11), Vector3(4.9, .8, -15), Vector3(5.5, .3, -20), Vector3(8.8, .3, -37)]]},
 	"boite": {"count": [3, 6], "cast": 6, "from": 7.0, "to": 20.0, "talk": .7, "ways": [
-		[Vector3(-1.5, 1.7, -7), Vector3(-2.5, 1.5, -14), Vector3(-4.0, .8, -19), Vector3(-4.4, .4, -21.5), Vector3(-4.6, .3, -27)]]},
+		[Vector3(-1.5, 1.7, -7), Vector3(-2.5, 1.5, -14), Vector3(-4.0, .8, -19), Vector3(-4.4, .4, -21.5), Vector3(-3.75, .1, -27.3)]]},
 }
 ## Allées des lieux sans passants : elles finissent derrière un pilier.
 const WAYS := {"parking": [[Vector3(-1.2, 1.4, -6), Vector3(-1.2, 1.4, -14), Vector3(-3.4, .2, -17), Vector3(-5.0, .1, -17)],
 	[Vector3(1.2, 1.4, -6), Vector3(1.2, 1.4, -14), Vector3(3.5, .2, -17), Vector3(5.05, .1, -17)]]}
+## Rues de part et d'autre de la boîte de nuit, derrière les voitures garées.
+const STREETS := {"boite": [Vector3(-4.6, 0, -16), Vector3(5.2, 0, -17)]}
 const DARK := .06          # part de lumière qui reste pendant une panne
 var _mat := ShaderMaterial.new()
 var _env := Environment.new()
@@ -72,6 +74,7 @@ func _init(place: String) -> void:
 	_right = l.get("right", INF)
 	crowd = CROWDS.get(place, {})
 	ways = crowd.get("ways", WAYS.get(place, []))
+	streets = STREETS.get(place, [])
 	_tint = Vector3(info.tint[0], info.tint[1], info.tint[2])
 	var maps := {"photo": "photo.jpg", "light_map": "lumiere.exr", "relief": "relief.exr", "normals": "normales.png"}
 	for k in maps:

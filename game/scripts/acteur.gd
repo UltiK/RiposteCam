@@ -5,6 +5,7 @@ extends Passant
 
 const TURN := 5.0          # rad/s
 const FADE := .4           # s, le temps que les mains et le buste reviennent à l'attitude de marche
+var nimble := false        # pas vifs et précis : il sort d'un abri ou y retourne
 var busy := false          # tenu par un événement : il ne vit plus sa vie de passant
 var until := INF           # instant où il repartira s'il attend
 var facing := Vector3.INF  # point vers lequel il se tourne une fois arrivé
@@ -20,6 +21,7 @@ var _then_look := 0.0
 func _appear(at: Vector3, heading: float, clip: String, rng: RandomNumberGenerator) -> void:
 	super(at, heading, clip, rng)
 	busy = false
+	nimble = false
 	until = INF
 	facing = Vector3.INF
 	foe = null
@@ -74,6 +76,28 @@ func flee(path: Array[Vector3], gait := JOG, factor := 1.3) -> void:
 		carry(item)
 	_afraid = true
 	go(path, "", gait, factor)
+
+## Quelques pas rapides, arme en main, d'un abri à découvert ou l'inverse.
+func slip(to: Vector3) -> void:
+	var path: Array[Vector3] = [to]
+	_let_go()
+	carry(item)
+	nimble = true
+	go(path, IDLES[0], JOG)
+
+func _steer(delta: float, scared: bool) -> void:
+	if not nimble or _route.size() != 1:
+		super(delta, scared)
+		return
+	var to := _route[0] - position
+	var far := Vector2(to.x, to.z).length()
+	var turn := angle_difference(rotation.y, atan2(to.x, to.z))
+	rotation.y += clampf(turn * 12.0, -9.0, 9.0) * delta
+	going = move_toward(going, minf(_top, sqrt(12.0 * far)) * clampf(1.4 - absf(turn), 0.0, 1.0), 9.0 * delta)
+	if far < .1 or (far < .4 and absf(turn) > 1.6):
+		_route.clear()
+		going = 0.0
+		_play(_then, .25)
 
 ## Allure plus vive que celle de l'animation d'origine.
 func hurry(factor: float) -> void:

@@ -92,6 +92,8 @@ func _touch(zone: String) -> void:
 		_shoot(at, 0.0)
 		step.n += 1
 		step.at = Tracker.now() - game.cur.seen + (0.6 if game.cur.stopped_at > 0 else 0.35)
+	elif zone == "appui" and Tracker.now() - game.cur.seen > step.at + 0.5:      # cachée derrière l'arme : tant pis pour elle
+		step.n += 1
 
 ## Un objet lâché tombe et reste au sol, quoi qu'il arrive ensuite à son porteur. Contrôlé à chaque image.
 func _watch_dropped() -> void:
@@ -186,10 +188,10 @@ func _process(_d: float) -> void:
 			if step.n < goals.size() and ready:
 				_touch(goals[step.n])
 			elif c.struck_at > 0:
-				if mode == "decision":
-					rush = [c.struck_at - c.seen, step.fires_in]
-				else:
+				if mode == "assaut":
 					_time_rush()
+				elif step.plan == "deux jambes":
+					rush = [c.struck_at - c.seen, step.fires_in]
 
 ## Temps entre le couteau visible et le contact, comparé au temps prévu pour une course sans blessure.
 func _time_rush() -> void:

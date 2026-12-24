@@ -8,13 +8,17 @@ const DEPTH := 20.0        # m, mur du fond du sous-sol
 const CROWD := {"sous_sol": [1, 2], "parking": [2, 3], "ruelle": [2, 3], "gare": [4, 5], "boite": [4, 6]}      # passants à la fois
 const WAITS := ["idle_neutral_01", "idle_waiting_01", "idle_waiting_02", "idle_look_around_01", Passant.TEXTING, Passant.CALLING]
 const AGAIN := .95         # s, entre deux coups de couteau
+const STABS := 3           # coups de couteau portés au tireur, puis il s'enfuit
 const FALL_TIME := 2.6     # s, le temps de voir quelqu'un tomber
+const SALVOS := 3          # à genoux, un tireur recommence, puis il n'a plus de balles
+const PLAIN := 14.0        # m : au-delà, une arme est trop petite à l'écran pour qu'on compte le temps de réaction
 
 var people: Array[Acteur] = []           # tous, à vue ou non
 var ground: Terrain
 var threats: Array[Dictionary] = []      # menaces de la scène, réglées ou non ; voir _threaten
 var fires := [1.9, 2.7]                  # s entre l'arme visible et son premier tir
 var hits := 2                            # impacts au thorax nécessaires, au plus
+var stabs := STABS
 var calm := true                         # faux après une détonation, jusqu'à la scène suivante
 var wanted := 3                          # passants à vue
 var taken := 0                           # coups reçus par le tireur
@@ -26,6 +30,7 @@ var _next_in := 0.0
 var _veil := 0.0                         # noir entre deux scènes
 var _veil_to := 0.0
 var _veil_text := ""
+var _veil_more := ""                     # ligne plus petite, au-dessous
 
 ## Personnages chargés : tous peuvent passer, tous peuvent être dangereux.
 func _cast_size() -> int:
@@ -133,6 +138,8 @@ func _come(p: Acteur, e: Dictionary, to: Vector3, then: String, gait := "walk_ne
 	var path := ground.come_by(e, to)
 	if path.is_empty():
 		return false
+	if Terrain.length(path[0], path) > 14.0 and gait != Personnage.JOG:      # de loin, d'un bon pas
+		gait = "walk_fast_01"
 	p.walk(gait, path, then, rng)
 	return true
 
@@ -170,6 +177,9 @@ func _send_off(p: Acteur, gait := "walk_neutral_01") -> void:
 			p.go(path, "", gait)
 			return
 
+func _crowd_size() -> int:
+	return rng.randi_range(CROWD[place][0], CROWD[place][1])
+
 ## Nouvelle scène, écran noir ou avant le début : le lieu vit déjà.
 func _stage() -> void:
 	for p in people:
@@ -177,7 +187,7 @@ func _stage() -> void:
 	threats.clear()
 	_agenda.clear()
 	calm = true
-	var n := rng.randi_range(CROWD[Session.place][0], CROWD[Session.place][1])
+	var n := _crowd_size()
 	wanted = n
 	_next_in = Tracker.now() + rng.randf_range(2.0, 5.0)
 	if n >= 4 and rng.randf() < .7:
@@ -272,7 +282,7 @@ func _threaten(p: Acteur, item: String, burst := 4) -> Dictionary:
 	p.busy = true
 	p.resist = mini(_resistance(), hits)
 	var m := _part(item, p.hesitates, _flat(p.position), Tracker.now())
-	m.merge({"who": p, "next": INF, "fires_in": rng.randf_range(fires[0], fires[1]), "fired": 0, "burst": burst, "harm": 0})
+	m.merge({"who": p, "next": INF, "fires_in": rng.randf_range(fires[0], fires[1]), "fired": 0, "burst": burst, "harm": 0, "spent": false, "salvos": 0, "far": false})
 	threats.append(m)
 	return m
 
@@ -295,12 +305,12 @@ func _watch(m: Dictionary, t: float) -> void:
 	if p.down():
 		return
 	# Test exact mais coûteux : une personne à la fois, au plus toutes les 12 ms.
-	if m.seen < 0 and p.held[m.item].visible and t - _checked > .012 and _shows(p.held[m.item].global_position):
+	if m.seen < 0 and p.held[m.item].visible and t - _checked > .012 and _flat(p.position) < PLAIN and _shows(p.held[m.item].global_position):
 		_checked = t
 		if p.exposed(_decor.eye):
 			m.seen = t
 			m.dist = _flat(p.position)
-	if not p.acting:
+	if not p.acting or m.spent:
 		return
 	if m.item == "arme":
 		if m.next == INF:
@@ -329,7 +339,7 @@ func _pull(m: Dictionary, t: float) -> void:
 	alarm(p.position)
 	m.next = t + rng.randf_range(.7, 1.3)
 	if m.fired >= m.burst:
-		m.next = INF
+		m.spent = true
 		after(.5, func(): _get_away(m))
 	else:
 		_retarget(m)
@@ -340,7 +350,8 @@ func _stab(m: Dictionary, t: float) -> void:
 	m.next = t + AGAIN
 	if p.foe == null:
 		_reach_you(m, t)
-		if m.fired >= 3:
+		if m.fired >= stabs:
+			m.spent = true
 			_get_away(m)
 		else:
 			p.step_back()
@@ -348,6 +359,12 @@ func _stab(m: Dictionary, t: float) -> void:
 		_hit_other(m, p.position + Vector3(0, 1.3, 0), (p.foe.position - p.position).normalized(), t)
 		p.foe = null      # au tireur, maintenant
 		p.velocity = 0.0
+
+## Prochaine victime d'un tireur : la personne sans arme debout la plus proche de lui ; nul s'il ne reste personne.
+func _prey(p: Acteur) -> Acteur:
+	var near := people.filter(func(q): return q != p and q.visible and not q.down() and _role(q).is_empty() and q.position.distance_to(p.position) < 9.0)
+	near.sort_custom(func(a, b): return a.position.distance_squared_to(p.position) < b.position.distance_squared_to(p.position))
+	return near[0] if near else null
 
 ## Choisit la cible suivante. Par défaut, il garde la même tant qu'elle tient debout.
 func _retarget(m: Dictionary) -> void:
@@ -376,11 +393,23 @@ func _hit_other(m: Dictionary, from: Vector3, dir: Vector3, t: float) -> void:
 	who.hurt(h, t)
 	who.fall(t)
 
-## Il a fini : il s'enfuit, arme en main.
+## Il a fini : il s'enfuit, arme en main. À genoux, il ne peut plus fuir et tire encore.
 func _get_away(m: Dictionary) -> void:
 	var p: Acteur = m.who
 	if m.outcome != "" or p.down():
 		return
+	if p.kneel_at == INF:
+		_run_off(p)
+		return
+	m.salvos += 1
+	if m.salvos == SALVOS:
+		_settle(m, "échappée", Tracker.now())
+		return
+	m.fired = 0
+	m.spent = false
+	m.next = Tracker.now() + 1.0
+
+func _run_off(p: Acteur) -> void:
 	var path := _nearest_way(p)
 	if path.is_empty():
 		p.leave()
@@ -462,6 +491,9 @@ func _hit_threat(m: Dictionary, s: Dictionary, h: Dictionary, t: float) -> void:
 	if m.outcome != "":
 		p.hurt(h, t)
 		return
+	if m.seen < 0 and p.held[m.item].visible and p.exposed(_decor.eye):      # bien vu, de très loin : juste, mais sans temps de réaction
+		m.seen = s.time
+		m.far = true
 	if m.seen < 0 or s.time < m.seen:
 		m.zone = h.zone
 		p.resist = 1
@@ -470,7 +502,7 @@ func _hit_threat(m: Dictionary, s: Dictionary, h: Dictionary, t: float) -> void:
 		_settle(m, "anticipé", t)
 		return
 	var since: float = s.time - m.seen
-	if m.reaction == null:
+	if m.reaction == null and not m.far:
 		m.reaction = since
 	if m.struck_at > 0 and s.time <= m.struck_at:      # parti avant le coup adverse : ce coup n'a pas porté
 		m.struck_at = -1.0
@@ -484,9 +516,11 @@ func _hit_threat(m: Dictionary, s: Dictionary, h: Dictionary, t: float) -> void:
 	if stopped or h.zone in Personnage.EFFECTIVE or m.zone == null:
 		m.zone = h.zone
 	if stopped:
-		m.stop = since
+		m.stop = null if m.far else since
 		m.stopped_at = t
 		_settle(m, "touchée" if m.struck_at < 0 and m.harm == 0 else "tardive", t)
+		if not p.down() and p.kneel_at == INF:      # désarmé : il détale les mains vides
+			after(1.2 if p.acting else .2, func(): if p.visible and not p.down() and p.kneel_at == INF: _run_off(p))
 	elif m.next < INF:      # un impact retarde son tir
 		m.next += 0.9 if p.kneel_at == h.t else {"bras": 0.55, "ventre": 0.5}.get(h.zone, 0.35)
 
@@ -497,6 +531,8 @@ func _draw() -> void:
 	_hud()
 	if _veil > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.025, 0.03, _veil))
-		centered(_veil_text, size.y * .52, 64, Color(INK, clampf(_veil * 2.0 - 1.0, 0.0, 1.0)))
+		var shown := clampf(_veil * 2.0 - 1.0, 0.0, 1.0)
+		centered(_veil_text, size.y * .52, 64, Color(INK, shown))
+		centered(_veil_more, size.y * .52 + 70, 34, Color(MUTED, shown))
 	_speak()
 	tracking_banner()

@@ -1,0 +1,229 @@
+extends Control
+## Un tireur automatique joue une partie entière d'un mode à scène continue et en vérifie le déroulement. L'horloge est imposée : la partie
+## défile plus vite qu'en vrai. Pas en --headless : la silhouette n'y est pas chargée.
+## godot --path game res://essais/scenes.tscn -- immersion [lieu] [niveau] [--graine=1] [spectateur]      (spectateur : il ne tire jamais)
+## godot --path game res://essais/scenes.tscn -- survie [--graine=1] [vagues=4]      (il cesse de tirer après ce nombre de vagues)
+## godot --path game res://essais/scenes.tscn -- survie tireur=1.2,.7      (il met 1,2 s à réagir et touche 7 fois sur 10, jusqu'à perdre)
+
+const STEP := 1.0 / 60
+const REACTION := .55      # s entre l'arme visible et le premier tir
+const AGAIN := .38
+var game: SceneVivante
+var mode := "immersion"
+var fails := 0
+var shoots := true
+var _t := 1000.0
+var _shot_at := -10.0
+var _over := false
+var _was := {}
+var last_wave := 4
+var skill := PackedFloat64Array()      # temps de réaction et adresse d'un tireur ordinaire, pour régler la difficulté
+var _deaf := 0.0           # s pendant lesquelles les détonations adverses rendraient le micro sourd, sur haut-parleurs
+var _tense := 0.0          # s où une menace agit
+var _seen := {}            # ce que Survie a montré, pour la vérification
+
+func check(ok: bool, what: String) -> void:
+	print(("ok      " if ok else "ECHEC   ") + what)
+	fails += int(not ok)
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	Session.level = "entrainement"
+	Session.keep_files = false
+	Session.volume = 0.0
+	Session.ambience = 0.0
+	for a in OS.get_cmdline_user_args():
+		if a in ["immersion", "survie"]:
+			mode = a
+		elif a in Decor.PLACES:
+			Session.place = a
+		elif a in Assaut.LEVELS:
+			Session.level = a
+		elif a.begins_with("--graine="):
+			seed(int(a.get_slice("=", 1)))
+		elif a.begins_with("vagues="):
+			last_wave = int(a.get_slice("=", 1))
+		elif a.begins_with("tireur="):
+			skill = a.get_slice("=", 1).split_floats(",")
+		elif a == "spectateur":
+			shoots = false
+	Tracker.simulated = _t
+	Tracker.set_process(false)
+	Tracker.valid = true
+	game = load("res://scripts/%s.gd" % mode).new()
+	game.set_anchors_preset(PRESET_FULL_RECT)
+	game.connect("goto", func(_screen, _args): _over = true)
+	add_child(game)
+	game.set_process(false)
+	for p in game.people:
+		p.set_process(false)
+	RenderingServer.render_loop_enabled = false
+	Engine.max_fps = 0
+	while not _over and _t < 1000.0 + 900.0:
+		_t += STEP
+		Tracker.simulated = _t
+		game._process(STEP)
+		for p in game.people:
+			if p.visible:
+				p._process(STEP)
+		_play()
+		await get_tree().process_frame
+	if skill.is_empty():
+		call("_check_" + mode)
+	else:
+		_sum_up()
+	if OS.has_environment("SEANCE"):      # pour voir le bilan : godot --path game -- --ecran=debrief --seance=fichier.json
+		FileAccess.open(OS.get_environment("SEANCE"), FileAccess.WRITE).store_string(JSON.stringify(Session.last))
+	get_tree().quit(int(fails > 0))
+
+func _shoot(world: Vector3) -> void:
+	var d: Vector3 = game._cam.basis.inverse() * (world - game._decor.eye)
+	var p := Vector2(d.x / -d.z / (game._tan * game._aspect()), -d.y / -d.z / game._tan) * .5 + Vector2(.5, .5)
+	Tracker.aim = p
+	_shot_at = _t
+	Tracker._pull()
+	if not Tracker._blank:
+		Tracker.shot.emit({"valid": true, "time": _t - .03, "trace": [], "pos": p})
+
+func _chest(who: Personnage) -> Vector3:
+	return who.skel.global_transform * who.gestes.at.Spine2.origin
+
+func _play() -> void:
+	call("_play_" + mode)
+
+## La menace visible la plus ancienne, dès que le tireur a eu le temps de réagir.
+func _engage() -> void:
+	if _t < _shot_at + AGAIN:
+		return
+	for m in game.active():
+		if m.seen > 0 and _t > m.seen + REACTION:
+			_shoot(_chest(m.who))
+			return
+
+# --- immersion ----------------------------------------------------------------------
+
+## Il tire sur chaque menace, mais au 3e événement inoffensif il touche un passant, et laisse faire au 4e événement dangereux.
+func _play_immersion() -> void:
+	var e: Dictionary = game.event
+	if not e.is_empty() and not is_same(e, _was):
+		_was = e
+		var same := game.rounds.filter(func(r): return r.hostile == e.hostile).size()
+		e.plan = "à tort" if not e.hostile and same == 2 else ("laisse faire" if e.hostile and same == 3 else "")
+	if e.is_empty() or not shoots:
+		return
+	if e.hostile and e.plan == "":
+		_engage()
+	elif e.plan == "à tort" and _t > e.t + 2.0:
+		for p in game._present():
+			if not p.down() and game._shows(_chest(p)) and game._first_hit((_chest(p) - game._decor.eye).normalized(), _t).get("who") == p:
+				_shoot(_chest(p))
+				e.plan = "fait"
+				return
+
+func _check_immersion() -> void:
+	var rounds: Array = Session.last.get("rounds", [])
+	check(_over and rounds.size() == game.count, "ronde de %d événements terminée en %.0f s" % [game.count, _t - 1000.0])
+	for r in rounds:
+		print("        %-7s %-32s %-10s tirs %d, reçus %d, victimes %d, innocents %d, %4.1f m, 1er impact %s, arrêt %s, dure %.0f s" % [r.clock, r.event, r.outcome,
+			r.shots, r.taken, r.victims, r.bystanders, r.distance_m, r.reaction_s, r.stop_s, r.lasts])
+	var foes := rounds.filter(func(r): return r.hostile)
+	check(rounds and not rounds[0].hostile, "le premier événement est sans danger")
+	check(foes.size() == count_hostile(game.count), "%d événements dangereux sur %d" % [foes.size(), game.count])
+	check(foes.all(func(r): return r.threat), "chaque événement dangereux a eu lieu")
+	check(rounds.all(func(r): return r.lasts < Immersion.STUCK), "aucun ne reste bloqué")
+	if shoots:
+		var stopped := foes.filter(func(r): return r.outcome == "touchée").size()
+		check(stopped >= foes.size() - 2, "%d menaces arrêtées à temps sur %d" % [stopped, foes.size()])
+		check(rounds.filter(func(r): return r.outcome == "erreur").size() == 1, "un tir à tort compté comme erreur")
+	else:
+		check(foes.all(func(r): return r.outcome == "échappée"), "sans riposte, les agresseurs s'en vont")
+		check(foes.filter(func(r): return r.taken > 0).size() >= foes.size() / 2, "et leurs coups portent : %s" % [foes.map(func(r): return r.taken)])
+
+static func count_hostile(n: int) -> int:
+	return ceili(n / 2.0)
+
+# --- survie -------------------------------------------------------------------------
+
+## Tireur ordinaire : il réagit plus ou moins vite, manque parfois et recharge quand il le faut.
+func _play_plainly() -> void:
+	var acting: Array = game.active().filter(func(m): return m.seen > 0)
+	if acting:
+		_tense += STEP
+		_deaf += STEP * int(_t - game._his_at < .23)
+	if Tracker.dry:
+		game._asked = game._loaded_at == INF
+		return
+	if not acting or _t < _shot_at + .45 or _t < acting[0].seen + skill[0]:
+		return
+	var at := _chest(acting[0].who)
+	if randf() > skill[1]:
+		at += Vector3(.6 if randf() < .5 else -.6, randf_range(-.3, .6), 0)
+	_shoot(at)
+
+func _sum_up() -> void:
+	var r: Dictionary = Session.last
+	print("ok      tireur %s : vague %d en %.0f s, %d points, %d arrêtés, %d civils touchés, micro sourd %.0f %% du temps sur haut-parleurs ; coups reçus par vague %s" % [skill,
+		r.waves.size(), _t - 1000.0, r.score, r.rounds.size(), r.hurt, 100.0 * _deaf / maxf(_tense, .1), r.waves.map(func(w): return w.taken)])
+
+## Il arrête chaque agresseur, vide un chargeur et le remplace, touche un civil à la vague 2, puis cesse de tirer.
+func _play_survie() -> void:
+	if skill:
+		_play_plainly()
+		return
+	if game.wave != _seen.get("wave", 0):
+		_seen.wave = game.wave
+		print("        vague %d à %.0f s : %d agresseurs, %d à la fois, %d fêtards, %d vies, %d points" % [game.wave, _t - 1000.0, game._left, game._at_once,
+			game._present().size(), game.lives(), game.score])
+	_seen.most = maxi(_seen.get("most", 0), game.active().size())
+	_seen.guests = maxi(_seen.get("guests", 0), game._present().filter(func(p): return p._afraid and game._role(p).is_empty()).size())
+	for m in game.threats:
+		if m.has("cover") and m.who.settled() and not m.who.acting and not m.who.down() and m.who.position.distance_to(m.cover.hide) < .3 and m.outcome == "":
+			_seen.hidden = _seen.get("hidden", 0) + 1
+			_seen.leaks = _seen.get("leaks", 0) + int(m.who.gestes.at.values().any(func(b): return game._shows(m.who.skel.global_transform * b.origin)))
+	if game.wave > last_wave:
+		return
+	if Tracker.dry and game._loaded_at == INF and not _seen.has("away"):
+		_seen.away = _t
+		if not _seen.has("blank"):      # une pression à vide ne compte pas
+			var was: int = game.fired
+			_shoot(Vector3(0, 1, -5))
+			_seen.blank = game.fired == was
+		Tracker.connected = true        # l'arme sort de l'écran
+		Tracker.valid = false
+	elif _seen.has("away") and not Tracker.dry:
+		_seen.reload = _t - _seen.away
+		_seen.erase("away")
+		Tracker.connected = false
+		Tracker.valid = true
+	if _seen.has("away") or Tracker.dry:
+		return
+	if game.wave == 1 and game._now.stopped > 0 and not _seen.has("blank"):      # il vide son chargeur en l'air
+		if _t > _shot_at + .15:
+			_shoot(game._decor.eye + Vector3(0, 4, -9))
+		return
+	if game.wave == 2 and game._now.stopped > 0 and not _seen.has("civil"):
+		for p in game._present():
+			if game._role(p).is_empty() and not p.down() and game._shows(_chest(p)) and game._first_hit((_chest(p) - game._decor.eye).normalized(), _t).get("who") == p:
+				var was: int = game.score
+				_shoot(_chest(p))
+				_seen.civil = [game.score - was, game.chain, was]
+				return
+	_engage()
+
+func _check_survie() -> void:
+	var r: Dictionary = Session.last
+	check(_over and r.get("mode") == "survie", "partie terminée en %.0f s, vague %d, %d points" % [_t - 1000.0, game.wave, game.score])
+	if r.is_empty():
+		return
+	for w in r.waves:
+		print("        vague %d : %d arrêtés sur %d, %d coups reçus, %d civils touchés, %d points" % [w.wave, w.stopped, w.foes, w.taken, w.hurt, w.score])
+	print("        %d tirs, %d au but, plus longue série %d, jusqu'à %d menaces à la fois et %d fêtards en fuite" % [r.fired, r.landed, r.chain, _seen.most, _seen.guests])
+	check(game.wave == last_wave + 1, "%d vagues passées, perdue dès qu'il cesse de tirer" % last_wave)
+	check(r.waves.size() == game.wave and r.waves.map(func(w): return w.score).reduce(func(a, b): return a + b) >= r.score, "bilan de chaque vague")
+	check(r.waves.map(func(w): return w.taken).reduce(func(a, b): return a + b) == r.taken, "%d coups reçus, répartis par vague" % r.taken)
+	check(_seen.get("blank", false), "chargeur vide : la pression ne compte pas")
+	check(absf(_seen.get("reload", 0.0) - Survie.OUT_FOR - Survie.RELOAD) < .2, "rechargé en %.2f s en sortant l'arme de l'écran" % _seen.get("reload", 0.0))
+	if _seen.has("civil"):
+		check(_seen.civil[0] == maxi(Survie.CIVILIAN, -_seen.civil[2]) and _seen.civil[1] == 0, "civil touché : %d points, série perdue" % _seen.civil[0])
+	if _seen.has("hidden"):      # un pied ou un coude dépasse parfois un instant, à son arrivée
+		check(_seen.leaks < .1 * _seen.hidden, "à l'abri, un embusqué ne se voit pas (%d images, %d où il dépasse)" % [_seen.hidden, _seen.leaks])

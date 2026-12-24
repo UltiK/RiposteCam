@@ -8,10 +8,12 @@ const SCREENS := {
 	"precision": preload("res://scripts/precision.gd"),
 	"decision": preload("res://scripts/decision.gd"),
 	"assaut": preload("res://scripts/assaut.gd"),
+	"immersion": preload("res://scripts/immersion.gd"),
+	"survie": preload("res://scripts/survie.gd"),
 	"vue2d": preload("res://scripts/vue2d.gd"),
 	"debrief": preload("res://scripts/debrief.gd"),
 }
-const EXERCISES := ["precision", "decision", "assaut"]
+const EXERCISES := ["precision", "decision", "assaut", "immersion", "survie"]
 var current: Control
 var laser := Laser.new()
 var depart := Depart.new()
@@ -41,7 +43,7 @@ func go(screen: String, args := {}) -> void:
 	current.set_meta("args", args)
 	current.connect("goto", go)
 	laser.start(screen in EXERCISES)
-	depart.start(screen, screen in EXERCISES)
+	depart.start(current.place if current is Stand3D else screen, screen in EXERCISES)
 	Sons.live = screen in EXERCISES
 	if not Sons.live:
 		Ambiance.stop()

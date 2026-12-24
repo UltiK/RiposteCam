@@ -93,7 +93,7 @@ func _resolve(s: Dictionary, h: Dictionary, t: float) -> void:
 		_say("%s à %.1f m en %.2f s" % [person.how.capitalize(), cur.stop_m, cur.stop], true, s.pos)
 
 func _result() -> Dictionary:
-	return {"mode": "assaut", "version": 2, "level": Session.level, "place": Session.place, "rounds": rounds}
+	return {"mode": "assaut", "version": 2, "level": Session.level, "place": place, "rounds": rounds}
 
 func _hud() -> void:
 	if cur.is_empty():

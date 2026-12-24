@@ -42,11 +42,15 @@ func enemy_shot() -> void:
 	Ambiance.stun()
 	_bang(_others, "adverse", _theirs, -2.0)
 
+## Prévient le suivi d'un bruit que vont jouer les haut-parleurs : « bang » ou « case » (voir Engine.listening).
+func warn(kind: String) -> void:
+	_tx.put_packet(('{"cmd": "%s"}' % kind).to_utf8_buffer())
+
 func _bang(voice: AudioStreamPlayer, kind: String, takes: Array, db: float) -> void:
 	if Session.volume <= 0.0:
 		return
 	if not Session.headphones:
-		_tx.put_packet('{"cmd": "bang"}'.to_utf8_buffer())
+		warn("bang")
 	_play(voice, kind, takes, db, 0.015)
 	_play(voice, "echo", _echo[place], db, 0.03)
 
@@ -57,7 +61,7 @@ func _drop_case() -> void:
 	get_tree().create_timer(randf_range(0.5, 0.72)).timeout.connect(func():
 		if live:
 			if not Session.headphones:
-				_tx.put_packet('{"cmd": "case"}'.to_utf8_buffer())
+				warn("case")
 			_play(_others, "douille", _cases[place], CASE_DB, 0.06))
 
 func _play(voice: AudioStreamPlayer, kind: String, takes: Array, db: float, detune: float) -> void:

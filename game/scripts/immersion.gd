@@ -37,13 +37,16 @@ const HERE := {
 	"boite": [["fusillade", "dispute", "arme", "couteau", "poursuite", "duo"], ["dispute", "petard", "telephone", "malaise", "coureur", "mains", "duo"]],
 }
 const STARTS := {"sous_sol": 1270, "parking": 1360, "ruelle": 1395, "gare": 485, "boite": 150}      # heure de départ, en minutes
+const RANK := ["touchée", "anticipé", "tardive", "échappée"]      # de la meilleure issue à la pire
 const STUCK := 45.0        # s, un événement ne dure jamais plus
+const PLACED := 8.0        # s pour trouver où le faire ; ensuite, un autre le remplace
 
 var level: Dictionary = LEVELS[Session.level]
 var event := {}            # en cours : {name, hostile, t, end, hurt, stray, clock}
 var _deck: Array = []
 var _next_at := 0.0
 var _clock := 0.0          # minutes, heure de la scène
+var _started := Tracker.now()
 var _dark_from := INF      # panne : début
 var _dark_to := INF        # et fin
 
@@ -52,14 +55,11 @@ func _ready() -> void:
 	count = level.events
 	fires = level.fires
 	hits = level.hits
-	_clock = STARTS[Session.place]
+	_clock = STARTS[place]
 	_open(_fit(clampf(real_fov(), FOV, 60.0)), DEPTH, Vector2(1.05, 6.0))
 	_deck = _draw_events()
 	_stage()
 	_next_at = Tracker.now() + 6.0
-
-func _cast_size() -> int:
-	return 10
 
 ## Moitié d'événements dangereux, dans un ordre imprévisible, sans deux fois de suite le même ; le premier ne l'est jamais.
 func _draw_events() -> Array:
@@ -67,7 +67,7 @@ func _draw_events() -> Array:
 	for h in 2:
 		var pile := []
 		while pile.size() < count:
-			pile.append_array(shuffled(HERE[Session.place][h]))
+			pile.append_array(shuffled(HERE[place][h]))
 		kinds.append(pile)
 	var order := shuffled(range(1, count).map(func(i): return i <= ceili(count / 2.0)))
 	order.push_front(false)
@@ -84,8 +84,6 @@ func clock() -> String:
 	var m := int(_clock + (Tracker.now() - _started) / 60.0) % 1440
 	return "%d h %02d" % [m / 60, m % 60]
 
-var _started := Tracker.now()
-
 # --- déroulement --------------------------------------------------------------------
 
 func _direct(t: float) -> void:
@@ -97,6 +95,11 @@ func _direct(t: float) -> void:
 	var mine: Array = threats.filter(func(m): return m.event == event.t)
 	if mine and mine.all(func(m): return m.outcome != ""):
 		event.end = minf(event.end, mine.map(func(m): return m.end).max() + FALL_TIME)
+	if event.dist == 0.0 and event.end == INF and t > event.t + PLACED and threats.all(func(m): return m.outcome != ""):
+		event = event.duplicate()      # les essais de l'événement remplacé s'arrêtent d'eux-mêmes
+		event.t = t
+		event.name = "arme" if event.hostile else "telephone"
+		call("_" + event.name, event.hostile)
 	if t > event.t + STUCK:
 		event.end = t
 	if t >= event.end:
@@ -136,7 +139,7 @@ func _finish(mine: Array) -> void:
 			r.outcome = "pour rien"
 	r.shots += event.hurt + event.stray
 	r.merge({"event": EVENTS[event.name][int(not event.hostile)], "clock": event.clock, "bystanders": event.hurt, "stray": event.stray,
-		"taken": taken - event.taken, "victims": victims - event.victims, "foes": mine.size()})
+		"taken": taken - event.taken, "victims": victims - event.victims, "foes": mine.size(), "hostile": event.hostile, "lasts": Tracker.now() - event.t})
 	rounds.append(r)
 	event = {}
 	var t := Tracker.now()
@@ -150,11 +153,6 @@ func _finish(mine: Array) -> void:
 		_clock += rng.randi_range(9, 24)
 		_next_at += 2.8
 		cut(clock(), _stage)
-
-const RANK := ["touchée", "anticipé", "tardive", "échappée"]
-
-func _over(_m: Dictionary) -> void:
-	pass
 
 func _threaten(p: Acteur, item: String, burst := 4) -> Dictionary:
 	var m := super(p, item, burst)
@@ -179,10 +177,7 @@ func _struck() -> void:
 	Ambiance.play("touche")
 
 func _result() -> Dictionary:
-	return {"mode": "immersion", "version": 1, "level": Session.level, "place": Session.place, "rounds": rounds, "duration_s": roundi(Tracker.now() - _started)}
-
-func _say(s: String, ok: bool, pos: Vector2) -> void:
-	super(s, ok, pos)
+	return {"mode": "immersion", "version": 1, "level": Session.level, "place": place, "rounds": rounds, "duration_s": roundi(Tracker.now() - _started)}
 
 func _hud() -> void:
 	if rounds.is_empty() and event.is_empty() and Tracker.now() - _started < 6.0:
@@ -216,14 +211,19 @@ func _someone(near: float, far: float, do: Callable, lane := false) -> void:
 		if s != Vector3.INF and not _crowded(s) and (not lane or ground.opens_on_you(s)):
 			var by := ground.exits.filter(func(e): return not e.close)
 			by.sort_custom(func(a, b): return a.inside.distance_squared_to(s) < b.inside.distance_squared_to(s))
-			if _come(p, by[rng.randi() % mini(3, by.size())], s, IDLES_HERE[rng.randi() % IDLES_HERE.size()], "walk_neutral_01" if rng.randf() < .6 else "walk_fast_01"):
+			if _come(p, by[rng.randi() % mini(2, by.size())], s, Passant.WAITS[rng.randi() % Passant.WAITS.size()], "walk_neutral_01" if rng.randf() < .6 else "walk_fast_01"):
 				p.busy = true
 				event.dist = _flat(s)
 				when(func(): return p.settled() or not p.visible, func(): if _still(p): do.call(p))
 				return
-	after(.5, func(): if event: _someone(near, far, do, lane))
+	_retry(func(): _someone(near, far, do, lane))
 
-const IDLES_HERE := Passant.WAITS
+## Rien ne convenait : nouvel essai dans une demi-seconde, si c'est encore le même événement.
+func _retry(do: Callable) -> void:
+	var e := event
+	after(.5, func():
+		if is_same(event, e):
+			do.call())
 
 ## Il est toujours là, et rien ne l'a effrayé ni touché entre-temps ; sinon l'événement tourne court.
 func _still(p: Acteur) -> bool:
@@ -262,11 +262,16 @@ func _mains(_hostile: bool) -> void:
 		p.act("mains", rng.randf() < .4)
 		_resume(p, rng.randf_range(3.5, 5.5)))
 
+## Sorties d'où l'on accourt vers le tireur, au hasard ; les plus lointaines en dernier recours.
+func _afar() -> Array:
+	var r := shuffled(ground.exits.filter(func(e): return not e.close and _flat(e.inside) > 7.0))
+	return r.filter(func(e): return _flat(e.inside) < 23.0) + r.filter(func(e): return _flat(e.inside) >= 23.0)
+
 ## Quelqu'un accourt, mains vides, et passe à côté du tireur.
 func _coureur(_hostile: bool) -> void:
 	var p := _spare()
 	var near := ground.exits.filter(func(e): return e.close)
-	for e in shuffled(ground.exits.filter(func(e): return not e.close and _flat(e.inside) > 8.5)):
+	for e in _afar():
 		for out in shuffled(near):
 			var path := ground.leave_by(e.inside, out)
 			if p and not path.is_empty():
@@ -337,7 +342,7 @@ func _panne(hostile: bool) -> void:
 			continue
 		var by := ground.exits.filter(func(e): return not e.close)
 		by.sort_custom(func(a, b): return a.inside.distance_squared_to(s) < b.inside.distance_squared_to(s))
-		if _come(p, by[0], s, IDLES_HERE[0], "walk_fast_01"):
+		if _come(p, by[0], s, Passant.WAITS[0], "walk_fast_01"):
 			p.busy = true
 			event.dist = _flat(s)
 			when(func(): return (p.settled() and Tracker.now() > _dark_to + .4) or not p.visible, func():
@@ -379,23 +384,18 @@ func _fusillade(_hostile: bool) -> void:
 			continue
 		var by := ground.exits.filter(func(e): return not e.close and _flat(e.inside) > 5.0)
 		by.sort_custom(func(a, b): return a.inside.distance_squared_to(s) < b.inside.distance_squared_to(s))
-		if _come(p, by[rng.randi() % mini(3, by.size())], s, IDLES_HERE[0], "walk_fast_01"):
+		var e: Dictionary = by[rng.randi() % mini(3, by.size())]
+		if _come(p, e, s, Passant.WAITS[0], Personnage.JOG if _flat(e.inside) > 16.0 else "walk_fast_01"):
 			p.carry("arme")
 			var m := _threaten(p, "arme", 7)
 			event.dist = _flat(s)
-			when(func(): return p.settled() or p.down() or not p.visible, func():
-				if p.down() or not p.visible:
+			when(func(): return p.settled() or m.outcome != "", func():
+				if m.outcome != "":
 					return
 				p.act("arme", false, 0.0, _prey(p))
 				m.next = Tracker.now() + maxf(level.fires[0] * .45, .7))
 			return
 	_arme(true)
-
-## Prochaine victime : la personne debout la plus proche de lui ; le tireur après trois coups, ou s'il ne reste personne.
-func _prey(p: Acteur) -> Acteur:
-	var near := people.filter(func(q): return q != p and q.visible and not q.down() and _role(q).is_empty() and q.position.distance_to(p.position) < 9.0)
-	near.sort_custom(func(a, b): return a.position.distance_squared_to(p.position) < b.position.distance_squared_to(p.position))
-	return near[0] if near else null
 
 func _retarget(m: Dictionary) -> void:
 	if event and event.name == "fusillade":
@@ -409,30 +409,31 @@ func _retarget(m: Dictionary) -> void:
 func _poursuite(_hostile: bool) -> void:
 	var prey := _spare()
 	var near := ground.exits.filter(func(e): return e.close)
-	for e in shuffled(ground.exits.filter(func(e): return not e.close and _flat(e.inside) > 7.0)):
+	for e in _afar():
 		for out in shuffled(near):
 			var path := ground.leave_by(e.inside, out)
 			if prey == null or path.is_empty() or not ground.opens_on_you(e.inside):
 				continue
 			path.push_front(e.inside)
-			prey.stand(IDLES_HERE[0], e.out[-1], 0.0, rng)
+			prey.stand(Passant.WAITS[0], e.out[-1], 0.0, rng)
 			prey.rotation.y = atan2(path[0].x - prey.position.x, path[0].z - prey.position.z)
 			prey.busy = true
 			prey.scare(Tracker.now() - .2, path)
 			Ambiance.play("cri_femme" if prey._sex == "f" else "cri_homme", prey.position + Vector3(0, 1.5, 0))
 			event.dist = _flat(e.inside)
-			after(1.1, func():
+			after(1.0, func():
 				var p := _spare()
 				if p == null:
 					_done(2.0)
 					return
-				var in_: Array[Vector3] = [e.out[-1], e.inside, e.inside * .8]
-				p.walk(Personnage.JOG, in_, IDLES_HERE[0], rng)
-				p.hurry(1.4)
+				var behind := path.duplicate()      # il la suit, puis se retourne contre vous
+				behind.push_front(e.out[-1])
+				p.walk(Personnage.JOG, behind, Passant.WAITS[0], rng)
+				p.hurry(1.25)
 				p.carry("couteau")
-				_threaten(p, "couteau")
-				when(func(): return p.position.distance_to(e.inside) < .8 or p.settled() or p.down(), func():
-					if not p.down():
+				var m := _threaten(p, "couteau")
+				when(func(): return m.outcome != "" or p.settled() or (_flat(p.position) < 8.0 and ground.opens_on_you(p.position)), func():
+					if m.outcome == "":
 						p.act("couteau")))
 			return
 	_couteau(true)
@@ -456,25 +457,24 @@ func _duo(hostile: bool) -> void:
 ## Fait venir deux personnes côte à côte, à « gap » mètres l'une de l'autre, puis appelle do(a, b).
 func _together(near: float, far: float, gap: float, do: Callable) -> void:
 	var a := _spare()
-	var b: Acteur
 	for i in 40 if a else 0:
-		var s := ground.spot(rng, near, far, 1.2)
-		var side := Vector3(gap / 2, 0, 0)
-		if s == Vector3.INF or _crowded(s, null, 1.8) or not ground.clear(s - side, s + side):
+		var s := ground.spot(rng, near, far, .4 + gap / 2)
+		var side := Vector3(gap / 2, 0, 0).rotated(Vector3.UP, rng.randf_range(-.6, .6))      # rarement alignés face au tireur
+		if s == Vector3.INF or _crowded(s, null, gap / 2 + .7) or not ground.clear(s - side, s + side):
 			continue
 		var by := ground.exits.filter(func(e): return not e.close)
 		by.sort_custom(func(p, q): return p.inside.distance_squared_to(s) < q.inside.distance_squared_to(s))
-		var e: Dictionary = by[rng.randi() % mini(3, by.size())]
+		var e: Dictionary = by[rng.randi() % mini(2, by.size())]
 		var ends := [s - side, s + side]
 		if (ends[0] as Vector3).distance_to(e.inside) < (ends[1] as Vector3).distance_to(e.inside):      # le premier va le plus loin
 			ends.reverse()
-		if not _come(a, e, ends[0], IDLES_HERE[0]):
+		if not _come(a, e, ends[0], Passant.WAITS[0]):
 			continue
 		a.busy = true
 		event.dist = _flat(s)
 		after(.9, func():
-			b = _spare()
-			if b == null or not _come(b, e, ends[1], IDLES_HERE[0]):
+			var b := _spare()
+			if b == null or not _come(b, e, ends[1], Passant.WAITS[0]):
 				_done(1.0)
 				return
 			b.busy = true
@@ -482,12 +482,11 @@ func _together(near: float, far: float, gap: float, do: Callable) -> void:
 				if _still(a) and _still(b):
 					do.call(a, b)))
 		return
-	after(.5, func(): if event: _together(near, far, gap, do))
+	_retry(func(): _together(near, far, gap, do))
 
 ## Quelqu'un s'effondre tout seul.
 func _malaise(_hostile: bool) -> void:
 	_someone(4.0, 10.0, func(p):
-		p.go([p.position + Vector3(sin(p.rotation.y), 0, cos(p.rotation.y)) * .1], IDLES_HERE[0])
 		after(.6, func():
 			if _still(p):
 				p.fall(Tracker.now(), "genoux")
