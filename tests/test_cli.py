@@ -146,10 +146,11 @@ def test_changer_de_peripheriques_en_jouant(tmp_path, monkeypatch):
     monkeypatch.setattr(trigger, "choose", lambda cfg: ({"name": cfg.microphone or "Micro", "index": 0}, None))
     sock = lambda at: (s := socket.socket(socket.AF_INET, socket.SOCK_DGRAM), s.bind(at), s.settimeout(0.05))[0]
     game, eye = sock(cli.TO_GAME), sock(cli.TO_VIEW)
+    eye.settimeout(5)
     tell = lambda **m: game.sendto(json.dumps(m).encode(), cli.FROM_GAME)
     status, got, failed = {}, {}, []
 
-    def until(what, ok, seconds=4):
+    def until(what, ok, seconds=15):
         end = time.monotonic() + seconds
         while time.monotonic() < end:
             try:

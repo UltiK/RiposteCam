@@ -31,4 +31,49 @@ func _init() -> void:
 	check(m.points == 15 and m.faults.is_empty() and m.unseen == 1, "tir non vu : ni gagné ni perdu")
 	m = T.mark({"parts": {"torse": 4}, "reload": 2}, shots.call([["torse", "A"], ["torse", "A"], ["torse", "A"], ["torse", "A"]]), [3])
 	check(m.points == 10 and m.faults == ["rechargement oublié"], "rechargé trop tard : rechargement oublié")
+	var B = load("res://scripts/barricade.gd")
+	var seen := true
+	var hidden := true
+	for far in [5.0, 7.0, 10.0, 15.0, 25.0]:
+		for spot in [Vector2(-.18, 1.66), Vector2(.18, 1.66), Vector2(0, 1.76), Vector2(-.22, 1.1), Vector2(.22, 1.1), Vector2(0, 1.4)]:      # bords de la cible
+			for port in B.PORTS:
+				var head: Vector2 = B.stand_at(port, far, spot.y)
+				var from := Vector2(head.x, B.EYE - head.y)
+				var at_: Vector2 = from.lerp(Vector2(0, spot.y), B.FAR / far) + Vector2(B.REST, 0)
+				seen = seen and B.through(at_) == port
+			hidden = hidden and B.through(Vector2(0, B.EYE).lerp(spot, B.FAR / far) + Vector2(B.REST, 0)) == "bois"
+	check(seen, "barricade : chaque ouverture montre la cible à toutes les distances")
+	check(hidden, "barricade : droit, on est à couvert")
+	check(B.through(Vector2(.05, .05)) == "bois" and B.through(Vector2(.3, .1)) == "côté" and B.through(Vector2(-.1, 1)) == "côté", "barricade : bois, encoche et côté")
+	check(is_equal_approx(B.sunk(.05, .4), .05) and is_equal_approx(B.sunk(.4, .4), B.DOWN) and is_equal_approx(B.sunk(.9, 1.0), .9), "barricade : la vue descend jusqu'en bas, même accroupi à moitié")
+	var by := func(ways: Array) -> Array: return ways.map(func(v): return {"part": "" if v == "bois" else "torse", "zone": "" if v == "bois" else "A", "via": v})
+	order = {"parts": {"torse": 2}, "port": "carre_haut"}
+	m = T.mark(order, by.call(["carre_haut", "carre_haut"]), [])
+	check(m.points == 10 and m.faults.is_empty(), "barricade : par la bonne ouverture")
+	m = T.mark({"parts": {"torse": 4}, "port": "carre_haut"}, by.call(["carre_haut", "carre_haut", "côté", "fente"]), [])
+	check(m.points == 10 and m.faults == ["autre ouverture"], "barricade : une autre ouverture coûte dix points, une fois")
+	m = T.mark({"parts": {"torse": 4}, "port": "carre_haut"}, by.call(["carre_haut", "carre_haut", "carre_haut", "bois"]), [])
+	check(m.points == 5 and m.faults == ["3 torse sur 4"], "barricade : un tir dans le bois est un impact manquant")
+	var calm = load("res://scripts/lissage.gd").new()
+	var luck := RandomNumberGenerator.new()
+	luck.seed = 2
+	var still := []
+	var late := 0.0
+	var slow := 0.0
+	for i in 300:      # immobile 5 s, puis 40 cm en une demi-seconde, puis 5 cm en une seconde ; mesures à 30 Hz, justes à 4 mm près
+		var t := i / 30.0
+		var real := .4 * clampf((t - 5.0) / .5, 0.0, 1.0) + .05 * clampf(t - 7.0, 0.0, 1.0)
+		calm.add(Vector2(real + luck.randfn(0, .004), luck.randfn(0, .004)), t)
+		if t > 1.0 and t < 5.0:
+			still.append(calm.at.x)
+		elif t >= 5.0 and t < 6.0:
+			late = maxf(late, absf(calm.at.x - real))
+		elif t >= 7.0 and t < 8.5:
+			slow = maxf(slow, absf(calm.at.x - real))
+	var hop := 0.0
+	for i in range(1, still.size()):
+		hop = maxf(hop, absf(still[i] - still[i - 1]))
+	print("        saut %.1f mm au plus, retard %.0f mm en mouvement rapide, %.0f mm en mouvement lent" % [hop * 1000, late * 1000, slow * 1000])
+	check(hop < .0025 and still.max() - still.min() < .012, "lissage : la vue ne tremble pas quand la tête est immobile")
+	check(late < .08 and slow < .03, "lissage : elle suit un mouvement, rapide ou lent")
 	quit(0)

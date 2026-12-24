@@ -24,6 +24,7 @@ var hall := "foule"        # situations du Hall : une clé de Hall.MODES
 var order := "hasard"       # tir chronométré : consigne (voir Chrono.ORDERS) ou « hasard »
 var range_m := 7            # distance de la cible
 var passes := 5             # nombre de passages
+var obstacle := false       # tir chronométré derrière la barricade
 var bests := {}             # meilleur facteur pour chaque consigne et chaque distance
 var last := {}
 var keep_files := true      # faux pendant les essais : ni réglages ni séances écrits
@@ -54,6 +55,7 @@ func _ready() -> void:
 			range_m = int(d.get("range_m", range_m))
 			passes = int(d.get("passes", passes))
 			bests = d.get("bests", bests)
+			obstacle = d.get("obstacle", obstacle)
 			if d.get("place") in Decor.PLACES:
 				place = d.place
 			if d.get("hall") in Hall.MODES:
@@ -90,7 +92,7 @@ func save_settings() -> void:
 			{"screen_w_cm": screen_w_cm, "distance_cm": distance_cm, "monitor": monitor, "mode": mode, "volume": volume, "ambience": ambience, "laser": laser,
 				"headphones": headphones, "torch": torch, "blood": blood, "reload": reload, "place": place, "level": level, "sensitivity": sensitivity,
 				"output": output,
-				"record": record, "voice": voice, "hall": hall, "order": order, "range_m": range_m, "passes": passes, "bests": bests}))
+				"record": record, "voice": voice, "hall": hall, "order": order, "range_m": range_m, "passes": passes, "obstacle": obstacle, "bests": bests}))
 	send_screen()
 
 ## Met le jeu sur l'écran choisi, s'il est branché. Un Mac n'y déplace bien qu'une fenêtre : le plein écran est quitté, puis repris.

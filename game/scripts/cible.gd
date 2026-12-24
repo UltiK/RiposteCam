@@ -56,11 +56,11 @@ static func judge(at: Vector2) -> Dictionary:
 
 ## Un impact en quelques mots.
 static func told(s: Dictionary) -> String:
-	return "non vu" if s.zone == "?" else ("manqué" if s.zone == "" else "%s, %s" % [s.part, s.zone])
+	return "non vu" if s.zone == "?" else "panneau" if s.get("via") == "bois" else ("manqué" if s.zone == "" else "%s, %s" % [s.part, s.zone])
 
 ## Note d'un passage. o : consigne (voir Chrono.ORDERS). Nombre de tirs limité, comme dans les épreuves de base : les meilleurs impacts
 ## demandés comptent ; un impact qui manque, un tir de trop et un rechargement oublié coûtent chacun dix points. Un tir que la caméra n'a
-## pas vu ne rapporte ni n'ôte rien.
+## pas vu ne rapporte ni n'ôte rien. port : ouverture demandée (voir Barricade) ; tirer par une autre coûte dix points, une fois.
 static func mark(o: Dictionary, shots: Array, loads: Array) -> Dictionary:
 	var points := 0
 	var need := 0
@@ -89,6 +89,9 @@ static func mark(o: Dictionary, shots: Array, loads: Array) -> Dictionary:
 	if o.has("reload") and o.reload not in loads:
 		points -= PENALTY
 		faults.append("rechargement oublié")
+	if o.has("port") and shots.any(func(s): return s.get("via", o.port) not in [o.port, "bois"]):
+		points -= PENALTY
+		faults.append("autre ouverture")
 	return {"points": maxi(points, 0), "most": need * POINTS.A, "faults": faults, "unseen": unseen}
 
 ## light : lumière reçue aux quatre coins, en haut puis en bas, de gauche à droite.

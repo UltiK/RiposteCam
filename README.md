@@ -101,7 +101,7 @@ jouant reprend à son retour, ou choisissez-en une autre ; un micro débranché 
 ## Débogage
 
 - **Débogage du suivi**, dans l'onglet Calibration : l'image de la caméra avec les marqueurs lus (vert), le canon (rouge) et le corps (bleu) ;
-  pour l'arme, le point visé, la distance, la place et l'inclinaison ; pour le tireur, s'il est droit ou penché, de combien, et l'inclinaison des
+  pour l'arme, le point visé, la distance, la place et l'inclinaison ; pour le tireur, s'il est droit, penché ou accroupi, de combien, et l'inclinaison des
   épaules. Tenez-vous droit une seconde pour fixer le zéro ; Espace le reprend et efface les tirs.
 - **Touche B**, pendant un exercice : les mêmes mesures dans une petite fenêtre. Dans Abri, c'est la mesure dont se sert l'exercice.
 - Ces images passent du suivi au jeu sans quitter l'ordinateur, et seulement quand un de ces écrans est ouvert.
@@ -147,6 +147,16 @@ numéroté, puis les trous sont bouchés.
   rechargement oublié : −10. Un tir que la caméra n'a pas vu ne rapporte ni n'ôte rien.
 - Facteur : points divisés par le temps du dernier tir. Le meilleur est gardé pour chaque consigne et chaque distance, si le passage est
   sans faute et sans laser.
+- **Barricade** (« Obstacle », avant l'exercice) : un panneau de bois percé, à un mètre devant vous. Au départ, vous êtes droit, à couvert. Au
+  bip, mettez-vous à l'ouverture demandée, entourée d'orange : debout, genoux fléchis ou accroupi. La vue suit votre tête ; le plan, à
+  gauche, montre où passe votre ligne de visée.
+  - Avant le premier passage, le jeu vous demande de vous accroupir et mesure de combien votre tête descend : votre position la plus basse
+    correspond toujours à l'ouverture la plus basse. La caméra doit encore voir la tête et l'arme ; sinon, reculez ou inclinez-la.
+  - Votre hauteur debout se prend à votre place de tir. Si vous vous approchez du clavier, le jeu attend que vous y reveniez. Pour ne pas
+    bouger, un tir vers l'écran passe au résultat suivant.
+  - Bouger avant le bip est un faux départ. Un tir dans le bois est un impact manquant ; tirer par une autre ouverture coûte dix points.
+  - Chaque ouverture a son record, et le bilan donne le temps du premier tir pour chaque posture.
+  - Sans suivi de la tête, les flèches (ou ZQSD) déplacent la vue.
 - Plus la cible est loin, plus l'erreur du suivi compte : 3 mm sur un écran vu à 80 cm font 3 cm sur une cible à 7 m, mais 9 cm à 25 m,
   plus que la demi-largeur de la zone A. Sur un ordinateur portable, restez entre 5 et 10 m.
 - La planche de marqueurs ne rentre pas dans un étui ordinaire : partez alors canon baissé, hors de l'écran. Le jeu ne fait pas la
@@ -322,7 +332,7 @@ La réaction dépend de l'endroit touché, dans tous les exercices en 3D :
   `godot --path game res://essais/scenes.tscn -- immersion ruelle reel` (`spectateur` : il ne tire jamais) ou `-- survie vagues=3` ou
   `-- abri` ou `-- hall otage`
 - Tir chronométré, chaque règle vérifiée en 10 s : `godot --path game res://essais/chrono.tscn` (`IMAGES=dossier` devant la commande pour
-  garder une image de chaque étape)
+  garder une image de chaque étape) ; avec la barricade : `res://essais/barricade.tscn -- 7`, en 40 s (7 : distance de la cible)
 - Capture d'un écran : `godot --path game -- --ecran=preparation --exercice=assaut --niveau=reel --capture=sortie.png:3` ; pour un bilan,
   `--ecran=debrief --seance=fichier.json` ; pour un onglet du menu, `--ecran=menu --onglet=parametres`
 - Vue d'un lieu avec des personnages : `godot --path game res://essais/lieu.tscn -- sortie.png parking torche=.6,.4 male_adult_05:arme:.5:6`
