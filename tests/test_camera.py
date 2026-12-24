@@ -1,4 +1,7 @@
 """Choix de la caméra, réglages propres à chacune, image tournée."""
+import sys
+from types import SimpleNamespace
+
 import cv2
 import numpy as np
 import pytest
@@ -117,3 +120,48 @@ def test_micro_choisi_par_son_nom(monkeypatch):
     monkeypatch.setattr(trigger, "microphones", lambda: [{"index": 4, "name": "Micro iPhone"}])
     pick = lambda name: trigger.choose(Config(microphone=name))[0]
     assert pick("Micro iPhone")["index"] == 4 and pick("Débranché")["name"] == pick(None)["name"] == "Micro MacBook"
+
+
+class Mode:
+    """Mode d'une caméra, tel que macOS le décrit."""
+    def __init__(self, w, h, most):
+        self.formatDescription = lambda: SimpleNamespace(width=w, height=h)
+        self.videoSupportedFrameRateRanges = lambda: [SimpleNamespace(maxFrameRate=lambda: most)]
+
+
+@pytest.mark.parametrize("modes, fps, chosen", [
+    ([(1280, 720, 60), (1920, 1080, 30), (1920, 1080, 60.0002)], 60, 2),      # un iPhone
+    ([(1280, 720, 60), (1920, 1080, 30), (1920, 1080, 60)], 30, 1),
+    ([(1280, 720, 60), (1920, 1080, 30)], 60, 1),                             # une webcam : la taille passe d'abord
+])
+def test_mode_rapide_sur_mac(monkeypatch, modes, fps, chosen):
+    modes = [Mode(*m) for m in modes]
+    device = SimpleNamespace(active=modes[1], formats=lambda: modes, lockForConfiguration_=lambda _: (True, None), unlockForConfiguration=lambda: None)
+    device.activeFormat = lambda: device.active
+    device.setActiveFormat_ = lambda f: setattr(device, "active", f)
+    fakes = {"AVFoundation": SimpleNamespace(AVCaptureDevice=SimpleNamespace(deviceWithUniqueID_={"B": device}.get)),
+             "CoreMedia": SimpleNamespace(CMVideoFormatDescriptionGetDimensions=lambda d: d),
+             "cv2_enumerate_cameras": SimpleNamespace(enumerate_cameras=lambda api: [SimpleNamespace(index=api, path="A"), SimpleNamespace(index=api + 1, path="B")])}
+    for name, module in fakes.items():
+        monkeypatch.setitem(sys.modules, name, module)
+    monkeypatch.setattr(camera.sys, "platform", "darwin")
+    assert camera.quicken(1, (1920, 1080), fps) == (chosen != 1) and device.active is modes[chosen]
+    assert not camera.quicken(5, (1920, 1080), fps)      # caméra inconnue : rien ne casse
+
+
+def test_mode_rapide_qui_ne_repond_pas(plugged, monkeypatch):
+    """L'ouverture ordinaire prend le relais."""
+    opened, clock = [], [0.0]
+    plain = camera.cv2.VideoCapture
+
+    def capture(i):
+        cap = plain(i)
+        opened.append(cap)
+        if len(opened) == 1:
+            cap.read = lambda: (False, None)
+        return cap
+    monkeypatch.setattr(camera.cv2, "VideoCapture", capture)
+    monkeypatch.setattr(camera, "quicken", lambda *_: True)
+    monkeypatch.setattr(camera.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    monkeypatch.setattr(camera.time, "monotonic", lambda: clock[0])
+    assert camera.Source(1, "iPhone", (1920, 1080), 60).size == (1920, 1080) and len(opened) == 2

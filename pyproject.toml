@@ -7,7 +7,8 @@ name = "ripostecam"
 version = "0.1.0"
 description = "Simulateur d'entraînement : suivi d'arme par caméra, visée et détection de tir"
 requires-python = ">=3.10,<3.14"
-dependencies = ["numpy", "scipy", "opencv-contrib-python>=4.10", "onnxruntime", "sounddevice", "cv2-enumerate-cameras"]
+dependencies = ["numpy", "scipy", "opencv-contrib-python>=4.10", "onnxruntime", "sounddevice", "cv2-enumerate-cameras",
+    "pyobjc-framework-AVFoundation; sys_platform == 'darwin'"]
 
 [project.optional-dependencies]
 body = ["mediapipe"]

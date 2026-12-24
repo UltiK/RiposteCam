@@ -1,4 +1,5 @@
 """Caméra en cours : ouverture par nom, image remise droite, changement sans arrêter le suivi."""
+import sys
 import threading
 import time
 
@@ -7,18 +8,60 @@ import cv2
 TURNS = {90: cv2.ROTATE_90_CLOCKWISE, 180: cv2.ROTATE_180, 270: cv2.ROTATE_90_COUNTERCLOCKWISE}
 
 
+def quicken(index, size, fps):
+    """Mac : met la caméra dans son mode à « fps » images/s pour cette taille. Vrai si le mode a changé.
+
+    OpenCV ne choisit pas le mode : macOS prend souvent celui à 30 images/s, même si le même existe à 60, et la cadence demandée s'y limite.
+    """
+    if sys.platform != "darwin":
+        return False
+    try:
+        import AVFoundation
+        import CoreMedia
+        from cv2_enumerate_cameras import enumerate_cameras
+        path = next(c.path for c in enumerate_cameras(cv2.CAP_AVFOUNDATION) if c.index % 100 == index)
+        device = AVFoundation.AVCaptureDevice.deviceWithUniqueID_(path)
+
+        def rate(f):
+            d = CoreMedia.CMVideoFormatDescriptionGetDimensions(f.formatDescription())
+            if (d.width, d.height) != (max(size), min(size)):
+                return 0
+            return min(fps, round(max(r.maxFrameRate() for r in f.videoSupportedFrameRateRanges())))
+        best = max(device.formats(), key=rate)
+        if rate(best) <= rate(device.activeFormat()) or not device.lockForConfiguration_(None)[0]:
+            return False
+        device.setActiveFormat_(best)
+        device.unlockForConfiguration()
+        return True
+    except Exception:      # un mode de moins, mais la caméra marche
+        return False
+
+
 class Source:
     def __init__(self, index, name, size, fps, rotation=0, unnamed=False):
         self.index, self.name, self.rotation, self.unnamed = index, name, rotation, unnamed
-        self._cap = cv2.VideoCapture(index)
-        self._cap.set(cv2.CAP_PROP_FRAME_WIDTH, max(size))      # toujours en paysage : c'est « rotation » qui redresse ensuite
-        self._cap.set(cv2.CAP_PROP_FRAME_HEIGHT, min(size))
-        self._cap.set(cv2.CAP_PROP_FPS, fps)
-        ok, img = self.read()
+        ok, img = self._open(size, fps, True)
         if not ok:
             self.release()
             raise OSError(name)
         self.size = img.shape[1], img.shape[0]
+
+    def _open(self, size, fps, quick):
+        self._cap = cv2.VideoCapture(self.index)
+        changed = quick and quicken(self.index, size, fps)
+        self._cap.set(cv2.CAP_PROP_FRAME_WIDTH, max(size))      # toujours en paysage : c'est « rotation » qui redresse ensuite
+        self._cap.set(cv2.CAP_PROP_FRAME_HEIGHT, min(size))
+        self._cap.set(cv2.CAP_PROP_FPS, fps)
+        got = self.read()
+        if changed and not got[0]:      # changer de mode peut l'arrêter un instant
+            end = time.monotonic() + 4
+            while not got[0] and time.monotonic() < end:
+                time.sleep(.05)
+                got = self.read()
+            if not got[0]:
+                self.release()
+                return self._open(size, fps, False)
+        return got
 
     def read(self):
         ok, img = self._cap.read()
