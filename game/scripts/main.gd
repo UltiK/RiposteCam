@@ -1,5 +1,5 @@
 extends Control
-## Enchaîne les écrans. Échap revient au menu, dans l'onglet d'où l'on vient. Pendant un exercice, L allume ou éteint le laser, B la fenêtre de débogage.
+## Enchaîne les écrans. Échap revient au menu, dans la page d'où l'on vient. Pendant un exercice, L allume ou éteint le laser, B la fenêtre de débogage.
 
 const SCREENS := {
 	"menu": preload("res://scripts/menu.gd"),
@@ -17,9 +17,9 @@ const SCREENS := {
 	"debrief": preload("res://scripts/debrief.gd"),
 }
 const EXERCISES := ["chrono", "precision", "decision", "assaut", "immersion", "survie", "abri", "hall"]
-const TABS := {"calibration": {"tab": "calibration"}, "vue2d": {"tab": "calibration"}}      # onglet du menu où ramène chaque écran, sinon le premier
 var current: Control
 var shown := ""
+var _last := ""            # dernier exercice choisi
 var laser := Laser.new()
 var debogage := Debogage.new()
 var depart := Depart.new()
@@ -28,6 +28,7 @@ func _ready() -> void:
 	for overlay: Control in [depart, debogage, laser]:
 		overlay.set_anchors_preset(PRESET_FULL_RECT)
 		add_child(overlay)
+	get_window().theme = ScreenBase.theme_all()
 	Session.show_on_monitor()
 	var first := "menu"
 	var args := {}
@@ -45,8 +46,12 @@ func _ready() -> void:
 	go(first, args)
 
 func go(screen: String, args := {}) -> void:
-	if screen == "menu" and args.is_empty():
-		args = TABS.get(shown, {})
+	if args.has("exercise"):
+		_last = args.exercise
+	elif screen in EXERCISES:
+		_last = screen
+	if screen == "menu" and args.is_empty() and shown:
+		args = {"tab": "calibration"} if shown in ["calibration", "vue2d"] else ({"tab": "entrainement"} if _last == "" else {"tab": "entrainement", "exercise": _last})
 	shown = screen
 	if current:
 		current.queue_free()
@@ -69,7 +74,8 @@ func _input(e: InputEvent) -> void:
 		debogage.toggle()
 	if e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE:
 		if current is Menu_:
-			get_tree().quit()
+			if not current.back():
+				get_tree().quit()
 		else:
 			Tracker.send({"cmd": "calib_cancel"})
 			go("menu")

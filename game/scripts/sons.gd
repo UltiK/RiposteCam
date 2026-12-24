@@ -19,6 +19,7 @@ var place := "sous_sol":       # lieu de l'exercice, pour l'écho ; le hall sonn
 	set(p): place = "gare" if p == "hall" else p
 var _mine: Array = []
 var _theirs: Array = []
+var _long := {}                # arme longue d'un agresseur -> ses détonations
 var _echo := {}
 var _cases := {}
 var _lines := {}               # phrases de l'instructeur choisi
@@ -42,6 +43,7 @@ func _ready() -> void:
 		return range(1, n + 1).map(func(i): return load("res://assets/sons/%s_%d.%s" % [name, i, ext]))
 	_mine = load_set.call("tir", 6, "wav")
 	_theirs = load_set.call("tir_adverse", 6, "wav")
+	_long = {"pompe": load_set.call("tir_pompe", 3, "wav"), "assaut": load_set.call("tir_assaut", 4, "wav")}
 	for p in PLACES:
 		_echo[p] = load_set.call("echo_" + p, 2, "ogg")
 		_cases[p] = load_set.call("douille_" + p, 5, "ogg")
@@ -57,9 +59,9 @@ func shot() -> void:
 func sample() -> void:
 	_bang(_others, "tir", _mine, 0.0)
 
-func enemy_shot() -> void:
+func enemy_shot(gun := "pistolet") -> void:
 	Ambiance.stun()
-	_bang(_others, "adverse", _theirs, -2.0)
+	_bang(_others, "adverse", _long.get(gun, _theirs), -2.0)
 
 ## Le bip du chronomètre. Renvoie l'instant où il s'entend, à l'horloge du jeu.
 func beep() -> float:

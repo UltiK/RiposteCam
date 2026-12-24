@@ -14,12 +14,17 @@ func _ready() -> void:
 		"survie": _explain("boite", _survival_rules())
 		"abri": _explain("sous_sol", _cover_rules())
 		"hall":
-			_explain("hall", [])
-			var said := [_rules(_hall_rules(), Vector2(870, 222), 740, 30)]
-			_named(Vector2(120, 772), Vector2(213, 78), Hall.MODES, Session.hall, func(k):
-				Session.hall = k
+			_picture("hall", Rect2(120, 215, 693, 316))
+			var said := [_rules(_hall_rules(), Vector2(870, 212), 740, 28)]
+			var refresh := func():
 				said[0].queue_free()
-				said[0] = _rules(_hall_rules(), Vector2(870, 222), 740, 30))
+				said[0] = _rules(_hall_rules(), Vector2(870, 212), 740, 28)
+			var names := {}
+			for l in Hall.LEVELS:
+				names[l] = Hall.LEVELS[l].name
+			_named(Vector2(120, 560), Vector2(213, 78), names, Session.level, func(l): Session.level = l; refresh.call())
+			_named(Vector2(120, 664), Vector2(213, 78), Hall.MODES, Session.hall, func(k): Session.hall = k; refresh.call())
+			_named(Vector2(120, 768), Vector2(333, 78), OUTPUTS, Session.headphones, func(on): Session.headphones = on)
 		"chrono": _set_up()
 		_: _choose()
 	var start := Button.new()
@@ -27,7 +32,7 @@ func _ready() -> void:
 	start.position = Vector2(120, 900)
 	start.custom_minimum_size = Vector2(520, 96)
 	start.add_theme_font_size_override("font_size", 40)
-	dress(start)
+	dress(start, 12, true)
 	start.pressed.connect(func(): goto.emit(exercise, {}))
 	add_child(start)
 	start.grab_focus()
@@ -46,22 +51,25 @@ func _cover_rules() -> Array:
 		["Bilan", "Temps passé à découvert, sorties, tirs et coups reçus."]]
 
 func _hall_rules() -> Array:
-	var last := ["Écran", "Le lieu se regarde en large : une télé convient très bien. Réglez sa largeur et votre distance dans Paramètres, puis calibrez."]
-	var held := [["Prise d'otage", "Un agresseur armé se cache derrière quelqu'un. Il guette du côté de son arme, se recache, recule parfois."],
-		["Tirer", "Seulement quand il se découvre, et si vous êtes sûr. À la fin il vous vise et tire, ou l'otage lui échappe."],
-		["Ne pas tirer", "S'il lâche son arme et lève les mains, il s'est rendu : tirer est une faute grave. Toucher l'otage aussi."]]
+	var many := Hall.deck().size()
+	var hard := Session.level != "decouverte"
+	var first := ["Niveau", Hall.LEVELS[Session.level].about]
+	var held := [["Prise d'otage", "Regardez et écoutez : ses gestes et sa voix disent ce qu'il va faire."],
+		["Il va tirer", "Il menace, secoue l'otage, tourne son canon vers vous. Tirez quand il se découvre."],
+		["Il se rend", "Il baisse la tête et l'arme, sa voix tremble. Ne tirez pas : ce serait une faute grave."],
+		["L'otage lutte", "Il se débat et va s'échapper : attendez qu'il soit dégagé."]]
+	var gun := ["Fusil", "Un complice arrive avec un fusil à pompe et vous vise : arrêtez-le d'abord, l'otage ensuite."]
+	var trap := ["Pièges", "Un policier en civil porte un brassard rouge. Un agresseur peut lâcher son arme et se rendre."]
 	if Session.hall == "otage":
-		return [["Situations", "%d, l'une après l'autre. Rien ne dit comment chacune finira." % Hall.COUNT]] + held + [
-			["Tir manqué", "Il ne guette plus : il se découvre aussitôt et riposte."],
-			["Bilan", "Temps mis à tirer depuis qu'il s'est découvert, et distance entre vos balles et l'otage."], last]
+		return [first, ["Situations", "%d, l'une après l'autre. Rien ne dit d'avance comment chacune finira." % many]] + held + [gun,
+			["Tir manqué", "Il ne guette plus : il se découvre aussitôt et riposte."]]
 	if Session.hall == "melange":
-		return [["Situations", "%d, l'une après l'autre : la foule qui fuit, avec ou sans agresseur, ou une prise d'otage." % Hall.COUNT],
-			["Agresseur", "L'arme à la main ou cachée. Arrêtez-le avant qu'il tire. Dans certaines situations, personne n'est armé."]] + held + [last]
-	return [["Situation", "Des tirs viennent d'éclater. Des gens se terrent, d'autres accourent de tous les côtés. %d situations, l'une après l'autre." % Hall.COUNT],
-		["Agresseur", "Il est parfois parmi eux, l'arme à la main ou cachée. Arrêtez-le avant qu'il tire, sur vous ou sur quelqu'un d'autre."],
+		return [first, ["Situations", "%d : la foule qui fuit, avec ou sans agresseur, ou une prise d'otage." % many]] + held + [gun] + ([trap] if hard else [])
+	return [first, ["Situation", "Des tirs viennent d'éclater. Des gens se terrent, d'autres accourent de tous les côtés. %d situations, l'une après l'autre." % many],
+		["Agresseur", "Il est parfois parmi eux, l'arme à la main ou cachée : pistolet, fusil à pompe, fusil d'assaut. Arrêtez-le avant qu'il tire."],
 		["Civils", "En toucher un est une faute grave. Attention à ceux qui passent devant l'agresseur ou derrière lui."],
-		["Ne pas tirer", "Dans certaines situations, personne n'est armé : un téléphone, des mains levées, des gens qui fuient."],
-		["Verdict", "Entre deux situations, l'écran noir dit ce qu'il en était."], last]
+		["Ne pas tirer", "Parfois, personne n'est armé : un téléphone, des mains levées, des gens qui fuient."],
+		trap if hard else ["Verdict", "Entre deux situations, l'écran noir dit ce qu'il en était."]]
 
 func _survival_rules() -> Array:
 	return [["Vagues", "Des agresseurs surgissent parmi les fêtards, de plus en plus nombreux."],
@@ -191,8 +199,8 @@ func _describe(card: Button, level: Dictionary) -> void:
 		box.add_child(l)
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), BG)
-	text(TITLES[exercise], Vector2(120, 150), 64)
+	behind(exercise, .08)
+	title(TITLES[exercise], Vector2(120, 150), 68)
 	match exercise:
 		"survie":
 			if Session.record > 0:

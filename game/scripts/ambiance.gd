@@ -16,12 +16,12 @@ const SPOTS := {
 	"hall": ["sirene", "porte_loin"],
 }
 const EVENTS := ["porte_claque", "verre_brise", "alarme_voiture", "petard", "cri_femme", "cri_homme", "panique", "dispute",
-	"course", "coupure", "rallumage", "recharge", "vide", "touche", "tirs_loin"]
+	"course", "coupure", "rallumage", "recharge", "vide", "touche", "tirs_loin", "pompe"]
 const ROOM := {"sous_sol": [.55, .5, .16], "parking": [.8, .4, .24], "ruelle": [.35, .6, .12], "gare": [.95, .35, .26],
 	"boite": [.45, .6, .12], "stand": [.5, .7, .14], "hall": [.9, .4, .24]}       # écho des événements : taille, amortissement, niveau
 ## Bruits secs que le micro peut prendre pour un tir : « bang » le rend sourd un instant, « case » plus exigeant.
 const SHARP := {"porte_claque": "case", "coupure": "case", "rallumage": "case", "petard": "case", "tirs_loin": "case", "course": "case", "goutte_1": "case",
-	"goutte_2": "case", "fenetre": "case", "verre_brise": "bang", "vide": "bang", "recharge": "bang"}
+	"goutte_2": "case", "fenetre": "case", "verre_brise": "bang", "vide": "bang", "recharge": "bang", "pompe": "bang"}
 const RELOAD_CLICKS := [.62, 1.08]     # s, les autres claquements du rechargement
 const SPEAKER_OPEN := .2           # sur haut-parleurs : musique coupée au-dessus de 500 Hz, sans aucun faux tir à l'essai
 const SPOT_WAIT := Vector2(6, 25)  # s entre deux sons ponctuels
@@ -30,6 +30,7 @@ const NEAR := 2.0                  # m : plus près, un événement ne devient p
 const LOUD := {"boite": .9}        # part du volume réglé, selon le lieu
 const QUIET := .5                  # partout ailleurs
 const CUES := 3.0                  # dB de plus pour les événements hors de la boîte : ils préviennent le joueur
+const SPEECH := 4.0                # dB : une voix doit se comprendre, même à dix mètres
 const OWN := ["vide", "recharge", "touche"]      # ce que le joueur fait ou subit : jamais coupé
 const MUTED := -50.0               # dB, dès la détonation
 const MUTE_FOR := .3               # s, puis remontée
@@ -141,17 +142,26 @@ func play(name: String, at := Vector3.INF, db := 0.0) -> void:
 	else:
 		_emit(_takes[name].pick_random(), pan, db if LOUD.has(_place) else db + CUES)
 
+## Quelqu'un parle, à cet endroit : who et line donnent le fichier, dans voix_hall. Renvoie le lecteur, nul sans son.
+func speak(who: String, line: String, at: Vector3) -> AudioStreamPlayer:
+	if Session.ambience <= 0.0:
+		return null
+	var d := maxf(Vector2(at.x, at.z).length(), NEAR)
+	return _emit(load(PATH + "voix_hall/%s/%s.ogg" % [who, line]), clampf(at.x / d, -.85, .85), SPEECH - 8.0 * log(d / NEAR) / log(10.0), "Arme")
+
 func _warn(name: String) -> void:
 	if Session.headphones or not SHARP.has(name):
 		return
 	Sons.warn(SHARP[name])
 	if name == "verre_brise":      # le choc, puis les éclats qui retombent
 		get_tree().create_timer(.18).timeout.connect(Sons.warn.bind("case"))
+	elif name == "pompe":           # vers l'arrière, puis vers l'avant
+		get_tree().create_timer(.17).timeout.connect(Sons.warn.bind("bang"))
 	elif name == "recharge":
 		for s in RELOAD_CLICKS:
 			get_tree().create_timer(s).timeout.connect(Sons.warn.bind("bang"))
 
-func _emit(stream: AudioStream, pan: float, db: float, bus := "Evenements") -> void:
+func _emit(stream: AudioStream, pan: float, db: float, bus := "Evenements") -> AudioStreamPlayer:
 	var i := 0
 	for k in VOICES:                                # la première voix libre, sinon la plus avancée
 		if not _voices[k].playing:
@@ -164,6 +174,7 @@ func _emit(stream: AudioStream, pan: float, db: float, bus := "Evenements") -> v
 	_voices[i].stream = stream
 	_voices[i].volume_db = db
 	_voices[i].play()
+	return _voices[i]
 
 ## Musique de la boîte de nuit. open : 0 derrière les murs, 1 portes ouvertes ; -1 l'arrête en fondu.
 func music(open: float) -> void:

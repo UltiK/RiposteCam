@@ -3,7 +3,8 @@ extends ScreenBase
 
 ## Exercices à niveaux : les niveaux, ce que l'on compte, et combien il en faut pour passer au suivant selon le nombre de menaces.
 const LADDERS := {"assaut": {"levels": Assaut.LEVELS, "one": "%d attaque arrêtée sur %d", "many": "%d attaques arrêtées sur %d", "miss": 2},
-	"immersion": {"levels": Immersion.LEVELS, "one": "%d menace arrêtée à temps sur %d", "many": "%d menaces arrêtées à temps sur %d", "miss": 1}}
+	"immersion": {"levels": Immersion.LEVELS, "one": "%d menace arrêtée à temps sur %d", "many": "%d menaces arrêtées à temps sur %d", "miss": 1},
+	"hall": {"levels": Hall.LEVELS, "one": "%d menace arrêtée à temps sur %d", "many": "%d menaces arrêtées à temps sur %d", "miss": 1}}
 const SHUT := 1.0          # s, boutons inactifs : à la souris, un dernier tir ne doit pas les déclencher
 var r := {}
 var verdict := []          # ce que la séance donne pour le niveau : phrase et couleur
@@ -63,7 +64,7 @@ func _action(row: HBoxContainer, title: String, level: String) -> void:
 	row.add_child(b)
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), BG)
+	behind(r.mode if r.get("mode", "") in Menu_.EXERCISES else "", .06)
 	if r.is_empty():
 		centered("Aucune séance à afficher", size.y * .5)
 	elif r.mode == "precision":
@@ -90,7 +91,7 @@ func _rows(rows: Array) -> void:
 		y += minf(62.0, 560.0 / rows.size())      # dix lignes tiennent au-dessus du conseil
 
 func _precision() -> void:
-	text("Précision à %d m" % int(r.range_m), Vector2(120, 150), 56)
+	title("Précision à %d m" % int(r.range_m), Vector2(120, 150))
 	var pts := []
 	var sum := 0
 	var pulls := []
@@ -169,7 +170,7 @@ func _strays(d: Dictionary) -> Array:
 const NAMES := {"arme": "Arme", "telephone": "Téléphone", "mains": "Mains levées", "couteau": "Couteau"}
 
 func _decision() -> void:
-	text("Décision", Vector2(120, 150), 56)
+	title("Décision", Vector2(120, 150))
 	var d := _tally()
 	_rows([["Menaces arrêtées", "%d / %d" % [d.n["touchée"], d.threats]],
 		["Il a tiré avant", str(d.n["manquée"])],
@@ -183,7 +184,7 @@ func _decision() -> void:
 	_table({"touchée": "arrêtée", "manquée": "il a tiré", "erreur": "tir à tort", "correct": "épargné", "anticipé": "tir anticipé"})
 
 func _assault() -> void:
-	text("Attaque au couteau", Vector2(120, 150), 56)
+	title("Attaque au couteau", Vector2(120, 150))
 	if r.has("level"):
 		text("Niveau " + Assaut.LEVELS[r.level].name, Vector2(960, 150), 36)
 		text(Decor.PLACES[r.place], Vector2(960, 196), 28, MUTED)
@@ -224,18 +225,20 @@ func _sum(key: String) -> int:
 
 ## Mode immersif et Hall : la chronologie de la ronde ou des situations.
 func _watch() -> void:
-	text("Mode immersif" if r.mode == "immersion" else {"otage": "Hall : prise d'otage", "melange": "Hall : panique et otages"}.get(r.get("kind"), "Hall"), Vector2(120, 150), 56)
+	title("Mode immersif" if r.mode == "immersion" else {"otage": "Hall : prise d'otage", "melange": "Hall : panique et otages"}.get(r.get("kind"), "Hall"), Vector2(120, 150))
 	if r.has("level"):
-		text("%s, niveau %s" % [Decor.PLACES[r.place], Immersion.LEVELS[r.level].name], Vector2(900, 150), 36)
+		text(("" if r.mode == "hall" else Decor.PLACES[r.place] + ", ") + "niveau " + LADDERS[r.mode].levels[r.level].name, Vector2(900, 150), 36)
 	var d := _tally()
 	var given: Array = r.rounds.filter(func(x): return x.outcome == "rendu")
 	var calm: int = r.rounds.size() - d.threats - given.size()
 	var margins: Array = r.rounds.filter(func(x): return x.get("margin_cm") != null and not x.captive_hit).map(func(x): return x.margin_cm)
+	var first: Array = r.rounds.filter(func(x): return x.get("priority", "") != "")
 	_rows([["Menaces arrêtées à temps", "%d / %d" % [d.n["touchée"], d.threats]],
 		["Arrêtées trop tard", str(d.n["tardive"])],
 		["Jamais arrêtées", str(d.n["échappée"])],
 		["Sans danger, bien jugées", "%d / %d" % [d.n["correct"], calm]] if calm else [],
 		["Redditions respectées", "%d / %d" % [given.filter(func(x): return not x.after_surrender).size(), given.size()]] if given else [],
+		["Fusil arrêté avant le preneur d'otage", "%d / %d" % [first.filter(func(x): return x.priority == "bonne").size(), first.size()]] if first else [],
 		["Balle la plus proche de l'otage", num(margins.min(), 0) + " cm"] if margins else [],
 		["Innocents touchés par vous", str(d.strays - given.filter(func(x): return x.after_surrender).size())],
 		["Victimes des agresseurs", str(_sum("victims"))] if r.get("kind") != "otage" else [],
@@ -266,6 +269,8 @@ static func _told(x: Dictionary) -> String:
 		r.append(num(x.stop_s) + " s")
 	if x.get("margin_cm") != null and x.bystanders == 0:
 		r.append("à %s cm" % num(x.margin_cm, 0))
+	if x.get("yielding", false):
+		r.append("il se rendait")
 	if x.taken > 0:
 		r.append("%d reçu%s" % [x.taken, "s" if x.taken > 1 else ""])
 	if x.victims > 0:
@@ -275,7 +280,7 @@ static func _told(x: Dictionary) -> String:
 ## Tir chronométré : chaque passage, et tous les impacts sur la même cible.
 func _timed() -> void:
 	var walled: bool = r.get("obstacle", false)
-	text("Tir chronométré à %d m" % int(r.range_m) + (", derrière la barricade" if walled else ""), Vector2(120, 150), 56)
+	title("Tir chronométré à %d m" % int(r.range_m) + (", derrière la barricade" if walled else ""), Vector2(120, 150))
 	var first := []
 	var splits := []
 	var reloads := []
@@ -327,7 +332,7 @@ func _timed() -> void:
 
 ## Abri : ce qu'a coûté chaque adversaire en temps passé à découvert.
 func _cover() -> void:
-	text("Abri", Vector2(120, 150), 56)
+	title("Abri", Vector2(120, 150))
 	var d := _tally()
 	var bare: float = r.rounds.reduce(func(a, x): return a + x.exposed, 0.0)
 	var trips := _sum("trips")
@@ -359,7 +364,7 @@ func _cover() -> void:
 		Vector2(120, 868), 24, MUTED)
 
 func _survival() -> void:
-	text("Survie", Vector2(120, 150), 56)
+	title("Survie", Vector2(120, 150))
 	text("%s points" % Survie.spaced(int(r.score)), Vector2(120, 262), 84, ACCENT)
 	text("Nouveau record" if r.beaten else "Record : %s" % Survie.spaced(int(r.record)), Vector2(120, 316), 30, GOOD if r.beaten else MUTED)
 	var d := _tally()

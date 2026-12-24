@@ -4,7 +4,7 @@ extends Control
 ## godot --path game res://essais/scenes.tscn -- immersion [lieu] [niveau] [--graine=1] [spectateur]      (spectateur : il ne tire jamais)
 ## godot --path game res://essais/scenes.tscn -- survie [--graine=1] [vagues=4]      (il cesse de tirer après ce nombre de vagues)
 ## godot --path game res://essais/scenes.tscn -- abri [--graine=1]      (il se penche, tire et revient ; il reste caché, puis à découvert)
-## godot --path game res://essais/scenes.tscn -- hall [foule|otage|melange] [--graine=1] [spectateur]      (il touche un civil à la 1re situation sans
+## godot --path game res://essais/scenes.tscn -- hall [foule|otage|melange] [niveau] [--graine=1] [spectateur]      (il touche un civil à la 1re situation sans
 ## agresseur, un otage, et un agresseur qui s'est rendu)
 ## godot --path game res://essais/scenes.tscn -- survie tireur=1.2,.7      (il met 1,2 s à réagir et touche 7 fois sur 10, jusqu'à perdre)
 
@@ -100,9 +100,13 @@ func _engage() -> void:
 	if _t < _shot_at + AGAIN:
 		return
 	for m in game.active():
-		if m.seen > 0 and _t > m.seen + REACTION:
+		if m.seen > 0 and _t > m.seen + REACTION and (mode != "hall" or _clear(m.who, _chest(m.who))):
 			_shoot(_chest(m.who))
 			return
+
+## Vrai si rien ni personne ne se trouve devant ce point.
+func _clear(who: Personnage, at: Vector3) -> bool:
+	return game._first_hit((at - game._decor.eye).normalized(), _t - .03).get("who") == who
 
 # --- immersion ----------------------------------------------------------------------
 
@@ -173,7 +177,8 @@ func _play_hall() -> void:
 				e.plan = "fait"
 				return
 	elif e.hostile and shoots:
-		if game.prise:
+		var direct: Array = game.active().filter(func(m): return not m.has("hostage") and m.seen > 0)
+		if game.prise and direct.is_empty():
 			_free_hostage(e)
 		else:
 			_engage()
@@ -203,17 +208,17 @@ func _free_hostage(e: Dictionary) -> void:
 	elif p.held():
 		if e.wrong == "" and p.peek > .95 and _t > p.open_at + REACTION:
 			_shoot(p.foe.skel.global_transform * p.foe.gestes.at.Head.origin + Vector3(-.05, .06, 0))
-	elif e.wrong == "" and game._first_hit((_chest(p.foe) - game._decor.eye).normalized(), _t - .03).get("who") == p.foe:      # l'otage qui s'enfuit peut passer devant
+	elif e.wrong == "":
 		_engage()
 
 func _check_hall() -> void:
 	var rounds: Array = Session.last.get("rounds", [])
-	check(_over and rounds.size() == Hall.COUNT, "%d situations en %.0f s" % [rounds.size(), _t - 1000.0])
+	check(_over and rounds.size() == Hall.deck().size(), "%d situations en %.0f s" % [rounds.size(), _t - 1000.0])
 	for r in rounds:
 		print("        %s %-28s %-10s tirs %d, reçus %d, victimes %d, civils %d, %4.1f m, 1er impact %s, arrêt %s, dure %.0f s : %s" % [r.clock, r.event, r.outcome,
 			r.shots, r.taken, r.victims, r.bystanders, r.distance_m, r.reaction_s, r.stop_s, r.lasts, Hall.verdict(r)])
 	var foes := rounds.filter(func(r): return r.hostile)
-	check(foes.size() == Hall.DECKS[Session.hall].filter(func(k): return k in Hall.FOES).size() and foes.all(func(r): return r.threat), "%d situations avec un agresseur" % foes.size())
+	check(foes.size() == Hall.deck().filter(func(k): return k in Hall.FOES).size() and foes.all(func(r): return r.threat), "%d situations avec un agresseur" % foes.size())
 	check(rounds.all(func(r): return r.lasts < Hall.STUCK), "aucune ne reste bloquée")
 	var held := rounds.filter(func(r): return r.has("hostage"))
 	if held:
@@ -238,7 +243,7 @@ func _check_hostages(held: Array) -> void:
 		check(fair.filter(func(r): return r.outcome == "touchée").size() >= fair.size() - 1, "les autres agresseurs sont arrêtés, otage sauf")
 		check(fair.all(func(r): return r.margin_cm == null or r.margin_cm > 0.0), "les balles passent à %s cm de l'otage" % [fair.map(func(r): return r.margin_cm)])
 	else:
-		check(said.count("Il s'est rendu : bien jugé") == Hall.DECKS[Session.hall].count("rend"), "ne rien faire est juste quand il se rend")
+		check(said.count("Il s'est rendu : bien jugé") == Hall.deck().count("rend"), "ne rien faire est juste quand il se rend")
 		check(held.all(func(r): return r.outcome == "rendu" or (r.outcome == "échappée" and r.taken > 0)), "sinon il vous tire dessus et s'en va")
 
 # --- abri ---------------------------------------------------------------------------

@@ -14,7 +14,9 @@ from PIL import Image
 OUT = Path(__file__).resolve().parents[2] / "game" / "assets"
 # Le jeu lit m ou f sur la première lettre du dossier : Business_Male_02 devient male_business_02.
 PEOPLE = ["male_adult_01", "male_adult_05", "male_adult_08", "male_adult_14", "male_adult_18",
-          "female_adult_01", "female_adult_05", "female_adult_11"]
+          "female_adult_01", "female_adult_05", "female_adult_11",
+          "male_adult_07", "male_adult_10", "male_adult_13", "male_adult_16", "male_adult_20", "female_adult_03", "female_adult_07",
+          "male_pilot_01", "male_security_01"]
 PASSERS = ["male_adult_03", "male_adult_12", "male_business_02", "female_adult_09", "female_adult_14", "female_business_01"]
 PAINTED = ["male_adult_03"]      # ses mèches découpées ressemblent à des griffures : la chevelure peinte suffit
 
