@@ -171,6 +171,7 @@ def run(cfg, path, photo=True, body=True, godot=None):
                 if (img.shape[1], img.shape[0]) != (cfg.width, cfg.height):      # iPhone tourné en cours de route
                     cfg.fit(img.shape[1], img.shape[0])
                     eng.use_camera()
+                eng.watched = preview.wanted
                 a = time.perf_counter()
                 eng.frame(img, t, bt.hint((cfg.width, cfg.height)) if bt else None)
                 spent.append(time.perf_counter() - a)

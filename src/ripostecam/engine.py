@@ -10,6 +10,7 @@ from .aim import AimHistory
 from .calibration import MIN_SHOTS, Calibration, default_calibration, solve
 from .geometry import Camera
 from .marker import MarkerTracker
+from .motion import Motion
 from .photo import MODEL, PhotoTracker
 from .reload import ReloadWatch
 from .trigger import ClickModel, pick_shots
@@ -32,6 +33,8 @@ class Engine:
         self.trackers = {"marqueurs": None}
         if photo and MODEL.exists():
             self.trackers["photo"] = None
+        self.motion = Motion()       # netteté en mouvement, mesurée seulement si un écran de débogage est ouvert
+        self.watched = False
         self.use_camera(camera)
         self.on_click_model = lambda model: None
         self.use_mic("")
@@ -66,6 +69,7 @@ class Engine:
         for name in self.trackers:
             d = cfg.calibrations.get(name)
             self.cal[name] = Calibration.from_dict(d) if d else default_calibration(cfg.screen_h_m)
+        self.motion.clear()
         self.aim = AimHistory()
         self.poses = {n: deque(maxlen=90) for n in self.trackers}
         self.seen = {n: False for n in self.trackers}
@@ -81,6 +85,8 @@ class Engine:
                 continue
             pose = tr.track(gray) if name == "marqueurs" else tr.track(bgr, hint)
             self.seen[name] = pose is not None
+            if name == "marqueurs" and self.watched:
+                self.motion.image(t, gray, tr.found, pose is not None)
             if name == "marqueurs" and self.magazine.image(t, tr.found, self.shoulders):
                 self._reloaded(t)
             if pose is not None:
@@ -127,7 +133,8 @@ class Engine:
         size = np.array(self.camera.size, float)
         part = lambda pts: np.round(np.asarray(pts) / size, 4).tolist()
         found = self.trackers["marqueurs"].found if self._needed("marqueurs") else {}
-        m = {"tags": {str(i): part(q) for i, q in found.items()}, "seen": self.seen, "source": "", "shoulders": round(self.shoulders, 1)}
+        m = {"tags": {str(i): part(q) for i, q in found.items()}, "seen": self.seen, "source": "", "shoulders": round(self.shoulders, 1),
+             "motion": self.motion.report()}
         src = self.source
         if src and self.seen[src]:
             pose, cal = self.poses[src][-1][1], self.cal[src]
@@ -282,6 +289,8 @@ class Engine:
             self._case = time.monotonic()
         elif cmd == "lean":
             self.leaning_out = bool(m["on"])
+        elif cmd == "motion":      # nouveau bilan de netteté
+            self.motion.clear()
         elif cmd == "learn":
             self._learning = []
             self.send({"type": "learn", "count": 0, "total": LEARN_SHOTS})

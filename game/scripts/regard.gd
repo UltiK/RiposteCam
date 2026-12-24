@@ -9,6 +9,8 @@ const BLUE := Color("4aa3ff")
 const SURE := .4           # visibilité à partir de laquelle un point du corps compte
 const UPRIGHT := .10       # m de côté : en deçà, on se tient droit
 const TALL := .12          # m de moins que debout : en deçà, on est debout
+const CRISP := 5.0         # pixels de flou : la visée reste juste
+const BLURRED := 10.0      # et au-delà, l'erreur dépasse le centimètre
 const LEVEL := 4.0         # degrés : en deçà, ni l'arme ni les épaules ne penchent
 
 ## Dessine la vue dans ce cadre, sans la déformer.
@@ -69,6 +71,27 @@ static func weapon() -> Array:
 			"en haut" if v.place[1] > 0 else "en bas"], ScreenBase.INK],
 		["Inclinaison", "rechargement, %d° %s" % [absi(roundi(roll)), _side(roll)] if Tracker.leaning else
 			("droite" if absf(roll) < LEVEL else "%d° %s" % [absi(roundi(roll)), _side(roll)]), ScreenBase.ACCENT if Tracker.leaning else ScreenBase.INK]]
+
+## Netteté de l'arme en mouvement, sur les dix dernières secondes (voir motion.py).
+static func motion() -> Array:
+	var m: Dictionary = Tracker.view.get("motion", {})
+	if not Tracker.connected or m.is_empty():
+		return []
+	var good := ScreenBase.GOOD
+	var out := []
+	if m.has("blur"):
+		out.append(["Flou", "%d px au plus en 10 s" % roundi(m.blur), good if m.blur <= CRISP else ScreenBase.ACCENT if m.blur <= BLURRED else ScreenBase.BAD])
+	if m.has("exposure"):
+		var speed := 1.0 / maxf(m.exposure, 1e-4)
+		out.append(["Obturateur", "1/400 s ou plus court" if speed > 400 else "environ 1/%d s" % (roundi(speed / 10) * 10) + (", éclairez plus" if speed < 200 else ""),
+			good if speed >= 200 else ScreenBase.ACCENT if speed >= 100 else ScreenBase.BAD])
+	else:
+		out.append(["Obturateur", "bougez l'arme vivement", ScreenBase.MUTED])
+	if m.has("lost"):
+		var lost: float = m.lost * 100
+		out.append(["Pertes", "aucune" if lost == 0 else "%s %% des images, %d ms au plus" % [ScreenBase.num(lost, 1), roundi(m.hole * 1000)],
+			good if lost < 1 else ScreenBase.ACCENT if lost < 5 else ScreenBase.BAD])
+	return out
 
 ## Mesures du tireur, d'après sa tête (voir Penche) et ses épaules.
 static func player(lean: Penche) -> Array:

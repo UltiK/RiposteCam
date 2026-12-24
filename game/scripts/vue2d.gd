@@ -8,7 +8,7 @@ var journal: Array = []
 var was_valid := true
 var was_source := ""
 const PANEL := 720.0
-const VIEW := 405.0
+const VIEW := 345.0
 var lean := Penche.new()
 
 func _ready() -> void:
@@ -38,6 +38,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and e.keycode == KEY_SPACE:
 		shots.clear()
 		lean.rest()
+		Tracker.send({"cmd": "motion"})
 
 func _process(d: float) -> void:
 	super(d)
@@ -66,11 +67,13 @@ func _draw() -> void:
 	var info := "Souris (suivi non lancé)" if not Tracker.connected else "%d images/s   calcul %s ms" % [st.get("fps", 0), num(st.get("compute_ms", 0.0), 1)] \
 		+ ("   coupures du son %d" % st.sound_lost if st.get("sound_lost", 0) else "")
 	text(info, Vector2(40, size.y - 40), 24, MUTED)
-	centered("Espace : effacer les tirs et reprendre la posture droite.   Échap : menu.", size.y - 40, 24, MUTED)
+	centered("Espace : effacer les tirs et les mesures.   Échap : menu.", size.y - 40, 24, MUTED)
 	var x := size.x - PANEL - 40
 	Regard.paint(self, Rect2(x, 40, PANEL, VIEW))
 	y = 40 + VIEW + 40
-	for part in [["Arme", Regard.weapon()], ["Tireur", Regard.player(lean)]]:
+	for part in [["Arme", Regard.weapon()], ["En mouvement", Regard.motion()], ["Tireur", Regard.player(lean)]]:
+		if part[1].is_empty():
+			continue
 		text(part[0], Vector2(x, y), 28, ACCENT)
 		y += Regard.rows(self, part[1], Vector2(x, y + 4), 24, 170) + 48
 	if Tracker.connected:

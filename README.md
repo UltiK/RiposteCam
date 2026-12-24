@@ -103,7 +103,11 @@ jouant reprend à son retour, ou choisissez-en une autre ; un micro débranché 
 
 - **Débogage du suivi**, dans Calibration : l'image de la caméra avec les marqueurs lus (vert), le canon (rouge) et le corps (bleu) ;
   pour l'arme, le point visé, la distance, la place et l'inclinaison ; pour le tireur, s'il est droit, penché ou accroupi, de combien, et l'inclinaison des
-  épaules. Tenez-vous droit une seconde pour fixer le zéro ; Espace le reprend et efface les tirs.
+  épaules. Tenez-vous droit une seconde pour fixer le zéro ; Espace le reprend, efface les tirs et recommence les mesures ci-dessous.
+- **En mouvement**, sur les dix dernières secondes : le flou des marqueurs, le temps de pose de la caméra (« Obturateur »), déduit de ce flou et
+  de la vitesse de l'arme, et les images où elle a été perdue en plein geste. Dégainez et changez de cible plusieurs fois, puis lisez. En
+  simulation, à 90 cm, la visée reste à 1 mm près avec 6 px de flou, se trompe de 13 mm à 12 px, et l'arme se perd vers 16 px. La caméra choisit
+  seule son temps de pose : plus il y a de lumière sur vous, plus il est court. Visez 1/200 s ou plus court.
 - **Touche B**, pendant un exercice : les mêmes mesures dans une petite fenêtre. Dans Abri, c'est la mesure dont se sert l'exercice.
 - Ces images passent du suivi au jeu sans quitter l'ordinateur, et seulement quand un de ces écrans est ouvert.
 

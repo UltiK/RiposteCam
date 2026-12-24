@@ -46,7 +46,7 @@ func _draw() -> void:
 		return
 	var lean: Penche = _lean if _lean else _screen.lean
 	var at := Vector2(size.x - BOX.x - 24, 24)
-	var lines := Regard.weapon()
+	var lines := Regard.weapon() + Regard.motion()
 	var body := Regard.player(lean)
 	var st := Tracker.status
 	var tall := BOX.y + (lines.size() + body.size() + 1) * SMALL * 1.4 + 52

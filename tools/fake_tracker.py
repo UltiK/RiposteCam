@@ -59,7 +59,7 @@ while time.monotonic() - t0 < duration:
     if preview.due():
         preview.submit(np.full((360, 640, 3), 70, np.uint8), {
             "tags": {"0": [[.44, .42], [.49, .42], [.49, .5], [.44, .5]], "1": [[.5, .42], [.55, .42], [.55, .5], [.5, .5]]},
-            "barrel": [[.5, .4], [.5, .44]], "source": "marqueurs", "place": [2, -4, 75], "roll": 3, "shoulders": 1, "body": BODY, "level": -30})
+            "barrel": [[.5, .4], [.5, .44]], "source": "marqueurs", "place": [2, -4, 75], "roll": 3, "shoulders": 1, "body": BODY, "motion": {"blur": 9.4, "exposure": 0.0083, "lost": 0.031, "hole": 0.085}, "level": -30})
     try:
         m = json.loads(rx.recv(65536))
         learn = 0 if m["cmd"] == "learn" else learn
