@@ -4,7 +4,9 @@ extends Node
 
 const PLACES := ["sous_sol", "ruelle", "parking", "gare", "boite", "stand"]
 const CASE_DB := -7.0
-const AUDIBLE := 25.0          # %, volume minimal du bip et de l'instructeur : l'exercice en dépend
+const BEEP_DB := -8.0          # le bip et l'instructeur ne couvrent pas le coup de feu
+const VOICE_DB := -3.0
+const AUDIBLE := 40.0          # %, leur volume minimal : l'exercice en dépend
 ## Ce que dit l'instructeur du stand de tir : les consignes de Chrono.ORDERS, puis les ordres.
 const LINES := ["tetes_torses", "cinq_torses", "deux_tirs", "torses_tete", "rechargement", "chargez", "pret", "attention", "etui",
 	"faux_depart", "cessez"]
@@ -56,20 +58,20 @@ func beep() -> float:
 	if not Session.headphones:
 		warn("bang")
 		get_tree().create_timer(.15).timeout.connect(warn.bind("bang"))      # il dure 0,3 s
-	_clearly(_beep)
+	_clearly(_beep, BEEP_DB)
 	return Tracker.now() + AudioServer.get_time_to_next_mix() + AudioServer.get_output_latency()
 
 ## L'instructeur parle. Renvoie la durée de la phrase ; nulle si sa voix est coupée.
 func say(line: String) -> float:
 	if not Session.voice:
 		return 0.0
-	_clearly(_lines[line])
+	_clearly(_lines[line], VOICE_DB)
 	if not Session.headphones:
 		warn("bang", _lines[line].get_length())      # aucun tir n'est attendu, et « têtes » ou « torses » passeraient parfois pour un
 	return _lines[line].get_length() - TAIL
 
-func _clearly(what: AudioStream) -> void:
-	(_others.get_stream_playback() as AudioStreamPlaybackPolyphonic).play_stream(what, 0.0, linear_to_db(maxf(Session.volume, AUDIBLE) / 100.0))
+func _clearly(what: AudioStream, db: float) -> void:
+	(_others.get_stream_playback() as AudioStreamPlaybackPolyphonic).play_stream(what, 0.0, linear_to_db(maxf(Session.volume, AUDIBLE) / 100.0) + db)
 
 ## Prévient le suivi d'un bruit que vont jouer les haut-parleurs : « bang », le micro est alors sourd, ou « case » (voir Engine.listening).
 ## lasts : durée d'un « bang » plus long qu'une détonation, en s.
