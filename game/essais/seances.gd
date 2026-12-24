@@ -62,10 +62,8 @@ func _ready() -> void:
 	add_child(game)
 
 func _shoot(world: Vector3, age := 0.03) -> void:
-	var d: Vector3 = game._cam.basis.inverse() * (world - game._decor.eye)
-	var p := Vector2(d.x / -d.z / (game._tan * game._aspect()), -d.y / -d.z / game._tan) * 0.5 + Vector2(.5, .5)
 	Tracker.bang.emit()
-	Tracker.shot.emit({"valid": true, "time": Tracker.now() - age, "trace": [], "pos": p})
+	Tracker.shot.emit({"valid": true, "time": Tracker.now() - age, "trace": [], "pos": game.seen_at(world)})
 
 func _part(bone: String, up := 0.0, who: Personnage = game.person) -> Vector3:
 	return who.skel.global_transform * (who.gestes.at[bone].origin + Vector3(0, up, 0))

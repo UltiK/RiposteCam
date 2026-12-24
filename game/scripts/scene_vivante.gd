@@ -46,6 +46,9 @@ func _fill(_back: float) -> void:
 		people.append(p)
 	Tracker.bang.connect(func(): alarm(Vector3.ZERO))
 
+func _may_reload() -> bool:
+	return magazine.left <= Chargeur.LOW or active().is_empty()
+
 func _present() -> Array:
 	var r := people.filter(func(p): return p.visible)
 	r.sort_custom(func(a, b): return a.position.length_squared() < b.position.length_squared())      # les ombres vont aux plus proches
@@ -55,6 +58,8 @@ func _process(delta: float) -> void:
 	queue_redraw()
 	var t := Tracker.now()
 	_veil = move_toward(_veil, _veil_to, delta / .6)
+	if magazine:
+		magazine.idle = _veil > .4
 	_light(delta)
 	_run_agenda(t)
 	for m in threats:
@@ -529,6 +534,8 @@ func _hit_threat(m: Dictionary, s: Dictionary, h: Dictionary, t: float) -> void:
 func _draw() -> void:
 	_redden(_hurt_at)
 	_hud()
+	if magazine:
+		magazine.show_on(self)
 	if _veil > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.025, 0.03, _veil))
 		var shown := clampf(_veil * 2.0 - 1.0, 0.0, 1.0)

@@ -43,9 +43,9 @@ func _ready() -> void:
 func _resistance() -> int:
 	return mini(super(), level.hits)
 
-## Arme rangée ou canon hors de l'écran. À la souris, rien à vérifier.
-func stowed() -> bool:
-	return not Tracker.connected or not Tracker.valid or not Rect2(0, 0, 1, 1).has_point(Tracker.aim)
+## L'arme sort de l'écran à chaque manche : la ranger ne suffit pas à recharger.
+func _may_reload() -> bool:
+	return magazine.left <= Chargeur.LOW
 
 func _spawn(t: float) -> void:
 	var item: String = _deck[rounds.size()]
@@ -90,7 +90,7 @@ func _resolve(s: Dictionary, h: Dictionary, t: float) -> void:
 	super(s, h, t)
 	if cur.outcome == "touchée":
 		cur.stop_m = Vector2(person.position.x, person.position.z).length()
-		_say("%s à %.1f m en %.2f s" % [person.how.capitalize(), cur.stop_m, cur.stop], true, s.pos)
+		_say("%s à %s m en %s s" % [person.how.capitalize(), num(cur.stop_m, 1), num(cur.stop)], true, s.pos)
 
 func _result() -> Dictionary:
 	return {"mode": "assaut", "version": 2, "level": Session.level, "place": place, "rounds": rounds}

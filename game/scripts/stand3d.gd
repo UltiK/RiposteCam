@@ -32,6 +32,7 @@ var _his_at := -10.0
 var _torch := Torche.new()
 var _crowd: Passants                 # nul si le lieu n'en a pas
 var _beam := Vector2(.5, .5)         # point éclairé par la torche, à l'écran
+var magazine: Chargeur               # nul si les cartouches ne sont pas comptées
 
 ## Lieu de l'exercice : celui que le joueur a choisi, sauf si l'exercice a le sien.
 func _where() -> String:
@@ -64,6 +65,10 @@ func _open(fov: float, back: float, focus: Vector2) -> void:
 	Nuage.warm(self, _decor.eye + _cam.basis * Vector3(0, 0, -2),
 		[Decor.hole(.035, Color.BLACK), Accessoires.pistol(), Accessoires.phone(), Accessoires.knife()])
 	next_at = Tracker.now() + 2.5
+	if _counted():
+		magazine = Chargeur.new()
+		magazine.may = _may_reload
+		add_child(magazine)
 	_flash.light_color = Color("ffca8a")
 	_flash.omni_range = 9.0
 	_flash.position = _decor.eye + Vector3(0.12, -0.12, -0.7)
@@ -91,6 +96,18 @@ func _fill(back: float) -> void:
 		add_child(_crowd)
 		_crowd.stage(back - 3.5)
 		Tracker.bang.connect(_crowd.alarm)
+
+## Vrai si les cartouches sont comptées, et s'il faut donc recharger.
+func _counted() -> bool:
+	return Session.reload
+
+## Vrai si sortir l'arme de l'écran recharge : quand il en reste peu, ou que rien ne presse.
+func _may_reload() -> bool:
+	return magazine.left <= Chargeur.LOW or cur.is_empty()
+
+## Arme rangée ou canon hors de l'écran. À la souris, rien à vérifier.
+func stowed() -> bool:
+	return not Tracker.connected or not Tracker.valid or not Rect2(0, 0, 1, 1).has_point(Tracker.aim)
 
 ## Champ vertical réel de l'écran vu par le tireur, en degrés.
 static func real_fov() -> float:
@@ -243,6 +260,11 @@ func _say(s: String, ok: bool, pos: Vector2) -> void:
 func ray(p: Vector2) -> Vector3:
 	return (_cam.basis * Vector3((p.x * 2 - 1) * _tan * _aspect(), (1 - p.y * 2) * _tan, -1)).normalized()
 
+## Endroit de l'écran (0..1) où l'on voit un point du monde.
+func seen_at(world: Vector3) -> Vector2:
+	var d := _cam.basis.inverse() * (world - _decor.eye)
+	return Vector2(d.x / -d.z / (_tan * _aspect()), -d.y / -d.z / _tan) * .5 + Vector2(.5, .5)
+
 func _on_shot(s: Dictionary) -> void:
 	if not s.valid:
 		_say("Tir entendu, mais arme non vue par la caméra", false, Vector2(.35, .85))
@@ -297,7 +319,7 @@ func _resolve(s: Dictionary, h: Dictionary, t: float) -> void:
 	if stopped:
 		cur.stop = after
 		cur.stopped_at = t
-		_say("%s   %s en %.2f s" % [h.zone.capitalize(), person.how, after], true, s.pos)
+		_say("%s   %s en %s s" % [h.zone.capitalize(), person.how, num(after)], true, s.pos)
 		_conclude("touchée", t, 2.6)
 	else:
 		_say("%s : continuez" % h.zone.capitalize(), trunk, s.pos)
@@ -365,4 +387,6 @@ func _draw() -> void:
 	if rounds.is_empty() and cur.is_empty():
 		_brief()
 	_hud()
+	if magazine:
+		magazine.show_on(self)
 	tracking_banner()

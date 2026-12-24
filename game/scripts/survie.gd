@@ -4,10 +4,6 @@ extends SceneVivante
 ## de la rue, ou au couteau. Cinq vies, un chargeur de quinze coups, des points : l'exercice le moins réaliste, fait pour s'amuser.
 
 const LIVES := 5
-const MAGAZINE := 15
-const RELOAD := 1.15       # s
-const OUT_FOR := .5        # s hors de l'écran avant de recharger
-const LOW := 5             # coups : au-dessus, on ne recharge ainsi qu'entre deux attaques, au cas où la caméra perdrait l'arme
 const MOST := 9            # agresseurs par vague, au plus
 const SHOOTOUT := 3        # une vague sur trois est une fusillade
 const STOPPED := 100       # points
@@ -21,12 +17,10 @@ const FULL := .92          # musique pendant une vague ; voir Ambiance.music
 const LULL := .22          # et entre deux
 
 var wave := 0
-var ammo := MAGAZINE
 var score := 0
 var chain := 0
 var waves: Array = []      # bilan de chaque vague : {wave, foes, stopped, taken, hurt, score}
 var landed := 0            # tirs qui ont touché un agresseur
-var fired := 0
 var _regained := 0         # vies regagnées
 var _now := {}             # vague en cours
 var _left := 0             # agresseurs encore à venir
@@ -35,9 +29,6 @@ var _gap := 2.6            # s entre deux arrivées
 var _odds := .5            # chance qu'une balle adverse vous touche
 var _next_foe := INF
 var _next_guest := INF
-var _loaded_at := INF      # fin du rechargement en cours
-var _out_at := INF         # depuis quand l'arme est hors de l'écran
-var _asked := false        # rechargement demandé à la souris ou au clavier
 var _aimed := Vector2(.5, .5)
 var _best_chain := 0
 var _started := Tracker.now()
@@ -50,13 +41,13 @@ func _where() -> String:
 func _cast_size() -> int:
 	return 14
 
+func _counted() -> bool:
+	return true
+
 func _ready() -> void:
 	intro = "Arrêtez les agresseurs, épargnez les fêtards"
 	stabs = 2
 	_open(_fit(clampf(real_fov(), FOV, 60.0)), DEPTH, Vector2(1.05, 6.0))
-	Tracker.bang.connect(_spend)
-	Tracker.click.connect(_on_click)
-	tree_exiting.connect(func(): Tracker.dry = false)
 	_new_wave()
 
 func lives() -> int:
@@ -81,7 +72,7 @@ func _new_wave() -> void:
 	hits = 1 if wave < 3 else (2 if wave < 6 else 3)
 	_now = {"wave": wave, "foes": _left, "stopped": 0, "taken": 0, "hurt": 0, "score": 0}
 	_stage()
-	_load(MAGAZINE)
+	magazine.fill()
 	_closing = false
 	_next_foe = Tracker.now() + rng.randf_range(4.0, 7.0)
 	_next_guest = INF
@@ -91,7 +82,6 @@ func _crowd_size() -> int:
 	return mini(super(), _cast_size() - _left - 1)
 
 func _direct(t: float) -> void:
-	_mind_magazine(t)
 	if _closing:
 		return
 	if lives() == 0:
@@ -125,15 +115,17 @@ func _finish() -> void:
 	_closing = true
 	_ended = true
 	waves.append(_now)
-	Tracker.dry = false
 	Ambiance.music(-1.0)
 	var beaten := score > Session.record
 	if beaten:
 		Session.record = score
 		Session.save_settings()
 	Session.store({"mode": "survie", "version": 1, "place": place, "score": score, "beaten": beaten, "record": Session.record, "waves": waves,
-		"rounds": rounds, "fired": fired, "landed": landed, "taken": taken, "hurt": hurt, "chain": _best_chain,
+		"rounds": rounds, "fired": magazine.fired, "landed": landed, "taken": taken, "hurt": hurt, "chain": _best_chain,
 		"duration_s": roundi(Tracker.now() - _started)})
+	magazine.idle = true      # il tourne encore une fois avant de disparaître
+	magazine.queue_free()
+	magazine = null
 	_veil_to = 1.0
 	_veil_text = "Vous êtes à terre"
 	_veil_more = "Vague %d     %s points" % [wave, spaced(score)]
@@ -308,47 +300,6 @@ func _hit_threat(m: Dictionary, s: Dictionary, h: Dictionary, t: float) -> void:
 	super(m, s, h, t)
 	_now.taken += taken - was      # un coup effacé, voir _reach_you
 
-# --- chargeur -----------------------------------------------------------------------
-
-func _on_click() -> void:
-	Ambiance.play("vide")
-
-func _spend() -> void:
-	if _ended or _veil > .4:
-		return
-	fired += 1
-	_load(ammo - 1)
-
-func _load(n: int) -> void:
-	ammo = n
-	_loaded_at = INF
-	_out_at = INF
-	_asked = false
-	Tracker.dry = n <= 0
-
-## On recharge en sortant l'arme de l'écran ; à la souris, d'un clic droit ou de la touche R.
-func _mind_magazine(t: float) -> void:
-	if _ended:
-		return
-	if _loaded_at < INF:
-		if t >= _loaded_at:
-			_load(MAGAZINE)
-		return
-	if not Tracker.connected or (Tracker.valid and Rect2(-.03, -.03, 1.06, 1.06).has_point(Tracker.aim)):
-		_out_at = INF
-	elif _out_at == INF:
-		_out_at = t
-	if ammo < MAGAZINE and (_asked or (t > _out_at + OUT_FOR and (ammo <= LOW or active().is_empty()))):
-		_loaded_at = t + RELOAD
-		Tracker.dry = true
-		Ambiance.play("recharge")
-	_asked = false
-
-func _input(e: InputEvent) -> void:
-	super(e)
-	if (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_RIGHT) or (e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_R):
-		_asked = true
-
 # --- affichage ----------------------------------------------------------------------
 
 ## 12 345
@@ -379,14 +330,6 @@ func _hud() -> void:
 	for i in LIVES:
 		var at := Vector2(68 + i * 46, size.y - 66)
 		_heart(at, BAD if i < lives() else Color("3d4248"))
-	_plate(Rect2(size.x - 386, size.y - 96, 350, 60))
-	for i in MAGAZINE:
-		draw_rect(Rect2(size.x - 368 + i * 16, size.y - 84, 9, 36), INK if i < ammo and _loaded_at == INF else Color(1, 1, 1, .16))
-	text(str(ammo) if _loaded_at == INF else "…", Vector2(size.x - 126, size.y - 54), 36, INK if ammo > LOW else BAD, HORIZONTAL_ALIGNMENT_RIGHT, 72)
-	if _loaded_at < INF:
-		draw_rect(Rect2(size.x - 368, size.y - 84, 249.0 * (1.0 - (_loaded_at - Tracker.now()) / RELOAD), 36), Color(ACCENT, .8))
-	elif ammo == 0:
-		banner("Chargeur vide : " + ("sortez l'arme de l'écran" if Tracker.connected else "clic droit ou R"), size.y * .82)
 
 func _plate(r: Rect2) -> void:
 	draw_rect(r, Color(0, 0, 0, .5))

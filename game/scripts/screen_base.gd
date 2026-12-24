@@ -23,6 +23,10 @@ func text(s: String, pos: Vector2, font_size := 28, color := INK, align := HORIZ
 func centered(s: String, y: float, font_size := 40, color := INK) -> void:
 	text(s, Vector2(0, y), font_size, color, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 
+## Nombre écrit avec une virgule.
+static func num(x: float, digits := 2) -> String:
+	return ("%.*f" % [digits, x]).replace(".", ",")
+
 func to_px(p: Vector2) -> Vector2:
 	return p * size
 

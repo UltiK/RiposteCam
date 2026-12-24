@@ -77,8 +77,7 @@ func _ready() -> void:
 	get_tree().quit(int(fails > 0))
 
 func _shoot(world: Vector3) -> void:
-	var d: Vector3 = game._cam.basis.inverse() * (world - game._decor.eye)
-	var p := Vector2(d.x / -d.z / (game._tan * game._aspect()), -d.y / -d.z / game._tan) * .5 + Vector2(.5, .5)
+	var p := game.seen_at(world)
 	Tracker.aim = p
 	_shot_at = _t
 	Tracker._pull()
@@ -151,7 +150,7 @@ func _play_plainly() -> void:
 		_tense += STEP
 		_deaf += STEP * int(_t - game._his_at < .23)
 	if Tracker.dry:
-		game._asked = game._loaded_at == INF
+		game.magazine._asked = not game.magazine.busy()
 		return
 	if not acting or _t < _shot_at + .45 or _t < acting[0].seen + skill[0]:
 		return
@@ -182,12 +181,12 @@ func _play_survie() -> void:
 			_seen.leaks = _seen.get("leaks", 0) + int(m.who.gestes.at.values().any(func(b): return game._shows(m.who.skel.global_transform * b.origin)))
 	if game.wave > last_wave:
 		return
-	if Tracker.dry and game._loaded_at == INF and not _seen.has("away"):
+	if Tracker.dry and not game.magazine.busy() and not _seen.has("away"):
 		_seen.away = _t
 		if not _seen.has("blank"):      # une pression à vide ne compte pas
-			var was: int = game.fired
+			var was: int = game.magazine.fired
 			_shoot(Vector3(0, 1, -5))
-			_seen.blank = game.fired == was
+			_seen.blank = game.magazine.fired == was
 		Tracker.connected = true        # l'arme sort de l'écran
 		Tracker.valid = false
 	elif _seen.has("away") and not Tracker.dry:
@@ -222,7 +221,7 @@ func _check_survie() -> void:
 	check(r.waves.size() == game.wave and r.waves.map(func(w): return w.score).reduce(func(a, b): return a + b) >= r.score, "bilan de chaque vague")
 	check(r.waves.map(func(w): return w.taken).reduce(func(a, b): return a + b) == r.taken, "%d coups reçus, répartis par vague" % r.taken)
 	check(_seen.get("blank", false), "chargeur vide : la pression ne compte pas")
-	check(absf(_seen.get("reload", 0.0) - Survie.OUT_FOR - Survie.RELOAD) < .2, "rechargé en %.2f s en sortant l'arme de l'écran" % _seen.get("reload", 0.0))
+	check(absf(_seen.get("reload", 0.0) - Chargeur.OUT_FOR - Chargeur.TIME) < .2, "rechargé en %.2f s en sortant l'arme de l'écran" % _seen.get("reload", 0.0))
 	if _seen.has("civil"):
 		check(_seen.civil[0] == maxi(Survie.CIVILIAN, -_seen.civil[2]) and _seen.civil[1] == 0, "civil touché : %d points, série perdue" % _seen.civil[0])
 	if _seen.has("hidden"):      # un pied ou un coude dépasse parfois un instant, à son arrivée

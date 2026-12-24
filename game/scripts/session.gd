@@ -13,9 +13,15 @@ var laser := false          # point laser à l'endroit visé (touche L)
 var laser_used := false     # allumé à un moment de l'exercice en cours
 var torch := false          # lampe torche dans les lieux sombres (touche T)
 var blood := true           # traces de sang sur les vêtements touchés
+var reload := false         # cartouches comptées : il faut recharger (Survie les compte toujours)
 var place := "sous_sol"     # lieu des exercices en 3D
 var level := "decouverte"   # niveau de l'attaque au couteau et du mode immersif
 var record := 0             # meilleur score en Survie
+var voice := true           # l'instructeur du stand de tir parle
+var order := "hasard"       # tir chronométré : consigne (voir Chrono.ORDERS) ou « hasard »
+var range_m := 7            # distance de la cible
+var passes := 5             # nombre de passages
+var bests := {}             # meilleur facteur pour chaque consigne et chaque distance
 var last := {}
 var keep_files := true      # faux pendant les essais : ni réglages ni séances écrits
 
@@ -33,7 +39,13 @@ func _ready() -> void:
 			sensitivity = d.get("sensitivity", sensitivity)
 			torch = d.get("torch", torch)
 			blood = d.get("blood", blood)
+			reload = d.get("reload", reload)
 			record = int(d.get("record", record))
+			voice = d.get("voice", voice)
+			order = d.get("order", order)
+			range_m = int(d.get("range_m", range_m))
+			passes = int(d.get("passes", passes))
+			bests = d.get("bests", bests)
 			if d.get("place") in Decor.PLACES:
 				place = d.place
 			if d.get("level") in Assaut.LEVELS:
@@ -43,8 +55,8 @@ func save_settings() -> void:
 	if keep_files:
 		FileAccess.open(PATH, FileAccess.WRITE).store_string(JSON.stringify(
 			{"screen_w_cm": screen_w_cm, "distance_cm": distance_cm, "mode": mode, "volume": volume, "ambience": ambience, "laser": laser,
-				"headphones": headphones, "torch": torch, "blood": blood, "place": place, "level": level, "sensitivity": sensitivity,
-				"record": record}))
+				"headphones": headphones, "torch": torch, "blood": blood, "reload": reload, "place": place, "level": level, "sensitivity": sensitivity,
+				"record": record, "voice": voice, "order": order, "range_m": range_m, "passes": passes, "bests": bests}))
 	send_screen()
 
 func screen_h_cm() -> float:

@@ -32,7 +32,7 @@ func _explain() -> void:
 	add_child(view)
 	var said := [["Vagues", "Des agresseurs surgissent parmi les fêtards, de plus en plus nombreux."],
 		["Vies", "%d au départ, une regagnée toutes les deux vagues." % Survie.LIVES],
-		["Chargeur", "%d coups. Pour recharger, sortez l'arme de l'écran ; à la souris, clic droit ou R." % Survie.MAGAZINE],
+		["Chargeur", "%d coups. Pour recharger, sortez l'arme de l'écran ; à la souris, clic droit ou R." % Chargeur.FULL],
 		["Points", "%d par agresseur arrêté, plus pour la tête et la vitesse. Civil touché : %d." % [Survie.STOPPED, Survie.CIVILIAN]],
 		["Série", "Tous les %d arrêts d'affilée, le multiplicateur monte, jusqu'à × %d. Un coup reçu l'annule." % [Survie.CHAIN, Survie.TOP]],
 		["Son", "Le mieux est un casque filaire. Sur haut-parleurs, la musique est étouffée, et un tir parti pendant une détonation adverse peut se perdre."]]
