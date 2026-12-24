@@ -4,6 +4,7 @@ extends Control
 ## godot --path game res://essais/scenes.tscn -- immersion [lieu] [niveau] [--graine=1] [spectateur]      (spectateur : il ne tire jamais)
 ## godot --path game res://essais/scenes.tscn -- survie [--graine=1] [vagues=4]      (il cesse de tirer après ce nombre de vagues)
 ## godot --path game res://essais/scenes.tscn -- abri [--graine=1]      (il se penche, tire et revient ; il reste caché, puis à découvert)
+## godot --path game res://essais/scenes.tscn -- hall [--graine=1] [spectateur]      (il touche un civil à la 1re situation sans agresseur)
 ## godot --path game res://essais/scenes.tscn -- survie tireur=1.2,.7      (il met 1,2 s à réagir et touche 7 fois sur 10, jusqu'à perdre)
 
 const STEP := 1.0 / 60
@@ -34,7 +35,7 @@ func _ready() -> void:
 	Session.volume = 0.0
 	Session.ambience = 0.0
 	for a in OS.get_cmdline_user_args():
-		if a in ["immersion", "survie", "abri"]:
+		if a in ["immersion", "survie", "abri", "hall"]:
 			mode = a
 		elif a in Decor.PLACES:
 			Session.place = a
@@ -141,6 +142,53 @@ func _check_immersion() -> void:
 
 static func count_hostile(n: int) -> int:
 	return ceili(n / 2.0)
+
+# --- hall ---------------------------------------------------------------------------
+
+## Il arrête chaque agresseur ; à la première situation sans danger, il touche un civil.
+func _play_hall() -> void:
+	var e: Dictionary = game.scene
+	for p in game._present():
+		_seen.most = maxi(_seen.get("most", 0), game._present().size())
+		if p.settled() and p._afraid and not p.down():
+			_seen.low = _seen.get("low", {})
+			_seen.low[p] = true
+	if e.is_empty():
+		return
+	if not is_same(e, _was):
+		_was = e
+		_seen.gates = _seen.get("gates", {})
+		e.plan = "à tort" if shoots and not e.hostile and not _seen.has("wrong") else ""
+	for g in e.gates:
+		_seen.gates[g] = _seen.gates.get(g, 0) + 1 if not e.has("told " + g) else _seen.gates[g]
+		e["told " + g] = true
+	if e.plan == "à tort" and _t > e.t + 3.0:
+		for p in game._present():
+			if p.settled() and not p.down() and game._shows(_chest(p)) and game._first_hit((_chest(p) - game._decor.eye).normalized(), _t).get("who") == p:
+				_shoot(_chest(p))
+				_seen.wrong = true
+				e.plan = "fait"
+				return
+	elif e.hostile and shoots:
+		_engage()
+
+func _check_hall() -> void:
+	var rounds: Array = Session.last.get("rounds", [])
+	check(_over and rounds.size() == Hall.COUNT, "%d situations en %.0f s" % [rounds.size(), _t - 1000.0])
+	for r in rounds:
+		print("        %s %-28s %-10s tirs %d, reçus %d, victimes %d, civils %d, %4.1f m, 1er impact %s, arrêt %s, dure %.0f s : %s" % [r.clock, r.event, r.outcome,
+			r.shots, r.taken, r.victims, r.bystanders, r.distance_m, r.reaction_s, r.stop_s, r.lasts, Hall.verdict(r)])
+	var foes := rounds.filter(func(r): return r.hostile)
+	check(foes.size() == Hall.HOSTILE and foes.all(func(r): return r.threat), "%d situations avec un agresseur" % foes.size())
+	check(rounds.all(func(r): return r.lasts < Hall.STUCK), "aucune ne reste bloquée")
+	check(_seen.gates.size() >= 4, "arrivées par %s" % _seen.gates)
+	check(_seen.low.size() >= 4 and _seen.most >= 5, "%d personnes terrées en tout, jusqu'à %d à la fois" % [_seen.low.size(), _seen.most])
+	if shoots:
+		check(foes.filter(func(r): return r.outcome == "touchée" and r.bystanders == 0).size() >= 4, "les agresseurs sont arrêtés à temps")
+		check(rounds.filter(func(r): return Hall.verdict(r).begins_with("Civil")).size() == 1, "un civil touché, compté comme une faute grave")
+	else:
+		check(foes.all(func(r): return r.outcome == "échappée" and r.taken + r.victims > 0), "sans riposte, l'agresseur tire et s'en va")
+		check(rounds.filter(func(r): return not r.hostile).all(func(r): return r.outcome == "correct"), "ne rien faire est juste quand personne n'est armé")
 
 # --- abri ---------------------------------------------------------------------------
 

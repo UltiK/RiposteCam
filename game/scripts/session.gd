@@ -4,6 +4,7 @@ extends Node
 const PATH := "user://reglages.json"
 var screen_w_cm := 60.0
 var distance_cm := 150.0
+var monitor := 0            # écran où s'affiche le jeu, à partir de 1 ; 0 : celui que choisit l'ordinateur
 var mode := "auto"
 var volume := 60.0          # % du niveau maximal, pour les détonations
 var ambience := 45.0        # % du niveau maximal, pour l'ambiance, les événements et la musique ; 0 : rien
@@ -33,6 +34,7 @@ func _ready() -> void:
 		if d is Dictionary:
 			screen_w_cm = d.get("screen_w_cm", screen_w_cm)
 			distance_cm = d.get("distance_cm", distance_cm)
+			monitor = int(d.get("monitor", monitor))
 			mode = d.get("mode", mode)
 			volume = d.get("volume", volume)
 			ambience = d.get("ambience", ambience)
@@ -84,11 +86,25 @@ static func plain(name: String) -> String:
 func save_settings() -> void:
 	if keep_files:
 		FileAccess.open(PATH, FileAccess.WRITE).store_string(JSON.stringify(
-			{"screen_w_cm": screen_w_cm, "distance_cm": distance_cm, "mode": mode, "volume": volume, "ambience": ambience, "laser": laser,
+			{"screen_w_cm": screen_w_cm, "distance_cm": distance_cm, "monitor": monitor, "mode": mode, "volume": volume, "ambience": ambience, "laser": laser,
 				"headphones": headphones, "torch": torch, "blood": blood, "reload": reload, "place": place, "level": level, "sensitivity": sensitivity,
 				"output": output,
 				"record": record, "voice": voice, "order": order, "range_m": range_m, "passes": passes, "obstacle": obstacle, "bests": bests}))
 	send_screen()
+
+## Met le jeu sur l'écran choisi, s'il est branché. Un Mac n'y déplace bien qu'une fenêtre : le plein écran est quitté, puis repris.
+func show_on_monitor() -> void:
+	if monitor < 1 or monitor > DisplayServer.get_screen_count() or DisplayServer.window_get_current_screen() == monitor - 1:
+		return
+	if DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		await get_tree().create_timer(1.2).timeout      # le temps de l'animation du Mac
+	DisplayServer.window_set_size(DisplayServer.screen_get_size(monitor - 1) / 2)
+	DisplayServer.window_set_current_screen(monitor - 1)
+	await get_tree().create_timer(.3).timeout
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	await get_tree().create_timer(1.2).timeout
+	send_screen()      # ses proportions peuvent être autres
 
 func screen_h_cm() -> float:
 	# Le jeu remplit l'écran : ses proportions sont celles de l'affichage.

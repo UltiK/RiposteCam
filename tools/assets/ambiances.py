@@ -25,6 +25,7 @@ LOOPS = {
     "gare": [("741433", 114, 194, 0, 50, 9000), ("337106", 24, 104, -6, 90, 7000)],
     "boite": [("741283", .5, 70, 0, 90, 8000), ("871591", 4, 82, -4, 45, 7000), ("457606", 146, 226, -8, 120, 7000)],
     "stand": [("353159", 2, 82, 0, 45, 6000), ("724534", 1, 33, -4, 120, 7000)],
+    "hall": [("353159", 2, 82, 0, 45, 3000), ("337106", 24, 104, -4, 90, 1400)],
 }
 # Sons ponctuels : (source, début, fin, montée, descente, coupe-bas, coupe-haut, part d'écho, lieu de l'écho).
 SPOTS = {
@@ -176,6 +177,11 @@ def announce(src, rng):
     return echo(y, .97, "gare", rng)[:int(6 * RATE)] * np.minimum(1, np.linspace(6, 0, 6 * RATE))
 
 
+def far_shots(src, rng):
+    """Des tirs ailleurs dans le bâtiment : il n'en reste que le grave et l'écho."""
+    return echo(excerpt(src, "402791", 40.35, 44.6, .01, .8, 45, 500), .9, "gare", rng)
+
+
 def bangers(src):
     """Trois pétards dans une rue de Paris, une nuit de 14 juillet."""
     x = filtered(load(src / "43444.ogg").mean(1), 120, 9000)
@@ -247,6 +253,7 @@ def main(src, library, only):
     made["ponctuel_annonce"] = lambda: spot_level(announce(src, rng))
     for name, cut in EVENTS.items():
         made[name] = lambda cut=cut: excerpt(src, *cut)
+    made["tirs_loin"] = lambda: far_shots(src, rng)
     made["petard"] = lambda: bangers(src)
     made["recharge"] = lambda: handling(library, (3, .78, 1.13, 0, .5), (2, .69, .9, .62, .8), (17, 1.12, 1.4, 1.08, 1))
     made["vide"] = lambda: handling(library, (18, .55, .72, 0, 1))

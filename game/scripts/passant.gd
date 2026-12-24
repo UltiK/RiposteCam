@@ -12,6 +12,7 @@ const CALLING := "cell_phone_talk_01"
 const TALKING := "gestic_talk_neutral_01"
 const LISTENING := "gestic_listen_neutral_01"
 const DUCK := {"m": [.9, 2.0], "f": [.35, 1.6]}      # accroupissement : s, instant où il commence dans l'animation ; accélération
+const HIDING := "crouch_idle"
 const FROZEN := .25                # s entre le sursaut et la suite
 
 var acting := false                # il fait un geste de Personnage au lieu de vivre sa vie (voir Acteur)
@@ -115,9 +116,7 @@ func _live(now: float, delta: float) -> void:
 		_route = _escape
 		_then = ""
 		if _route.is_empty():
-			_play("crouch_in", .2)
-			anim.seek(DUCK[_sex][0])
-			anim.queue("crouch_idle")
+			_duck()
 		else:
 			_pace(JOG, 1.25 * speed, .25)
 	_steer(delta, now >= fear_at)
@@ -126,6 +125,11 @@ func _live(now: float, delta: float) -> void:
 	elif _clip == "crouch_in":
 		anim.speed_scale = DUCK[_sex][1] if anim.current_animation == "crouch_in" else 1.0
 	_flinch(now)
+
+func _duck() -> void:
+	_play("crouch_in", .2)
+	anim.seek(DUCK[_sex][0])
+	anim.queue("crouch_idle")
 
 ## Avance vers le prochain point en tournant peu à peu ; ralentit tant qu'il lui tourne le dos.
 func _steer(delta: float, scared: bool) -> void:
@@ -140,6 +144,8 @@ func _steer(delta: float, scared: bool) -> void:
 			_route.pop_front()
 			if _route.is_empty() and _then == "":
 				leave()
+			elif _route.is_empty() and _then == HIDING:
+				_duck()
 			elif _route.is_empty():
 				_play(_then, .5)
 	going = move_toward(going, goal, (5.0 if scared else 2.0) * delta)
@@ -151,7 +157,7 @@ func _flinch(now: float) -> void:
 	gestes.bend = Vector3(.22 * jump + (.14 if _route else .30) * fear, 0, 0)
 	gestes.nod = Vector3(.25 * jump + (.05 if _route else .35) * fear, 0, 0)
 	gestes.drop = .07 * jump
-	if fear > 0.0 and _route.is_empty():
+	if fear > 0.0 and _route.is_empty() and gestes.at:
 		var head: Transform3D = gestes.at.Head
 		var turn := head.basis.orthonormalized() * _rest("Head").basis.orthonormalized().inverse()
 		var base: Vector3 = head.origin - gestes.at.Spine2.origin + _rest("Spine2").origin      # les mains sont placées par rapport au buste

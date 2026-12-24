@@ -11,6 +11,7 @@ const EXERCISES := {
 	"immersion": ["Mode immersif", "Une ronde où tout peut arriver"],
 	"survie": ["Survie", "Des vagues, un score"],
 	"abri": ["Abri", "Penchez-vous pour voir et tirer"],
+	"hall": ["Hall", "Un agresseur dans la foule"],
 }
 const CARD := Vector2(400, 300)
 const WIDE := 542          # largeur de la colonne de droite, onglet Calibration
@@ -226,6 +227,14 @@ func _build_parametres() -> void:
 	_heading(left, "Écran et place de tir")
 	_spin(left, "Largeur visible de l'écran (cm)", Session.screen_w_cm, 20, 500, func(v): Session.screen_w_cm = v)
 	_spin(left, "Distance du tireur (cm)", Session.distance_cm, 40, 600, func(v): Session.distance_cm = v)
+	var n := DisplayServer.get_screen_count()
+	if n > 1:      # une télé est branchée
+		var screens := {}
+		for i in n:
+			screens[i + 1] = "Écran %d (%d × %d)" % [i + 1, DisplayServer.screen_get_size(i).x, DisplayServer.screen_get_size(i).y]
+		_choice(left, "Afficher le jeu sur", screens, DisplayServer.window_get_current_screen() + 1, func(v):
+			Session.monitor = v
+			Session.show_on_monitor())
 	_heading(left, "Suivi")
 	_choice(left, "Mode de suivi", {"auto": "Automatique", "marqueurs": "Marqueurs", "photo": "Photo (sans marqueur)"}, Session.mode,
 		func(v): Session.mode = v)

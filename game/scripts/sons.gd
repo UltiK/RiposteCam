@@ -15,7 +15,8 @@ const SPEAKERS := {"homme_b": "Homme B, chaleureux", "homme_c": "Homme C, posé"
 	"": "Aucune"}
 const TAIL := .7               # s, écho du stand à la fin de chaque phrase
 var live := false              # exercice en cours : le tir s'entend
-var place := "sous_sol"        # lieu de l'exercice, pour l'écho
+var place := "sous_sol":       # lieu de l'exercice, pour l'écho ; le hall sonne comme la gare
+	set(p): place = "gare" if p == "hall" else p
 var _mine: Array = []
 var _theirs: Array = []
 var _echo := {}

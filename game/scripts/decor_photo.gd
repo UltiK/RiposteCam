@@ -11,7 +11,8 @@ const PARTS := [["Pelvis", "Spine2", .155], ["Neck", "Head", .095], ["RUpperArm"
 	["RCalf", "RFoot", .052], ["LCalf", "LFoot", .052], ["RFoot", "RToe0", .042], ["LFoot", "LToe0", .042]]
 ## expo : exposition ; ambient, power : part de chaque lampe dans la lumière du sol, pour les ombres ; sunny : lumière du sol
 ## à l'ombre et au soleil. sky, energy : lumière du ciel et des lampes sur les personnages.
-## left, right : bords du quai, en m de part et d'autre du tireur.
+## left, right : bords du quai, en m de part et d'autre du tireur. glass : verrière du hall, qui passe à x mètres à droite du tireur et
+## s'en rapproche de y mètres par mètre vers le fond.
 const LIGHTS := {
 	"ruelle": {"expo": .42, "night": true, "ambient": .20, "sky": 1.0, "lamps": [
 		{"at": Vector3(-1.7, 3.6, -7.5), "size": .2, "power": 6.0, "energy": 1.9, "color": Color(1, .82, .58)},
@@ -26,6 +27,8 @@ const LIGHTS := {
 		{"at": Vector3(8.1, 6.0, -9.5), "size": .25, "power": 37.0, "energy": 2.2, "color": Color(1, .72, .42)},
 		{"at": Vector3(-14, 5.5, -1.3), "size": .25, "power": 10.0, "energy": 1.6, "color": Color(1, .74, .46)},
 		{"at": Vector3(1.0, 3.0, 3.0), "size": .5, "power": 0.0, "energy": 1.2, "color": Color(1, .9, .78)}]},
+	"hall": {"glass": Vector2(9.7, .42), "expo": .5, "night": false, "ambient": .75, "sky": 1.5, "lamps": [
+		{"at": Vector3(420, 420, -120), "size": 130.0, "power": 2.2e5, "energy": .55, "color": Color(1, .98, .94)}]},
 	"stand": {"expo": .5, "night": false, "ambient": 1.0, "sky": 1.0, "lamps": []},
 }
 const BLOCK := Rect2(-.62, .22, 1.24, 1.90)      # m, face du bloc balistique du stand de tir
@@ -42,9 +45,10 @@ const CROWDS := {
 	"boite": {"count": [3, 6], "cast": 6, "from": 7.0, "to": 20.0, "talk": .7, "ways": [
 		[Vector3(-1.5, 1.7, -7), Vector3(-2.5, 1.5, -14), Vector3(-4.0, .8, -19), Vector3(-4.4, .4, -21.5), Vector3(-3.75, .1, -27.3)]]},
 }
-## Allées des lieux sans passants : elles finissent derrière un pilier.
+## Allées des lieux sans passants : elles finissent hors de vue.
 const WAYS := {"parking": [[Vector3(-1.2, 1.4, -6), Vector3(-1.2, 1.4, -14), Vector3(-3.4, .2, -17), Vector3(-5.0, .1, -17)],
-	[Vector3(1.2, 1.4, -6), Vector3(1.2, 1.4, -14), Vector3(3.5, .2, -17), Vector3(5.05, .1, -17)]]}
+	[Vector3(1.2, 1.4, -6), Vector3(1.2, 1.4, -14), Vector3(3.5, .2, -17), Vector3(5.05, .1, -17)]],
+	"hall": [[Vector3(-1.6, .2, -11.5), Vector3(-3.9, .1, -11.9)], [Vector3(-.5, .3, -16), Vector3(-5.5, .1, -17)]]}      # derrière l'armoire, au fond de l'allée
 ## Rues de part et d'autre de la boîte de nuit, derrière les voitures garées.
 const STREETS := {"boite": [Vector3(-4.6, 0, -16), Vector3(5.2, 0, -17)]}
 const DARK := .06          # part de lumière qui reste pendant une panne
@@ -60,6 +64,7 @@ var _tint := Vector3.ONE
 var _expo := 1.0
 var _left := -INF
 var _right := INF
+var _glass := Vector2(INF, 0)
 var _flash := PackedVector4Array([Vector4.ZERO, Vector4.ZERO])
 var _shoes := {}      # squelette -> chaussures, pour les ombres
 var _club: Boite
@@ -81,6 +86,7 @@ func _init(place: String) -> void:
 	_expo = l.expo
 	_left = l.get("left", -INF)
 	_right = l.get("right", INF)
+	_glass = l.get("glass", _glass)
 	crowd = CROWDS.get(place, {})
 	ways = crowd.get("ways", WAYS.get(place, []))
 	streets = STREETS.get(place, [])
@@ -191,7 +197,7 @@ func _pixel(map: Image, dir: Vector3) -> Color:
 	return map.get_pixel(int(u * map.get_width()), int(v * map.get_height()))
 
 func is_free(p: Vector3) -> bool:
-	if p.x < _left or p.x > _right:
+	if p.x < _left or p.x > minf(_right, _glass.x + _glass.y * p.z):
 		return false
 	for side in [-.3, 0.0, .3]:
 		var foot := p + Vector3(side, 0, 0) - eye

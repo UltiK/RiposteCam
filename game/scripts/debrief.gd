@@ -70,7 +70,7 @@ func _draw() -> void:
 		_precision()
 	elif r.mode == "assaut":
 		_assault()
-	elif r.mode == "immersion":
+	elif r.mode in ["immersion", "hall"]:
 		_watch()
 	elif r.mode == "abri":
 		_cover()
@@ -222,10 +222,11 @@ func _table(said: Dictionary) -> void:
 func _sum(key: String) -> int:
 	return r.rounds.reduce(func(a, x): return a + int(x.get(key, 0)), 0)
 
-## Mode immersif : la chronologie de la ronde.
+## Mode immersif et Hall : la chronologie de la ronde ou des situations.
 func _watch() -> void:
-	text("Mode immersif", Vector2(120, 150), 56)
-	text("%s, niveau %s" % [Decor.PLACES[r.place], Immersion.LEVELS[r.level].name], Vector2(900, 150), 36)
+	text("Mode immersif" if r.mode == "immersion" else "Hall", Vector2(120, 150), 56)
+	if r.has("level"):
+		text("%s, niveau %s" % [Decor.PLACES[r.place], Immersion.LEVELS[r.level].name], Vector2(900, 150), 36)
 	var d := _tally()
 	var calm: int = r.rounds.size() - d.threats
 	_rows([["Menaces arrêtées à temps", "%d / %d" % [d.n["touchée"], d.threats]],
