@@ -46,7 +46,7 @@ while time.monotonic() - t0 < duration:
     if n % 30 == 0:
         send({"type": "status", "mode": "auto", "seen": {"marqueurs": True, "photo": False}, "mic": "Micro MacBook Pro",
               "wireless": False, "sound_lost": 0, "speaker": None, "learned": True,
-              "calibrated": ["marqueurs"], "fps": 60, "compute_ms": 7.2, "body": {
+              "calibrated": ["marqueurs"], "leant": True, "fps": 60, "compute_ms": 7.2, "body": {
                   "epaule_g": [.6, .35, 1], "epaule_d": [.4, .35, 1], "coude_g": [.64, .5, 1], "coude_d": [.36, .5, 1],
                   "poignet_g": [.51, .47, 1], "poignet_d": [.49, .47, 1], "hanche_g": [.56, .72, 1], "hanche_d": [.44, .72, 1]}})
     try:
@@ -56,7 +56,7 @@ while time.monotonic() - t0 < duration:
             lean = now if m["on"] else None
         calib = {"calib_start": True, "calib_cancel": False, "calib_finish": False}.get(m["cmd"], calib)
         if m["cmd"] == "calib_finish":
-            send({"type": "calib_done", "ok": True, "result": {"marqueurs": {"error_cm": 0.9, "shots": 9, "rejected": 0}}})
+            send({"type": "calib_done", "ok": True, "result": {"marqueurs": {"error_cm": 0.9, "shots": 15, "rejected": 0}}})
     except BlockingIOError:
         pass
     time.sleep(1 / 60)

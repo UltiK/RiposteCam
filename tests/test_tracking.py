@@ -36,6 +36,22 @@ def test_marqueurs_bout_en_bout(distance, limit_cm):
     assert len(err) == 25 and med < limit_cm
 
 
+def test_marqueur_flou_retrouve_grace_a_l_autre(monkeypatch):
+    """En mouvement, un seul des deux marqueurs est lu : l'autre est retrouvé là où le premier l'annonce."""
+    rng, screen = np.random.default_rng(4), camera_in_screen((0, -0.15, 0), 5)
+    err, detect = [], MarkerTracker._detect
+    for k in range(12):
+        target = rng.uniform([-0.15, -0.09], [0.15, 0.09])
+        img = render(CAM, screen.inv() @ aim_pose(np.array([0.3, 0.05, -0.9]), target, -25), chevron(), rng, blur=2.0)
+        tracker = MarkerTracker(CAM)
+        monkeypatch.setattr(tracker, "_detect", lambda *a, t=tracker, i=k % 2: {n: q for n, q in detect(t, *a).items() if n == i})
+        pose = tracker.track(img)
+        assert len(tracker.found) == 2 and pose is not None
+        err.append(np.linalg.norm(hit_screen(screen @ pose) - target))
+    print(f"un marqueur sur deux lu : médiane {100 * np.median(err):.2f} cm")
+    assert np.median(err) < 0.01
+
+
 def readings(rng, *shapes):
     """Coins lus par la caméra pendant que l'arme bouge ; une forme de planche (pli, marge) par image."""
     screen = camera_in_screen((0, -0.45, 0), 8)

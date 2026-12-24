@@ -26,6 +26,33 @@ def frame_for(eng, rng, xy, true_cam, bore=(0.0, 0.0), distance=1.5):
     return cv2.cvtColor(render(eng.camera, w, chevron(), rng), cv2.COLOR_GRAY2BGR)
 
 
+def test_tirs_penches_refuses_si_l_arme_ne_s_est_pas_decalee():
+    sent = []
+    eng = Engine(Config(mode="marqueurs"), sent.append, photo=False)
+    screen = camera_in_screen((0, -0.2, 0), 5)
+    bore = Pose.from_rvec([0.02, -0.02, 0], np.zeros(3))
+    rng, t = np.random.default_rng(3), 10.0
+    eng.command({"cmd": "calib_start"})
+
+    def fire(g, side, x, roll=0):
+        nonlocal t
+        t += 1
+        eng.command({"cmd": "calib_target", "x": g[0], "y": g[1], "side": side})
+        at = ((g[0] - .5) * eng.cfg.screen_w_m, (g[1] - .5) * eng.cfg.screen_h_m)
+        muzzle = np.array([x, 0.0, -0.9]) + rng.uniform(-0.02, 0.02, 3)
+        eng.poses["marqueurs"].append((t, screen.inv() @ aim_pose(muzzle, at, roll) @ bore))
+        eng._calibration_shot(t)
+        return sent[-1]
+
+    assert all(fire(g, 0, 0.0)["valid"] for g in GRID)
+    for side in (-1, 1):
+        for x in (0.05 * side, -0.3 * side):      # presque droit, puis du mauvais côté
+            assert fire((.5, .5), side, x) == {"type": "calib_shot", "valid": False, "seen": [], "straight": True}
+        assert all(fire(g, side, 0.3 * side, 25 * side)["valid"] for g in GRID[:3])
+    eng.command({"cmd": "calib_finish"})
+    assert sent[-1]["result"]["marqueurs"]["shots"] == 15 and eng.cfg.calibrations["marqueurs"]["leant"]
+
+
 def test_calibration_puis_tirs_par_les_messages_du_jeu():
     rng, sent = np.random.default_rng(5), []
     eng = Engine(Config(mode="marqueurs"), sent.append, photo=False)

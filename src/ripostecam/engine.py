@@ -14,7 +14,8 @@ from .photo import MODEL, PhotoTracker
 from .reload import ReloadWatch
 from .trigger import ClickModel, pick_shots
 
-LEARN_SHOTS = 5       # les 9 tirs sur cibles complètent ensuite l'apprentissage
+LEARN_SHOTS = 5       # les tirs sur cibles complètent ensuite l'apprentissage
+LEANT = 0.15          # m : décalage de l'arme qui prouve qu'on s'est penché ; mesuré sur le tireur, 22 à 37 cm
 PHOTO_MAX_ERROR = 0.05   # m, au-delà le mode photo ferait sauter la visée au lieu de la secourir
 BANG_GUARD = 0.2      # s, durée pendant laquelle une détonation jouée par le stand peut tromper le micro
 BANG_LATE = 0.03      # s, retard possible de cette annonce
@@ -50,6 +51,9 @@ class Engine:
         self.source = None
         self._shots = deque()
         self._target = None          # cible de calibration en cours
+        self._leant = False          # au moins une cible demandée penché
+        self._side = 0               # à tirer penché : -1 à gauche, 1 à droite
+        self._upright = {}           # {suivi: [abscisses de l'arme, tirs droits]}
         self._samples = None         # {suivi: ([poses], [cibles])}
         self._validated = -1e9       # heure du dernier tir retenu pour la calibration
         self._learning = None        # bruits entendus pendant l'apprentissage
@@ -210,16 +214,23 @@ class Engine:
     def _calibration_shot(self, t):
         if self._target is None or t - self._validated < NEXT_TARGET:
             return
-        used = []
+        used, straight = [], False
         for name, poses in self.poses.items():
             near = [p for tp, p in poses if abs(tp - t) < 0.06]
-            if near:
-                self._samples[name][0].append(near[len(near) // 2])
-                self._samples[name][1].append(self._target)
-                used.append(name)
+            if not near:
+                continue
+            pose, rest = near[len(near) // 2], self._upright.setdefault(name, [])
+            if not self._side:
+                rest.append(pose.t[0])
+            elif rest and self._side * (np.median(rest) - pose.t[0]) < LEANT:      # la caméra voit la gauche du tireur à droite
+                straight = True
+                continue
+            self._samples[name][0].append(pose)
+            self._samples[name][1].append(self._target)
+            used.append(name)
         if used:
             self._validated = t
-        self.send({"type": "calib_shot", "valid": bool(used), "seen": used})
+        self.send({"type": "calib_shot", "valid": bool(used), "seen": used, "straight": straight and not used})
 
     def command(self, m):
         cmd = m.get("cmd")
@@ -244,9 +255,12 @@ class Engine:
             self._learning = []
             self.send({"type": "learn", "count": 0, "total": LEARN_SHOTS})
         elif cmd == "calib_start":
-            self._samples, self._target = {n: ([], []) for n in self.trackers}, None
+            self._samples, self._target, self._upright = {n: ([], []) for n in self.trackers}, None, {}
+            self._leant = False
         elif cmd == "calib_target":
             self._target = np.array([(m["x"] - 0.5) * self.cfg.screen_w_m, (m["y"] - 0.5) * self.cfg.screen_h_m])
+            self._side = int(m.get("side", 0))
+            self._leant = self._leant or self._side != 0
         elif cmd == "calib_cancel":
             self._samples = self._target = self._learning = None
         elif cmd == "calib_finish" and self._samples is not None:
@@ -258,7 +272,7 @@ class Engine:
             if len(poses) >= MIN_SHOTS:
                 c = solve(poses, targets, default_calibration(self.cfg.screen_h_m))
                 self.cal[name] = c
-                self.cfg.calibrations[name] = c.to_dict()
+                self.cfg.calibrations[name] = c.to_dict() | {"leant": self._leant}
                 res[name] = {"error_cm": round(100 * c.loo_m, 2), "shots": len(poses), "rejected": len(c.rejected)}
         self._samples = self._target = None
         self._shots.clear()

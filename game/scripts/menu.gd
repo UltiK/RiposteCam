@@ -94,7 +94,7 @@ func _build_calibration() -> void:
 		dress(b)
 		b.pressed.connect(func(): goto.emit(e[1], {}))
 		box.add_child(b)
-	for s in ["Calibrez à votre place de tir, au calme : cinq tirs à sec pour le son, puis neuf sur des cibles.",
+	for s in ["Calibrez à votre place de tir, au calme : cinq tirs à sec pour le son, puis neuf sur des cibles, droit, et six penché (trois à gauche, trois à droite).",
 			"À refaire si vous changez de place, d'écran, de caméra, ou si vous touchez aux marqueurs."]:
 		var l := _label(s, 25, MUTED)
 		l.custom_minimum_size.x = WIDE

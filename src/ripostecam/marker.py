@@ -16,9 +16,12 @@ BLURRED_PX = 1.5            # écart au-delà duquel une image n'apprend rien su
 DOUBT = np.array([6.0, 1.0]) ** 2           # variances de départ : pli en degrés, marge en mm
 DRIFT = np.array([0.03, 0.003]) ** 2        # et ce qu'elles regagnent à chaque image
 LIMITS = np.array([[60.0, 3.0], [130.0, 14.0]])
+TOWARDS, AWAY = 40.0, 50.0  # degrés entre le canon et la caméra : un seul marqueur laisse deux poses, on garde celle qui vise l'écran
+ALIKE = 0.6                 # ressemblance exigée d'un marqueur trop flou pour être lu, 1 au mieux
+PATTERN = {}                # image de chaque marqueur, pour cette comparaison
 
 
-def refine_quad(gray, quad, passes=2):
+def refine_quad(gray, quad, passes=2, widest=3.0):
     """Coins au dixième de pixel : une droite est ajustée sur chaque bord noir/blanc, puis on les croise.
 
     Plus précis que cornerSubPix sur de petits marqueurs, et plus robuste que l'affinage AprilTag
@@ -34,7 +37,7 @@ def refine_quad(gray, quad, passes=2):
                 return None
             d = (b - a) / side
             n = np.array([d[1], -d[0]])                  # normale vers l'extérieur (coins en sens horaire)
-            half = float(np.clip(0.09 * side, 1.5, 3.0))  # rester dans la bordure blanche
+            half = float(np.clip(0.09 * side, 1.5, widest))  # rester dans la bordure blanche
             u = np.linspace(0.12, 0.88, max(8, int(side)))[:, None, None] * (b - a)
             v = np.arange(-half, half + 1e-6, 0.25)
             pts = (a + u + v[None, :, None] * n).astype(np.float32)
@@ -63,10 +66,25 @@ def refine_quad(gray, quad, passes=2):
                 return None
             new.append(p + d * np.linalg.solve(M, r - p)[0])
         new = np.array(new)
-        if np.linalg.norm(new - q, axis=1).max() > 4:
+        if np.linalg.norm(new - q, axis=1).max() > 4 * widest / 3:
             return None
         q = new
     return q
+
+
+def alike(gray, quad, i):
+    """Ressemblance entre l'image et le marqueur i à cet endroit : corrélation, de -1 à 1."""
+    n = 24
+    if i not in PATTERN:
+        PATTERN[i] = cv2.GaussianBlur(cv2.resize(cv2.aruco.generateImageMarker(DICT, i, 240), (n, n), interpolation=cv2.INTER_AREA), (0, 0), 1.5)
+    H = cv2.getPerspectiveTransform(np.float32([[0, 0], [n, 0], [n, n], [0, n]]) - 0.5, np.float32(quad))
+    seen = cv2.warpPerspective(gray, H, (n, n), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
+    return np.corrcoef(seen.ravel(), PATTERN[i].ravel())[0, 1] if np.ptp(seen) else 0.0
+
+
+def off_camera(pose):
+    """Degrés entre le canon et la direction de la caméra."""
+    return np.degrees(np.arccos(np.clip(-pose.R[:, 2] @ pose.t / np.linalg.norm(pose.t), -1, 1)))
 
 
 class MarkerTracker:
@@ -104,6 +122,8 @@ class MarkerTracker:
         if len(found) < len(self.tags):
             full = self._detect(gray, (0, 0, w, h))
             found = full if len(full) > len(found) else found
+        if len(found) == 1 < len(self.tags):
+            found = self._complete(gray, found)
         self.found = found
         if not found:
             self._roi = self._last = None
@@ -114,6 +134,28 @@ class MarkerTracker:
         except (cv2.error, np.linalg.LinAlgError):  # géométrie dégénérée
             self._last = None
         return self._last
+
+    def _complete(self, gray, found):
+        """Un marqueur lu, l'autre trop flou en plein mouvement : le premier dit où il est, on ajuste ses bords."""
+        (i, img), = found.items()
+        best, least = found, BLURRED_PX
+        for pose in self._two(i, img):
+            if off_camera(pose) > TOWARDS:
+                continue
+            for k in self.tags.keys() - {i}:
+                q = refine_quad(gray, self.camera.project(pose.apply(self.tags[k])), 4, 6.0)
+                if q is None or alike(gray, q, k) < ALIKE:
+                    continue
+                both = {i: img, k: q}
+                err = self._solve(both, np.concatenate(list(both.values())))[1]
+                if err < least:
+                    best, least = both, err
+        return best
+
+    def _two(self, i, img):
+        """Les deux poses de l'arme que permet un seul marqueur."""
+        _, rv, tv, _ = cv2.solvePnPGeneric(self.tags[i], img, self.camera.K, self.camera.dist, flags=cv2.SOLVEPNP_IPPE)
+        return [Pose.from_rvec(r, t.ravel()) for r, t in zip(rv, tv) if t[2, 0] > 0]
 
     def locate(self, found):
         """Pose de l'arme d'après les coins lus, {identifiant: 4 points}. Affine au passage la forme de la planche."""
@@ -173,19 +215,23 @@ class MarkerTracker:
             starts.append((self._last.rvec, self._last.t))
         if len(obj) == 4:
             # Un seul marqueur : deux solutions possibles, départagées par la pose précédente.
-            _, rv, tv, _ = cv2.solvePnPGeneric(obj, img, K, D, flags=cv2.SOLVEPNP_IPPE)
+            two = self._two(next(iter(found)), img)
             if not starts:
-                return None, np.inf  # ambigu : on attend de voir les deux marqueurs
+                off = [off_camera(p) for p in two]
+                two = [p for p, a in zip(two, off) if a < TOWARDS]
+                if len(two) != 1 or max(off) < AWAY:
+                    return None, np.inf  # ambigu : on attend de voir les deux marqueurs
+            starts += [(p.rvec, p.t) for p in two]
         else:
             _, rv, tv, _ = cv2.solvePnPGeneric(obj, img, K, D, flags=cv2.SOLVEPNP_SQPNP)
-        starts += [(r.ravel(), t.ravel()) for r, t in zip(rv, tv)]
+            starts += [(r.ravel(), t.ravel()) for r, t in zip(rv, tv)]
         best, cost = (None, np.inf), np.inf
         for r, t in starts:
             r, t = cv2.solvePnPRefineLM(obj, img, K, D, np.array(r, float).reshape(3, 1),
                                         np.array(t, float).reshape(3, 1))
             err = np.sqrt(np.mean(np.sum((cv2.projectPoints(obj, r, t, K, D)[0].reshape(-1, 2) - img) ** 2, 1)))
             jump = 0.0
-            if len(obj) == 4:
+            if len(obj) == 4 and self._last is not None:
                 jump = np.linalg.norm(Pose.from_rvec(r, t).R - self._last.R)
             if t[2, 0] > 0 and err + jump < cost:
                 best, cost = (Pose.from_rvec(r, t), err), err + jump

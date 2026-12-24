@@ -72,7 +72,9 @@ indique les séances faites avec le laser.
 ## Calibration
 
 Mettez-vous à votre place de tir, au calme. Cinq tirs à sec apprennent le son de l'arme, puis neuf tirs sur cibles règlent la visée
-et complètent l'apprentissage du son. L'écran indique si la caméra voit l'arme et pourquoi un bruit est écarté. Un tir ne compte que si
+et complètent l'apprentissage du son. Six autres se tirent penché, trois à gauche et trois à droite, comme derrière un abri : l'arme s'incline
+et se décale, ce que des tirs droits ne règlent pas (en simulation, 15 à 20 mm d'erreur penché à gauche sans eux, 4 mm avec). Un tir est
+refusé si l'arme ne s'est pas décalée d'au moins 15 cm. L'écran indique si la caméra voit l'arme et pourquoi un bruit est écarté. Un tir ne compte que si
 la caméra voit l'arme : vous pouvez la prendre en main sans rien fausser.
 
 - Le programme prend le micro de l'ordinateur, même si un casque sans fil est connecté : loin de l'arme, son micro étouffe le
@@ -230,7 +232,7 @@ tirent et se recachent ; après cinq sorties, ils renoncent.
 
 - La règle est la même pour les deux camps : si vous voyez l'adversaire, il vous voit. À couvert, ses balles frappent votre pilier ;
   à découvert depuis plus de 0,3 s, elles vous touchent. Une bande rouge au bord de l'écran signale que vous dépassez.
-- Il faut se décaler d'environ 20 à 45 cm selon le pilier où il se cache et le côté choisi.
+- Les adversaires sont à 6, 7 ou 9 m. Il faut se décaler d'environ 25 à 50 cm selon le pilier où il se cache et le côté choisi.
 - Vos balles s'arrêtent aussi dans votre abri si vous ne dépassez pas assez : le bilan compte ces tirs à part.
 - Entre deux adversaires l'écran reste noir jusqu'à ce que vous soyez droit et immobile : votre position de repos est reprise à ce moment.
 - La caméra doit voir la tête et les deux épaules, même penché. Si elle ne les voit pas, ou sans suivi, les flèches gauche et droite

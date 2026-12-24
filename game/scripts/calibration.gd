@@ -1,8 +1,12 @@
 extends ScreenBase
-## 1. apprentissage du son du tir ; 2. neuf cibles à viser et tirer.
+## 1. apprentissage du son du tir ; 2. neuf cibles à viser et tirer ; 3. six autres, penché : l'arme s'incline et se décale, ce que
+## des tirs droits ne permettent pas de régler.
 
 const GRID := [Vector2(.5, .5), Vector2(.12, .14), Vector2(.88, .14), Vector2(.88, .86), Vector2(.12, .86),
-	Vector2(.5, .14), Vector2(.88, .5), Vector2(.5, .86), Vector2(.12, .5)]
+	Vector2(.5, .14), Vector2(.88, .5), Vector2(.5, .86), Vector2(.12, .5),
+	Vector2(.5, .5), Vector2(.88, .14), Vector2(.12, .86), Vector2(.5, .5), Vector2(.12, .14), Vector2(.88, .86)]
+const UPRIGHT := 9            # premières cibles, tirées droit ; puis LEANT à gauche et autant à droite
+const LEANT := 3
 const POOR := 4.0             # cm, erreur au-delà de laquelle un tir au moins a été mal visé
 var step := "son"
 var learned := 0
@@ -23,8 +27,12 @@ func _process(d: float) -> void:
 		started = true
 		Tracker.send({"cmd": "learn"})
 
+## De quel côté se pencher : -1 à gauche, 1 à droite, 0 droit.
+func _side() -> int:
+	return 0 if index < UPRIGHT else (-1 if index < UPRIGHT + LEANT else 1)
+
 func _next_target() -> void:
-	Tracker.send({"cmd": "calib_target", "x": GRID[index].x, "y": GRID[index].y})
+	Tracker.send({"cmd": "calib_target", "x": GRID[index].x, "y": GRID[index].y, "side": _side()})
 
 func _on_message(m: Dictionary) -> void:
 	match m.get("type", ""):
@@ -42,7 +50,8 @@ func _on_message(m: Dictionary) -> void:
 			if step != "cibles":
 				return
 			if not m.valid:
-				warning = "Arme non vue au moment du tir : recommencez cette cible"
+				warning = "Penchez-vous davantage, puis recommencez cette cible" if m.get("straight", false) \
+						else "Arme non vue au moment du tir : recommencez cette cible"
 				return
 			warning = ""
 			index += 1
@@ -69,6 +78,10 @@ func _draw() -> void:
 			_weapon()
 			_microphone()
 		"cibles":
+			var side := _side()
+			if side:
+				centered("Penchez-vous à %s, comme derrière un abri" % ("gauche" if side < 0 else "droite"), size.y * .26, 44, ACCENT)
+				_arrow(side)
 			centered("Visez le centre de la cible et tirez  (%d / %d)" % [index + 1, GRID.size()], size.y * .32, 32, MUTED)
 			var c := to_px(GRID[index])
 			for r in [60, 38, 16]:
@@ -95,6 +108,11 @@ func _draw() -> void:
 			else:
 				centered("Pas assez de tirs valides, recommencez", size.y * .45, 44, BAD)
 			centered("Échap : menu", size.y * .7, 28, MUTED)
+
+func _arrow(side: int) -> void:
+	var tip := Vector2(size.x * (.5 + .34 * side), size.y * .245)
+	draw_line(tip - Vector2(110 * side, 0), tip, ACCENT, 8, true)
+	draw_polyline(PackedVector2Array([tip + Vector2(-30 * side, -30), tip, tip + Vector2(-30 * side, 30)]), ACCENT, 8, true)
 
 ## Sans l'arme à l'image, aucun tir ne compte.
 func _weapon() -> void:

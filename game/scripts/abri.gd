@@ -7,9 +7,10 @@ const COUNT := 8           # adversaires
 const HALF := .3           # m, demi-largeur de l'abri
 const FRONT := 1.0         # m, de vous à l'abri
 const THICK := .45
-const POSTS := [[-1.65, 9.0], [0.0, 12.5], [1.65, 9.0], [-1.35, 6.5], [1.35, 6.5]]      # piliers adverses : m de côté, m devant
+## Piliers adverses : m de côté, m devant, m du bord caché à découvert. Assez près pour qu'un torse dépasse 1 cm sur un petit écran,
+## et vus des deux côtés de l'abri sans se pencher de plus de 55 cm.
+const POSTS := [[-1.65, 6.5, 1.1], [0.0, 8.5, .8], [1.65, 6.5, 1.1], [-1.35, 5.0, 1.0], [1.35, 5.0, 1.0]]
 const POST := .9           # m, leur largeur
-const STEP := .8           # m, du bord caché du pilier à découvert
 const CAUGHT := .3         # s à découvert avant qu'une balle puisse vous atteindre
 const SALVO := 5           # sorties d'un adversaire, puis il renonce
 const BACK_TIME := 1.6     # s d'écran noir au moins, le temps de revenir droit
@@ -108,7 +109,7 @@ func _send() -> void:
 func _cover(i: int) -> Dictionary:
 	var at := Vector3(POSTS[i][0], 0, -POSTS[i][1] - .85)
 	var side := -signf(at.x) if at.x != 0.0 else (1.0 if rng.randf() < .5 else -1.0)
-	return {"hide": at, "show": at + Vector3(side * STEP, 0, 0)}
+	return {"hide": at, "show": at + Vector3(side * POSTS[i][2], 0, 0)}
 
 func _peek(m: Dictionary) -> void:
 	var p: Acteur = m.who

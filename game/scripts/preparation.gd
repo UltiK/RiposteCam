@@ -180,7 +180,10 @@ func _draw() -> void:
 			if best > 0.0:
 				text("Meilleur facteur : " + num(best), Vector2(700, 962), 36, GOOD)
 		"abri":
-			pass
+			var st: Dictionary = Tracker.status
+			if st.get("calibrated", []) and not st.get("leant", true):
+				text("Refaites la calibration : elle comprend maintenant des tirs penchés, sans lesquels la visée est décalée ici.",
+						Vector2(120, 205), 28, BAD)
 		_:
 			text("Lieu", Vector2(120, 250), 34, MUTED)
 	if levels:

@@ -134,6 +134,7 @@ def run(cfg, path, photo=True, body=True, godot=None):
                 send({"type": "status", "mode": cfg.mode, "seen": eng.seen, "mic": eng.mic if mic else "", "speaker": speaker,
                       "wireless": bool(trigger.WIRELESS.search(eng.mic)), "sound_lost": mic.lost if mic else 0,
                       "learned": bool(eng.click.shape), "calibrated": list(cfg.calibrations),
+                      "leant": any(c.get("leant") for c in cfg.calibrations.values()),
                       "fps": round(n / (now - t_status)), "compute_ms": round(1000 * sum(spent) / max(len(spent), 1), 1),
                       "body": {k: [round(c, 3) for c in v] for k, v in bt.points.items()} if bt else {}})
                 n, t_status, spent = 0, now, []
