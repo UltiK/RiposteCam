@@ -277,7 +277,7 @@ La réaction dépend de l'endroit touché, dans tous les exercices en 3D :
   (avec les passants de la ruelle ou de la gare après 3 s : `foule=1:3`)
 - Planche d'images d'un geste ou d'une chute : `godot --path game res://essais/planche.tscn -- sortie.png male_adult_05:arme:0:.6:.2:thorax@.9:0`
 - Stand sans caméra : `python tools/fake_tracker.py`
-- Latence écran + caméra : `python tools/measure_latency.py --camera 0 --fps 60`
+- Latence écran + caméra : `.venv/bin/python tools/measure_latency.py --camera 0 --fps 60` (l'écran montre ce que voit la caméra, puis Espace)
 - Mode photo, dans `tools/photo_mode/` : `prepare.py`, `backgrounds.py` et `real_guns.py` (vraies photos Open Images),
   `render.js`, `train.py`, puis `evaluate.py`, `false_alarms.py` et `recall.py` pour les mesures. Demande les photos
   `droite.jpg`, `gauche.jpg` et `face.jpg` dans `data/photos/`, non versionnées.
