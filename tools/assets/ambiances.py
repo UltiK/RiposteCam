@@ -16,7 +16,6 @@ from sons import OUT, PLACES, RATE, load, response, save
 
 LOOP = 72                  # s
 LOOP_LEVEL = -26.0         # sonie des boucles (LUFS) : douce, une vingtaine de dB sous la crête d'un tir
-SHARP = 1500               # Hz : au-dessus, le micro reconnaît le déclic de l'arme
 
 # Boucles : (source, début, fin, niveau en dB, coupe-bas, coupe-haut).
 LOOPS = {
@@ -96,15 +95,13 @@ def filtered(x, lo, hi):
     return sosfiltfilt(butter(2, min(hi, 22000), "low", fs=RATE, output="sos"), y, axis=0)
 
 
-def soften(x, over):
-    """Rabote les attaques aiguës qui dépassent de `over` dB le niveau aigu des 150 ms voisines : le micro les prendrait pour l'arme."""
-    top = sosfiltfilt(butter(3, SHARP * .7, "high", fs=RATE, output="sos"), x, axis=0)
-    e = top ** 2 if top.ndim == 1 else (top ** 2).sum(1)
-    around = lambda v, n: np.maximum(uniform_filter1d(v, n), 1e-12)
-    fast = np.sqrt(around(e, 96))
-    slow = np.sqrt(around(np.minimum(e, 4 * around(e, 14400)), 7200))
-    g = np.minimum(1, 10 ** (over / 20) * slow / fast)
-    g = uniform_filter1d(-maximum_filter1d(-g, 192), 96)
+def soften(x, slope=2.5):
+    """Arrondit les attaques aiguës, que le micro prendrait pour l'arme : au-dessus de 1 kHz, le niveau monte de `slope` dB par ms au plus."""
+    top = sosfiltfilt(butter(3, 1000, "high", fs=RATE, output="sos"), x, axis=0)
+    e = top ** 2 if x.ndim == 1 else (top ** 2).sum(1)
+    level = 10 * np.log10(np.maximum(maximum_filter1d(uniform_filter1d(e, 96), 144), 1e-7))
+    ramp = np.arange(len(x)) * slope / 48
+    g = 10 ** ((np.minimum.accumulate(level - ramp) + ramp - level) / 20)
     return x - top * (1 - (g if x.ndim == 1 else g[:, None]))
 
 
@@ -135,7 +132,7 @@ def loop(src, layers):
         x = close(stretch(x, n + k), n, 4)
         mix += x * 10 ** ((db - loudness(x)) / 20)
     three = np.concatenate((mix[-RATE:], mix, mix[:RATE]))      # la retouche des attaques ne doit pas marquer la couture
-    mix = soften(three, 5)[RATE:-RATE]
+    mix = soften(three)[RATE:-RATE]
     return mix * 10 ** ((LOOP_LEVEL - loudness(mix)) / 20)
 
 
@@ -161,7 +158,7 @@ def echo(x, wet, place, rng):
 
 def spot(src, cut, rng):
     *cut, wet, place = cut
-    x = soften(echo(excerpt(src, *cut), wet, place, rng), 8)
+    x = soften(echo(excerpt(src, *cut), wet, place, rng))
     return x * min(10 ** ((SPOT_LEVEL - loudness(x, .4)) / 20), .7 / np.abs(x).max())
 
 
@@ -260,6 +257,7 @@ def main(src, library, only):
             continue
         x = make()
         if not name.startswith(("ambiance_", "ponctuel_")):
+            x = soften(x)
             x = x * EVENT_PEAK / np.abs(x).max()
         save(x, OUT / f"{name}.ogg", 4 if name.startswith("musique") else 2 if name.startswith("ambiance_") else 3)
         print(f"{name:24s} {len(x) / RATE:6.2f} s  sonie {loudness(x):6.1f}  passage fort {loudness(x, min(.4, len(x) / RATE)):6.1f}  "
@@ -267,7 +265,7 @@ def main(src, library, only):
 
 
 def spot_level(x):
-    x = soften(x, 8)
+    x = soften(x)
     return x * min(10 ** ((SPOT_LEVEL - loudness(x, .4)) / 20), .7 / np.abs(x).max())
 
 
