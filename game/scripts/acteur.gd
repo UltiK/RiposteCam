@@ -7,6 +7,7 @@ const TURN := 5.0          # rad/s
 const FADE := .4           # s, le temps que les mains et le buste reviennent à l'attitude de marche
 var nimble := false        # pas vifs et précis : il sort d'un abri ou y retourne
 var busy := false          # tenu par un événement : il ne vit plus sa vie de passant
+var steady := false        # rien ne l'effraie : il est du métier
 var until := INF           # instant où il repartira s'il attend
 var facing := Vector3.INF  # point vers lequel il se tourne une fois arrivé
 var foe: Acteur            # celui à qui il s'en prend ; nul : le tireur
@@ -21,6 +22,7 @@ var _then_look := 0.0
 func _appear(at: Vector3, heading: float, clip: String, rng: RandomNumberGenerator) -> void:
 	super(at, heading, clip, rng)
 	busy = false
+	steady = false
 	nimble = false
 	until = INF
 	facing = Vector3.INF
@@ -36,11 +38,13 @@ func leave() -> void:
 func settled() -> bool:
 	return _route.is_empty()
 
-## Garde à la main, le long du corps, ce qu'il tient déjà.
+## Garde à la main, le long du corps, ce qu'il tient déjà ; une arme longue, en travers du ventre.
 func carry(what: String) -> void:
 	item = what
 	held[what].visible = true
 	gestes.hands = {"R": {"w": 0.0, "grip": 1.0, "curl": 1.0, "index": .4}, "L": {}}
+	if what == "arme" and long():
+		gestes.hands = {"R": _grip("R", _slung("R")), "L": _grip("L", _slung("L"))}
 
 ## Se tourne vers le tireur, ou vers « who », et fait son geste après « delay » secondes.
 func act(what: String, hesitate := false, delay := 0.0, who: Acteur = null) -> void:
@@ -58,6 +62,8 @@ func act(what: String, hesitate := false, delay := 0.0, who: Acteur = null) -> v
 	_pivots = false
 	_freed = INF
 	velocity = 0.0
+	if drawn and what == "arme" and long():
+		_blend()
 	if _clip not in IDLES and _clip not in GAITS:
 		_play(IDLES[0], .4)
 
@@ -65,6 +71,30 @@ func act(what: String, hesitate := false, delay := 0.0, who: Acteur = null) -> v
 func act_from_now_on(at: float) -> void:
 	act_at = INF
 	_act_from = at
+
+## Terré jusque-là, il se redresse et sort une arme.
+func spring() -> void:
+	act("arme")
+	_blend()
+
+## Arme en main, canon vers le sol, tourné vers « to » : il surveille sans menacer personne.
+func guard(to: Vector3) -> void:
+	act("arme")
+	act_from_now_on(INF)
+	facing = to
+	_blend()
+	stance = _watch_over
+
+func _watch_over(p: Personnage) -> void:
+	var g := p.gestes
+	g.bend = Vector3(.10, 0, 0)
+	g.drop = .03 * _k
+	g.look = Vector3(2.4 * sin(Tracker.now() * 1.3), 1.5, 3)
+	g.look_w = .8
+	g.hands.R = {"w": 1.0, "pos": Vector3(-.05, 1.13, .33) * _k, "f": Vector3(.05, -.72, .7).normalized(), "k": Vector3(.05, .7, .72).normalized(),
+		"elbow": Vector3(-.42, .98, .0) * _k, "curl": 1.0, "index": .1}
+	g.hands.L = {"w": 1.0, "pos": Vector3(.035, 1.10, .32) * _k, "f": Vector3(-.42, -.66, .7).normalized(), "k": Vector3(.1, .7, .72).normalized(),
+		"elbow": Vector3(.42, .98, .0) * _k, "curl": .85, "index": .85}
 
 ## Cesse son geste et s'en va par ce chemin ; then : attitude à l'arrivée, vide s'il quitte la scène.
 func go(path: Array[Vector3], then := "", gait := "walk_neutral_01", factor := 1.0) -> void:
@@ -152,6 +182,8 @@ func scare(at: float, path: Array[Vector3]) -> void:
 func _process(delta: float) -> void:
 	if stance.is_valid():
 		eye = you
+		if facing != Vector3.INF and not down():
+			rotation.y += clampf(angle_difference(rotation.y, atan2(facing.x - position.x, facing.z - position.z)) * 4.0, -3.0, 3.0) * delta
 	elif acting and not down():
 		_face(delta)
 	elif facing != Vector3.INF and settled() and fear_at == INF and not down():

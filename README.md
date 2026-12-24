@@ -37,13 +37,13 @@ Lancez ensuite le suivi (`ripostecam jouer`, une fois `.venv` activé), puis le 
 /Applications/Godot.app/Contents/MacOS/Godot --path game
 ```
 
-Le menu a quatre onglets :
+L'accueil a trois lignes, à choisir à la souris ou au clavier (flèches, Entrée). Échap ramène à l'accueil :
 
-- **Entraînement** : les huit exercices.
-- **Calibration** : l'état de la caméra, du micro et du suivi, la calibration et le débogage du suivi. Une pastille rouge sur l'onglet signale
+- **S'entraîner** : la liste des huit exercices, avec une image et une description de chacun.
+- **Calibration** : l'état de la caméra, du micro et du suivi, la calibration et le débogage du suivi. Une pastille rouge sur l'accueil signale
   un problème.
-- **Périphériques** : la caméra, le micro et la sortie son, voir plus bas.
-- **Paramètres** : renseignez d'abord la largeur visible de l'écran et votre distance, puis faites la calibration.
+- **Paramètres** : périphériques (caméra, micro et sortie son, voir plus bas), écran et place de tir, suivi, son, exercices. Renseignez d'abord la
+  largeur visible de l'écran et votre distance, puis faites la calibration.
 
 Sans suivi lancé, la souris remplace l'arme.
 
@@ -79,15 +79,15 @@ refusé si l'arme ne s'est pas décalée d'au moins 15 cm. L'écran indique si l
 la caméra voit l'arme : vous pouvez la prendre en main sans rien fausser.
 
 - Le programme prend le micro de l'ordinateur, même si un casque sans fil est connecté : loin de l'arme, son micro étouffe le
-  claquement et le transmet en retard. Pour en choisir un autre, ouvrez l'onglet Périphériques.
+  claquement et le transmet en retard. Pour en choisir un autre : Paramètres, Périphériques.
 - Chaque micro garde son propre apprentissage.
 - Des tirs ne passent pas : mettez « Sensibilité du micro », dans Paramètres, sur Haute. Des bruits passent pour des tirs : sur Basse.
-- « Débogage du suivi », dans l'onglet Calibration, montre chaque tir reconnu et chaque bruit écarté, avec la raison.
+- « Débogage du suivi », dans Calibration, montre chaque tir reconnu et chaque bruit écarté, avec la raison.
 - Le son de la dernière calibration reste sur l'ordinateur, dans `data/calibration/son.wav`.
 
 ## Périphériques
 
-L'onglet Périphériques montre ce que voit la caméra et liste les appareils branchés ; la liste se met à jour seule toutes les 3 s. Un changement
+Dans Paramètres, la page Périphériques montre ce que voit la caméra et liste les appareils branchés ; la liste se met à jour seule toutes les 3 s. Un changement
 prend effet aussitôt, sans relancer, et le choix est gardé. Un appareil absent au lancement est remplacé par un autre. Une caméra débranchée en
 jouant reprend à son retour, ou choisissez-en une autre ; un micro débranché est à choisir de nouveau.
 
@@ -100,7 +100,7 @@ jouant reprend à son retour, ou choisissez-en une autre ; un micro débranché 
 
 ## Débogage
 
-- **Débogage du suivi**, dans l'onglet Calibration : l'image de la caméra avec les marqueurs lus (vert), le canon (rouge) et le corps (bleu) ;
+- **Débogage du suivi**, dans Calibration : l'image de la caméra avec les marqueurs lus (vert), le canon (rouge) et le corps (bleu) ;
   pour l'arme, le point visé, la distance, la place et l'inclinaison ; pour le tireur, s'il est droit, penché ou accroupi, de combien, et l'inclinaison des
   épaules. Tenez-vous droit une seconde pour fixer le zéro ; Espace le reprend et efface les tirs.
 - **Touche B**, pendant un exercice : les mêmes mesures dans une petite fenêtre. Dans Abri, c'est la mesure dont se sert l'exercice.
@@ -274,24 +274,40 @@ tirent et se recachent ; après cinq sorties, ils renoncent.
 ## Hall
 
 Un hall d'aéroport, en plein jour, où des tirs viennent d'éclater. Des gens sont terrés, d'autres accourent de la gauche, de la droite et
-du fond, puis se cachent ou traversent. Huit situations, l'une après l'autre. L'écran de préparation propose « Panique », « Prise
-d'otage » ou « Les deux ».
+du fond, puis se cachent ou traversent. Les situations s'enchaînent. L'écran de préparation propose « Panique », « Prise d'otage » ou
+« Les deux », et trois niveaux :
 
-**Panique** : dans cinq situations sur huit, un agresseur est parmi les gens.
+| Niveau | Situations | Ce qui change |
+|---|---|---|
+| Découverte | 8 | Gestes lents, signes répétés, paroles écrites à l'écran |
+| Entraînement | 8 | Plus de monde ; deux agresseurs, agresseur qui se rend, policier en civil |
+| Réel | 10 | Tirs rapides, un seul signe, au dernier moment ; fusil d'assaut, complice caché parmi les gens terrés |
 
-- L'agresseur entre l'arme à la main, ou la sort une fois arrêté. Il vise quelqu'un d'autre ou vous, tire quatre fois, puis s'enfuit.
+**Panique** : dans la plupart des situations, un agresseur est parmi les gens.
+
+- L'agresseur entre l'arme à la main, ou la sort une fois arrêté. Il vise quelqu'un d'autre ou vous, tire, puis s'enfuit.
+- Pistolet, fusil à pompe (trois tirs, espacés du temps de pomper) ou fusil d'assaut (tirs rapprochés).
 - Dans les autres situations, personne n'est armé : un téléphone, des mains qui se lèvent, ou seulement des gens qui fuient.
+- Un policier en civil, arme en main, crie « Police ! » et porte un brassard rouge : ne tirez pas.
 - Toucher un civil est une faute grave, même si l'agresseur est arrêté. Un civil peut passer devant lui à tout moment.
 
-**Prise d'otage** : un agresseur armé se cache derrière quelqu'un, entre 4 et 6 m. Rien ne dit comment la situation finira.
+**Prise d'otage** : un agresseur armé se cache derrière quelqu'un, entre 4 et 6 m. Ses gestes et sa voix disent ce qu'il va faire :
+
+| Ce que vous voyez | Ce que vous entendez | Ce qui vient |
+|---|---|---|
+| Il secoue l'otage, baisse le menton, tourne son canon vers vous | Des menaces : « Je vais tirer », puis « Vous l'aurez voulu » | Il tire |
+| Il baisse la tête, l'arme quitte l'otage et descend | Voix tremblante : « Attendez, tirez pas », puis « Je voulais pas ça » | Il se rend |
+| L'otage se débat | « Lâchez-moi ! », « Tiens-toi tranquille ! » | L'otage lui échappe, l'agresseur est à découvert |
 
 - Il guette toujours du côté où il tient l'arme, pendant 1 à 2 s, parfois à moitié, se recache, et recule de temps en temps avec son otage.
-- S'il n'est pas arrêté, il finit par vous viser et tirer, ou l'otage lui échappe et il se retrouve à découvert, l'arme en main.
-- Il peut aussi lâcher son arme et lever les mains : tirer sur lui plus de 0,6 s après est une faute grave.
+- **Fusil à pompe** : un complice entre et vous vise. C'est la menace directe : arrêtez-le d'abord, le preneur d'otage ensuite. Le verdict et le
+  bilan disent si l'ordre était le bon.
+- S'il lâche son arme et lève les mains, tirer sur lui plus de 0,6 s après est une faute grave.
 - Une balle qui croise la silhouette de l'otage est pour l'otage. Si vous tirez sans arrêter l'agresseur, il riposte aussitôt.
 - Le bilan donne le temps mis à tirer depuis qu'il s'est découvert, et à combien de centimètres de l'otage vos balles sont passées.
 
-Entre deux situations, l'écran noir dit ce qu'il en était ; le bilan les reprend toutes.
+Le volume des voix suit celui de l'ambiance ; à zéro, les paroles s'écrivent à l'écran. Entre deux situations, l'écran noir dit ce qu'il en
+était ; le bilan les reprend toutes.
 
 ## Jouer sur une télé
 
@@ -330,11 +346,12 @@ La réaction dépend de l'endroit touché, dans tous les exercices en 3D :
   besoin de `zones` (chaque endroit du corps tour à tour), d'un lieu (`parking`) et d'un niveau (`decouverte` ; `reel` par défaut)
 - Partie entière du mode immersif ou de Survie jouée en accéléré (10 à 40 s), avec vérification du déroulement :
   `godot --path game res://essais/scenes.tscn -- immersion ruelle reel` (`spectateur` : il ne tire jamais) ou `-- survie vagues=3` ou
-  `-- abri` ou `-- hall otage`
+  `-- abri` ou `-- hall otage reel`
 - Tir chronométré, chaque règle vérifiée en 10 s : `godot --path game res://essais/chrono.tscn` (`IMAGES=dossier` devant la commande pour
   garder une image de chaque étape) ; avec la barricade : `res://essais/barricade.tscn -- 7`, en 40 s (7 : distance de la cible)
 - Capture d'un écran : `godot --path game -- --ecran=preparation --exercice=assaut --niveau=reel --capture=sortie.png:3` ; pour un bilan,
-  `--ecran=debrief --seance=fichier.json` ; pour un onglet du menu, `--ecran=menu --onglet=parametres`
+  `--ecran=debrief --seance=fichier.json` ; pour une page du menu, `--ecran=menu --onglet=entrainement` (ou `calibration`, `peripheriques`, `ecran`,
+  `suivi`, `son`, `exercices`)
 - Vue d'un lieu avec des personnages : `godot --path game res://essais/lieu.tscn -- sortie.png parking torche=.6,.4 male_adult_05:arme:.5:6`
   (avec les passants de la ruelle ou de la gare après 3 s : `foule=1:3`)
 - Planche d'images d'un geste ou d'une chute : `godot --path game res://essais/planche.tscn -- sortie.png male_adult_05:arme:0:.6:.2:thorax@.9:0`

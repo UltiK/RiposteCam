@@ -4,6 +4,8 @@ extends Stand3D
 ## d'autres. Les modes décident de ce qui arrive : _direct à chaque image, _over quand une menace est réglée.
 
 const FOV := 32.0
+## D'autres que ceux de Stand3D et de Passants, pour les scènes continues.
+const MORE := ["male_adult_07", "male_adult_10", "male_adult_13", "male_adult_16", "male_adult_20", "female_adult_03", "female_adult_07"]
 const DEPTH := 20.0        # m, mur du fond du sous-sol
 const CROWD := {"sous_sol": [1, 2], "parking": [2, 3], "ruelle": [2, 3], "gare": [4, 5], "boite": [4, 6]}      # passants à la fois
 const WAITS := ["idle_neutral_01", "idle_waiting_01", "idle_waiting_02", "idle_look_around_01", Passant.TEXTING, Passant.CALLING]
@@ -37,9 +39,12 @@ var _veil_more := ""                     # ligne plus petite, au-dessous
 func _cast_size() -> int:
 	return 10
 
+func _players() -> Array:
+	return shuffled(PEOPLE + Passants.PEOPLE + MORE).slice(0, _cast_size())
+
 func _fill(_back: float) -> void:
 	ground = Terrain.new(_decor, _tan * _aspect())
-	for id in shuffled(PEOPLE + Passants.PEOPLE).slice(0, _cast_size()):
+	for id in _players():
 		var p := Acteur.new()
 		add_child(p)
 		p.you = _decor.eye
@@ -258,7 +263,7 @@ func _spread(delta: float) -> void:
 func alarm(danger: Vector3) -> void:
 	calm = false
 	for p in people:
-		if p.visible and not p.down() and _role(p).is_empty() and not p.stance.is_valid():
+		if p.visible and not p.down() and _role(p).is_empty() and not p.stance.is_valid() and not p.steady:
 			p.scare(Tracker.now() + rng.randf_range(.2, .8), _way_out(p, danger))
 
 ## Chemin de fuite ; vide pour ceux qui s'accroupiront.

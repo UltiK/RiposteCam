@@ -53,7 +53,7 @@ func _process(d: float) -> void:
 		_log("Arme retrouvée" if was_valid else "Arme perdue", GOOD if was_valid else BAD)
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), BG)
+	behind()
 	for i in range(1, 10):
 		var c := Color(1, 1, 1, .16 if i == 5 else .05)
 		draw_line(Vector2(size.x * i / 10, 0), Vector2(size.x * i / 10, size.y), c, 1)

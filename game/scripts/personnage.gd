@@ -16,8 +16,11 @@ const HISTORY := 0.4       # s de poses gardées : un tir est connu avec un lég
 const EFFECTIVE := ["tête", "thorax", "ventre", "bassin"]
 const COUNTS := {"tête": INF, "thorax": 1.0, "ventre": 0.5, "bassin": 0.5}      # part d'un impact efficace
 const DOWN := 0.45         # s, temps pour tomber à genoux
+const GUNS := ["pistolet", "pompe", "assaut"]      # les deux dernières se tiennent à deux mains, crosse à l'épaule
+const RACK := .55          # s, durée d'un coup de pompe
 const NEAR := 2.0          # m, il s'arrête ou tombe au plus près à cette distance du tireur
 
+var id := ""               # son dossier dans assets/personnages
 var skel: Skeleton3D
 var gestes := Gestes.new()
 var anim := AnimationPlayer.new()
@@ -34,6 +37,8 @@ var speed := 1.0
 var pace := 1.0            # allure de la course, 1 = vitesse réelle
 var hold := 0.0            # s, couteau montré avant de courir
 var held := {}             # objet -> Node3D
+var gun := "pistolet"      # ce qu'est son « arme », voir GUNS et equip
+var racked := -INF         # dernier coup de pompe
 var resist := 1            # impacts au thorax nécessaires pour l'arrêter
 var taken := 0.0
 var velocity := 0.0        # m/s vers le tireur
@@ -63,7 +68,8 @@ var _marks: Array = []     # traces : {rest, size, t}
 var _stains := ShaderMaterial.new()
 var _sex := "m"
 
-func setup(id: String, clips := IDLES + [RUN, JOG, LIMP, BACK]) -> void:
+func setup(who: String, clips := IDLES + [RUN, JOG, LIMP, BACK]) -> void:
+	id = who
 	_sex = id[0]
 	var dir := "res://assets/personnages/%s/" % id
 	var model: Node3D = load(dir + "modele.scn").instantiate()
@@ -90,6 +96,20 @@ func setup(id: String, clips := IDLES + [RUN, JOG, LIMP, BACK]) -> void:
 		o.visible = false
 		add_child(o)
 
+## Change l'arme qu'il porte.
+func equip(kind: String) -> void:
+	if kind == gun:
+		return
+	gun = kind
+	held.arme.queue_free()
+	held.arme = {"pistolet": Accessoires.pistol, "pompe": Accessoires.shotgun, "assaut": Accessoires.rifle}[kind].call()
+	held.arme.visible = false
+	add_child(held.arme)
+
+## Vrai pour une arme tenue à deux mains.
+func long() -> bool:
+	return gun != "pistolet"
+
 func _material(dir: String, kind: String) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	if kind == "opacity":
@@ -111,12 +131,15 @@ func _material(dir: String, kind: String) -> StandardMaterial3D:
 ## Remet le personnage debout, au repos, pour une nouvelle manche.
 func begin(what: String, hesitate: bool, rng: RandomNumberGenerator) -> void:
 	item = what
+	equip("pistolet")
+	racked = -INF
 	hesitates = hesitate
 	act_at = INF
 	stance = Callable()
 	_loosed = {}
 	yields = false
 	pressed = 0
+	_stains.set_shader_parameter("band", 0.0)
 	fall_at = INF
 	kneel_at = INF
 	quit_at = INF
@@ -189,11 +212,27 @@ func hurt(h: Dictionary, t: float) -> bool:
 		how = "arrêté"
 	return how != ""
 
+## Passe un brassard de police au bras « s », droit ou gauche.
+func badge(s: String) -> void:
+	var from := skel.get_bone_global_rest(skel.find_bone("Bip01 %s UpperArm" % s)).origin
+	var to := skel.get_bone_global_rest(skel.find_bone("Bip01 %s Forearm" % s)).origin
+	var along := (to - from).normalized()
+	var front := Vector3(-1 if s == "R" else 1, 0, 0)
+	_stains.set_shader_parameter("band_word", load("res://assets/personnages/brassard.png"))
+	_stains.set_shader_parameter("band_at", from.lerp(to, .52))
+	_stains.set_shader_parameter("band_along", along)
+	_stains.set_shader_parameter("band_front", (front - along * front.dot(along)).normalized())
+	_stains.set_shader_parameter("band", .055)
+
 ## Quitte la posture imposée.
 func loosen() -> void:
 	if stance.is_valid():
 		stance = Callable()
-		_loosed = {"t": Tracker.now(), "hands": gestes.hands.duplicate(true), "bend": gestes.bend, "nod": gestes.nod, "drop": gestes.drop}
+		_blend()
+
+## La posture suivante s'enchaînera à celle-ci.
+func _blend() -> void:
+	_loosed = {"t": Tracker.now(), "hands": gestes.hands.duplicate(true), "bend": gestes.bend, "nod": gestes.nod, "drop": gestes.drop}
 
 ## Il se rend : il lâche son arme et lève les mains.
 func surrender(t: float) -> void:
@@ -282,6 +321,10 @@ func _keys() -> Array:
 		t += pause
 		r.append([t] + hip)
 	match item:
+		"arme" when long():
+			for hand in [[r, _slung("R"), _shouldered("R")], [l, _slung("L"), _shouldered("L")]]:
+				hand[0].append([t + .10] + hand[1])
+				hand[0].append([t + .55] + hand[2])
 		"arme":
 			r.append([t + .24] + out)
 			r.append([t + .52, Vector3(-.03, 1.40, .39), Vector3(.05, .0, 1), Vector3(.05, 1, 0), Vector3(-.42, 1.05, .10), 1.0, .25])
@@ -298,6 +341,22 @@ func _keys() -> Array:
 			if hold >= 1.0:      # il le montre : levé près de l'épaule, lame à plat vers le tireur
 				r.append([t + .60, Vector3(-.42, 1.44, .18), Vector3(.75, .10, .65), Vector3(-.10, 1, .05), Vector3(-.56, 1.10, -.05), 1.0, 1.0])
 	return [r, l]
+
+## Mains sur une arme longue, au repos des coudes : en travers du ventre, canon vers le sol à sa gauche.
+func _slung(s: String) -> Array:
+	if s == "R":
+		return [Vector3(-.17, 1.09, .13), Vector3(.55, -.42, .72), Vector3(.25, .9, .34), Vector3(-.46, 1.12, -.20), 1.0, .2]
+	return [Vector3(.055, .93, .33), Vector3(-.10, -.45, .88), Vector3(.75, .55, .35), Vector3(.36, 1.02, .0), .8, .8]
+
+## Crosse à l'épaule, œil derrière le canon. Le canon passe un peu à côté du tireur : pile de face, il ne se verrait pas.
+func _shouldered(s: String) -> Array:
+	if s == "R":
+		return [Vector3(-.105, 1.425, .20), Vector3(.17, .0, 1), Vector3(.05, 1, 0), Vector3(-.42, 1.16, .04), 1.0, .25]
+	return [Vector3(.037, 1.395, .465), Vector3(-.45, .28, .85), Vector3(.75, .6, .2), Vector3(.24, 1.08, .26), .8, .8]
+
+## Une main de l'arme longue, sans délai ; voir _pose.
+func _grip(s: String, v: Array) -> Dictionary:
+	return {"w": 1.0, "pos": v[0] * _k, "f": v[1].normalized(), "k": v[2].normalized(), "elbow": v[3] * _k, "curl": v[4], "index": v[5]}
 
 ## Passe par toutes les clés sans s'y arrêter, sauf là où deux clés identiques marquent une attente.
 static func _through(keys: Array, i: int, c: int, u: float):
@@ -335,6 +394,10 @@ func _posture(t: float) -> void:
 	gestes.bend = Vector3(0.05, -0.24, 0.07) * grab
 	gestes.drop = 0.012 * grab
 	match item:
+		"arme" when long():      # de profil, épaule gauche en avant
+			gestes.bend += Vector3(0.16, -0.42, 0) * set_
+			gestes.nod = Vector3(0.02, 0.0, -0.12) * set_
+			gestes.drop += 0.05 * set_
 		"arme":
 			gestes.bend += Vector3(0.17, 0.05, 0) * set_
 			gestes.nod = Vector3(-0.08, 0, 0) * set_
@@ -369,6 +432,8 @@ func _process(delta: float) -> void:
 		var lead := _lead()
 		gestes.hands = {"R": _pose(keys[0], t), "L": _pose(keys[1], t, lead)}
 		_posture(t)
+		if gun == "pompe":
+			_work_pump(now)
 		gestes.look_w = smoothstep(0.0, 0.3, t)
 		gestes.look = to_local(eye)
 		if hesitates and t < lead:       # regard fuyant pendant l'hésitation
@@ -676,11 +741,30 @@ func _after_pose() -> void:
 	if not _marks.is_empty():
 		_show_marks()
 
+## Coup de pompe : la main gauche tire le garde-main puis le repousse, et le canon se relève un peu.
+func _work_pump(now: float) -> void:
+	var u := clampf((now - racked) / RACK, 0.0, 1.0)
+	var back := smoothstep(.15, .45, u) * (1.0 - smoothstep(.55, .85, u))
+	held.arme.get_node("Pompe").position.z = -Accessoires.PUMP * back
+	var lift := smoothstep(.0, .3, u) * (1.0 - smoothstep(.7, 1.0, u)) * .55 if gestes.hands.R.has("pos") else 0.0
+	if lift > 0.0:      # il bascule l'arme pour manœuvrer la pompe : on la voit alors de côté
+		var turn := Quaternion(Vector3(-.75, .65, 0).normalized(), lift)
+		var pivot: Vector3 = gestes.hands.R.pos
+		for h in gestes.hands.values():
+			h.f = turn * h.f
+			h.k = turn * h.k
+			h.pos = pivot + turn * (h.pos - pivot) - Vector3(0, .10, 0) * lift
+	if back > 0.0 and gestes.hands.L.has("pos"):
+		gestes.hands.L.pos.z -= Accessoires.PUMP * back
+		gestes.bend.x -= .05 * back
+
 ## Vrai dès que l'objet dépasse du corps, vu depuis l'œil. Calcul exact sur la silhouette, donc à ne pas faire à chaque image.
 func exposed(eye: Vector3) -> bool:
 	if not held.has(item) or not held[item].visible or _history.is_empty():
 		return false
 	var pts := [Vector3(0, .056, .12), Vector3(0, .056, .06), Vector3(0, .056, .0), Vector3(0, .065, -.045)]
+	if item == "arme" and long():
+		pts = [Vector3(0, .056, .54), Vector3(0, .056, .42), Vector3(0, .05, .25), Vector3(0, .05, .1)]
 	if item == "couteau":
 		pts = [Vector3(0, .09, 0), Vector3(0, .13, 0), Vector3(0, .17, 0), Vector3(0, .20, 0)]
 	if item == "telephone":
@@ -715,7 +799,7 @@ func chest() -> Vector3:
 	return skel.global_transform * gestes.at.Spine2.origin if gestes.at else position + Vector3(0, 1.2, 0)
 
 func muzzle() -> Vector3:
-	return held.arme.to_global(Vector3(0, .056, .15))
+	return held.arme.to_global(held.arme.get_meta("bouche"))
 
 # --- impact -----------------------------------------------------------------------
 

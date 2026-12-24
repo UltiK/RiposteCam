@@ -11,15 +11,19 @@ const LEAN := .32          # rad, buste penché quand il guette
 const ENDS := ["tire", "libre", "rend"]
 const OPENINGS := {"tire": [3, 4], "libre": [1, 2], "rend": [1, 3]}      # fois où il guette avant
 const WAIT := [1.4, 3.0]   # s, caché entre deux
-const LOOK := [1.3, 2.4]   # s, à découvert
-const SHY := .3            # part des fois où il ne sort que la moitié du visage
 const DRAG := .35          # part des fois où il recule entre deux, en entraînant l'otage
 
+signal hinted(last: bool)  # ses intentions commencent à se voir ; last : il va passer à l'acte
 signal opened              # il commence à guetter ou à viser
 signal aimed               # il vise le tireur et va tirer
 signal broke               # l'otage lui échappe
 signal gave_up             # il se rend
 
+var look := [1.3, 2.4]     # s, à découvert
+var shy := .3              # part des fois où il ne sort que la moitié du visage
+var clues := 2             # dernières fois où il se découvre en trahissant ses intentions
+var paused := false        # quelqu'un d'autre s'occupe du tireur : il attend, caché, pour en finir
+var mood := 0.0            # force des signes, de 0 à 1
 var foe: Acteur
 var captive: Acteur
 var end := "tire"
@@ -30,6 +34,8 @@ var aim := 0.0             # 0 arme contre la tempe, 1 pointée sur le tireur
 var peek_to := 0.0
 var aim_to := 0.0
 var _quick := 4.0          # vivacité, en parts par seconde
+var _mood_to := 0.0
+var _warned := false
 var _low := 0.0            # m, genoux fléchis pour rester caché
 var _left := 0             # fois où il guettera encore
 var _next := INF           # prochain changement
@@ -81,11 +87,14 @@ func step(t: float, nervous := false) -> void:
 	_then = t
 	peek = move_toward(peek, peek_to, _quick * delta)
 	aim = move_toward(aim, aim_to, 3.5 * delta)
+	mood = move_toward(mood, _mood_to, 1.6 * delta)
 	if not held():
 		return
 	if nervous and aim_to == 0.0:
 		end = "tire"
+		_mood_to = 0.0
 		_left = 0
+		_warned = true
 		peek_to = 0.0
 		_pull(0.0)
 		_next = t + .5
@@ -100,7 +109,7 @@ func step(t: float, nervous := false) -> void:
 	_place()
 
 func _advance(t: float) -> void:
-	if peek_to != 0.0:      # il se recache, et recule parfois
+	if peek_to != 0.0 and not _warned:      # il se recache, et recule parfois
 		peek_to = 0.0
 		_next = t + _rng.randf_range(WAIT[0], WAIT[1])
 		if _rng.randf() < DRAG:
@@ -109,10 +118,25 @@ func _advance(t: float) -> void:
 	_pull(0.0)
 	if _left > 0:
 		_left -= 1
+		if _left < clues:
+			_mood_to = 1.0
+			hinted.emit(false)
 		_quick = _rng.randf_range(3.0, 5.0)
-		peek_to = .72 if _rng.randf() < SHY else 1.0
-		_next = t + _rng.randf_range(LOOK[0], LOOK[1])
+		peek_to = .72 if _rng.randf() < shy else 1.0
+		_next = t + _rng.randf_range(look[0], look[1])
 		_show(t)
+		return
+	if paused:
+		_next = t + .8
+		return
+	if not _warned:      # un dernier signe, juste avant
+		_warned = true
+		_mood_to = 1.0
+		_next = t + (.7 if end == "tire" else 1.1)
+		if end != "tire":
+			peek_to = 1.0
+			_show(t)
+		hinted.emit(true)
 		return
 	_next = INF
 	match end:
@@ -122,7 +146,6 @@ func _advance(t: float) -> void:
 			_show(t)
 			aimed.emit()
 		"libre":
-			_show(t)
 			release()
 			foe.pressed = 0
 			foe.loosen()
@@ -162,13 +185,24 @@ func _place() -> void:
 ## Posture de l'agresseur, demandée par son corps à chaque image.
 func _hold(p: Personnage) -> void:
 	var out := smoothstep(0.0, 1.0, peek)      # l'arme descend alors sous la mâchoire, pour ne pas lui cacher la vue
-	var up := smoothstep(0.0, 1.0, aim)
+	var up := smoothstep(0.0, 1.0, maxf(aim, .55 * mood * out if end == "tire" else 0.0))      # avant de tirer, son canon se tourne déjà vers vous
 	var g := p.gestes
 	g.drop = _low / p.scale.y
 	g.bend = Vector3(.12, 0, LEAN * out)
 	g.nod = Vector3(0, 0, -.55 * LEAN * out)
 	g.look = p.to_local(p.eye)
 	g.look_w = 1.0
+	var t := Tracker.now()
+	match end:
+		"tire":      # menton baissé, regard fixe ; il secoue l'otage
+			g.nod.x += .16 * mood
+			g.bend += Vector3(.05, .05 * _jerk(t), 0) * mood
+		"rend":      # tête basse, il ne regarde presque plus le tireur
+			g.nod.x += .10 * mood
+			g.look = g.look.lerp(Vector3(-.9 + 1.1 * sin(t * 1.7), .55, 1.2), .85 * mood * smoothstep(-.3, .5, sin(t * 1.1)))
+		"libre":      # il surveille l'otage, qui se débat
+			g.look = g.look.lerp(p.to_local(captive.chest() + captive.global_basis.z * .5), .8 * mood * smoothstep(-.2, .4, sin(t * 2.3)))
+			g.bend.y += .10 * _jerk(t) * mood
 	var c := captive.gestes.at
 	if c.is_empty() or g.at.is_empty():
 		return
@@ -181,7 +215,14 @@ func _hold(p: Personnage) -> void:
 	var near := _put(p, head + r * (.27 - .03 * out) + b.z * (-.03 + .12 * out) + b.y * (.01 - .27 * out), (-r + b.z * (.12 - .3 * out) + b.y * .8 * out).normalized(), b.y, head + r * (.55 - .12 * out) - b.y * (.35 + .35 * out) - b.z * .10, 1.0, .5)
 	var from := head + r * .27 + b.z * .22 - b.y * .19
 	var far := _put(p, from, (p.eye - from).normalized(), b.y, from + r * .25 - b.y * .30 - b.z * .25, 1.0, .25)
+	if end == "rend" and mood > 0.0:      # le canon quitte la tempe et s'abaisse
+		var down := neck + r * .33 - b.y * .20 + b.z * .16
+		near = Personnage._between(near, _put(p, down, (-b.y + b.z * .55 + r * .1).normalized(), (b.z + b.y * .5).normalized(), down + r * .16 + b.y * .06 - b.z * .24, 1.0, .1), .9 * smoothstep(0.0, 1.0, mood))
 	g.hands.R = Personnage._between(near, far, up)
+
+## Secousses brusques, espacées, de -1 à 1.
+static func _jerk(t: float) -> float:
+	return sin(t * 11.0) * pow(maxf(sin(t * 2.6), 0.0), 3.0)
 
 ## L'otage : redressé contre l'autre, les deux mains sur l'avant-bras qui le tient.
 func _endure(p: Personnage) -> void:
@@ -189,6 +230,13 @@ func _endure(p: Personnage) -> void:
 	g.bend = Vector3(-.10, 0, 0)
 	g.nod = Vector3(-.12, 0, 0)
 	g.drop = .02
+	var t := Tracker.now()
+	if end == "libre":      # il se débat
+		g.bend += Vector3(.10 * sin(t * 5.1), .26 * sin(t * 6.7), .10 * sin(t * 4.3)) * mood
+		g.nod += Vector3(.10 * sin(t * 6.1), .22 * sin(t * 5.3), 0) * mood
+	elif end == "tire":
+		g.bend.y += .08 * _jerk(t - .03) * mood
+		g.nod += Vector3(-.04, 0, .14) * mood      # l'arme lui pousse la tête
 	var c := foe.gestes.at
 	if c.is_empty() or g.at.is_empty():
 		return

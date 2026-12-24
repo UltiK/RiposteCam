@@ -6,6 +6,7 @@
   (Still North Media), domaine public CC0 (`LICENCE-sons-CC0.txt`), depuis
   [ce miroir](https://github.com/buddingmonkey/FreeFirearmsSFXLibrary). Tirs réels de Walther PPQ 9 mm, deux micros
   superposés et tassés, un grave ajouté par calcul, puis la culasse du même pistolet ; l'écho de chaque lieu est ajouté par calcul.
+- **Fusils du hall** : même bibliothèque, tirs réels d'un Mossberg calibre 12 et d'un AK-47, et la pompe du Mossberg.
 - **Douilles** : freesound.org, CC0 : [Bouncing Shell Casings](https://freesound.org/s/318964/) de GryffDavid et
   [Bullet casings falling](https://freesound.org/s/834236/) de barryshamir.
 - **Ambiances, événements et musique** : enregistrements de freesound.org, tous CC0, retouchés et mélangés :
@@ -56,6 +57,11 @@
   tir du commerce.
 - **Voix des instructeurs** : voix de synthèse inventées d'après des descriptions, avec
   [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) (Apache 2.0). Personne n'est imité.
+- **Voix du hall** (agresseurs, otages, témoins, policiers) : même outil, voix inventées, personne n'est imité.
+- **Armes et brassard de police** : dessinés ici.
+- **Police des textes** : [Barlow](https://github.com/jpt/barlow), The Barlow Project Authors, licence SIL Open Font 1.1
+  (`polices/LICENCE-Barlow.txt`).
+- **Images du menu** : vues des exercices, faites avec le jeu.
 - **Parking, ruelle, gare et hall** : panoramas HDR de Greg Zaal, [Poly Haven](https://polyhaven.com), CC0 :
   [Parking Garage](https://polyhaven.com/a/parking_garage), [Cobblestone Street Night](https://polyhaven.com/a/cobblestone_street_night),
   [Hamburg Hbf](https://polyhaven.com/a/hamburg_hbf) et [Rostock-Laage Airport](https://polyhaven.com/a/rostock_laage_airport). Relief
@@ -63,4 +69,4 @@
 
 Les sons sont des WAV et des Ogg ordinaires (48 kHz, stéréo), réutilisables dans n'importe quel moteur.
 Pour refaire ces fichiers, dans `tools/assets/` : `build_assets.py` puis `bake_animations.gd` (personnages), `sons.py`, `ambiances.py`,
-`voix.py`, `objets.py`, `decors.py`, `stand_tir.py`, `barricade.py`.
+`voix.py`, `voix_hall.py`, `brassard.py`, `objets.py`, `decors.py`, `stand_tir.py`, `barricade.py`.

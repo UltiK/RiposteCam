@@ -85,7 +85,7 @@ def run(cfg, path, photo=True, body=True, godot=None):
             return
         print("Micro :", found["name"])
         if trigger.WIRELESS.search(found["name"]):
-            print("Micro sans fil : tirs en retard et son étouffé. Choisissez celui de l'ordinateur dans « Périphériques ».")
+            print("Micro sans fil : tirs en retard et son étouffé. Choisissez celui de l'ordinateur dans « Paramètres », « Périphériques ».")
         elif not eng.click.shape:
             print("Le son de vos tirs n'est pas encore appris avec ce micro : faites la calibration dans le stand.")
 

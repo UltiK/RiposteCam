@@ -182,7 +182,7 @@ func _fire(who: Personnage, toward: Vector3) -> void:
 	_his.position = who.muzzle()
 	Nuage.shot(self, _his.position, (toward - _his.position).normalized())
 	who.recoil(_his_at)
-	Sons.enemy_shot()
+	Sons.enemy_shot(who.gun)
 
 func _process(delta: float) -> void:
 	super(delta)

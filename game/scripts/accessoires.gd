@@ -1,6 +1,6 @@
 class_name Accessoires
 extends RefCounted
-## Objets tenus : pistolet et téléphone, à taille réelle. Repère du pistolet : canon vers +Z, haut vers +Y, origine à la poignée.
+## Objets tenus, à taille réelle. Repère des armes : canon vers +Z, haut vers +Y, origine à la poignée ; « bouche » : leur bout.
 
 static func _mat(c: Color, rough: float, metal := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -39,6 +39,7 @@ static func _extrude(profile: PackedVector2Array, width: float, mat: Material) -
 
 static func pistol() -> Node3D:
 	var n := Node3D.new()
+	n.set_meta("bouche", Vector3(0, .056, .15))
 	var steel := _mat(Color("1b1d20"), 0.38, 0.75)
 	var frame := _mat(Color("222427"), 0.55, 0.35)
 	var grip := _mat(Color("121212"), 0.85)
@@ -67,6 +68,63 @@ static func pistol() -> Node3D:
 	bore.position = Vector3(0, .056, .1335)
 	bore.material_override = _mat(Color.BLACK, 1.0)
 	n.add_child(bore)
+	return n
+
+static func _tube(radius: float, from: float, to: float, y: float, mat: Material) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = radius
+	c.bottom_radius = radius
+	c.height = to - from
+	c.radial_segments = 20
+	m.mesh = c
+	m.rotation.x = PI / 2
+	m.position = Vector3(0, y, (from + to) / 2)
+	m.material_override = mat
+	return m
+
+## Fusil à pompe. « Pompe » : la partie qui coulisse, de PUMP m vers l'arrière.
+const PUMP := .085
+
+static func shotgun() -> Node3D:
+	var n := Node3D.new()
+	n.set_meta("bouche", Vector3(0, .062, .60))
+	var steel := _mat(Color("17181a"), .42, .7)
+	var poly := _mat(Color("141414"), .8)
+	n.add_child(_extrude(PackedVector2Array([Vector2(-.30, .035), Vector2(-.30, -.09), Vector2(-.27, -.095), Vector2(-.07, -.03), Vector2(-.045, -.065),
+		Vector2(-.01, -.06), Vector2(.0, .0), Vector2(.015, .025), Vector2(.0, .062), Vector2(-.05, .055), Vector2(-.09, .04)]), .034, poly))
+	n.add_child(_extrude(PackedVector2Array([Vector2(-.02, .02), Vector2(.175, .02), Vector2(.185, .03), Vector2(.185, .075), Vector2(.17, .082), Vector2(.0, .082), Vector2(-.03, .066)]), .036, steel))
+	n.add_child(_extrude(PackedVector2Array([Vector2(.005, .02), Vector2(.075, .02), Vector2(.07, -.012), Vector2(.055, -.02), Vector2(.02, -.018), Vector2(.005, -.005),
+		Vector2(.012, -.002), Vector2(.024, -.012), Vector2(.053, -.013), Vector2(.064, -.008), Vector2(.067, .013), Vector2(.012, .013)]), .012, steel))
+	n.add_child(_tube(.0115, .18, .60, .062, steel))
+	n.add_child(_tube(.0125, .18, .52, .034, steel))
+	n.add_child(_tube(.0085, .5995, .6005, .062, _mat(Color.BLACK, 1.0)))
+	n.add_child(_tube(.004, .575, .59, .078, _mat(Color("c9a24a"), .3, .8)))
+	var fore := Node3D.new()
+	fore.name = "Pompe"
+	fore.add_child(_tube(.021, .285, .43, .036, poly))
+	for i in 6:
+		fore.add_child(_tube(.0228, .295 + i * .022, .306 + i * .022, .036, poly))
+	n.add_child(fore)
+	return n
+
+## Fusil d'assaut à crosse de bois.
+static func rifle() -> Node3D:
+	var n := Node3D.new()
+	n.set_meta("bouche", Vector3(0, .052, .58))
+	var steel := _mat(Color("1c1d1f"), .45, .65)
+	var wood := _mat(Color("6b3a1c"), .5)
+	n.add_child(_extrude(PackedVector2Array([Vector2(-.31, .045), Vector2(-.30, -.075), Vector2(-.27, -.075), Vector2(-.075, .012), Vector2(-.06, .052)]), .034, wood))
+	n.add_child(_extrude(PackedVector2Array([Vector2(-.07, .015), Vector2(.18, .015), Vector2(.18, .07), Vector2(.16, .083), Vector2(-.04, .083), Vector2(-.07, .06)]), .034, steel))
+	n.add_child(_extrude(PackedVector2Array([Vector2(-.045, .02), Vector2(.0, .02), Vector2(-.022, -.07), Vector2(-.058, -.066)]), .028, wood))
+	n.add_child(_extrude(PackedVector2Array([Vector2(.075, .02), Vector2(.14, .02), Vector2(.155, -.06), Vector2(.19, -.13), Vector2(.135, -.155), Vector2(.10, -.09)]), .026, steel))
+	n.add_child(_extrude(PackedVector2Array([Vector2(.005, .02), Vector2(.065, .02), Vector2(.06, -.012), Vector2(.012, -.012), Vector2(.012, -.006), Vector2(.054, -.006), Vector2(.058, .014), Vector2(.005, .014)]), .012, steel))
+	n.add_child(_extrude(PackedVector2Array([Vector2(.18, .022), Vector2(.36, .028), Vector2(.36, .058), Vector2(.18, .066)]), .040, wood))
+	n.add_child(_tube(.0125, .19, .36, .080, wood))
+	n.add_child(_tube(.0085, .36, .58, .052, steel))
+	n.add_child(_tube(.006, .36, .42, .078, steel))
+	n.add_child(_extrude(PackedVector2Array([Vector2(.485, .055), Vector2(.51, .055), Vector2(.503, .105), Vector2(.492, .105)]), .010, steel))
+	n.add_child(_extrude(PackedVector2Array([Vector2(.155, .08), Vector2(.185, .08), Vector2(.18, .097), Vector2(.165, .097)]), .014, steel))
 	return n
 
 ## Repère du téléphone : écran vers -Z (vers son propriétaire), haut vers +Y.

@@ -1,6 +1,6 @@
 """Prépare les sons du stand : détonation, culasse, douille, écho de chaque lieu, bip du chronomètre.
 
-Usage : python tools/assets/sons.py <freefirearmssfxlibrary> <dossier des douilles> [lieu à refaire...]
+Usage : python tools/assets/sons.py <freefirearmssfxlibrary> <dossier des douilles> [lieu à refaire, ou « fusils »...]
 Le dossier des douilles contient deux enregistrements CC0 de freesound.org, renommés 318964.ogg et 834236.ogg.
 Demande ffmpeg (libvorbis), numpy et scipy. Le résultat est versionné : à relancer seulement pour changer les sons.
 """
@@ -18,6 +18,9 @@ RATE = 48000
 TAKES = [(31, 30, (1.08, 5.24), (1.38, 5.54)), (33, 32, (0.93, 5.37), (1.05, 5.49)), (35, 34, (1.33, 6.98), (1.08, 6.73))]
 # Fermeture de la culasse du même pistolet, enregistrée seule : (prise, instant du choc).
 SLIDES = [(15, 0.680), (16, 0.921), (9, 3.008), (21, 0.821), (22, 1.788), (21, 2.750)]
+# Armes longues des agresseurs, mêmes sources : (prise, instants des départs), puis (prise, début, durée) de deux coups de pompe.
+LONG = {"pompe": [("Mossberg/N_30P", (1.69, 4.96)), ("Mossberg/N_26P", (.78,))], "assaut": [("AK-47/C_34P", (.83, 9.11, 13.56, 17.94))]}
+RACKS = [("N_21", .30, .42), ("N_21", 1.11, .42)]
 SLIDE_AT = 0.040           # s après le départ : écart mesuré sur les tirs de la même arme avec silencieux
 SLIDE_LEVEL = 0.055        # entre 2 et 9 kHz, pour un coup dont la crête vaut 1 : net, mais 12 dB sous le souffle
 # Douilles de 9 mm sur carrelage, puis étuis sur béton : (fichier, instant, durée).
@@ -186,7 +189,28 @@ def save(x, path, quality=5):
         w.writeframes(data)
 
 
+def long_guns(library):
+    """Coups d'un fusil à pompe et d'un fusil d'assaut, entendus à quelques mètres, et la pompe qu'on actionne."""
+    distant = {"pompe": 4200, "assaut": 6500}
+    for kind, takes in LONG.items():
+        shots = [cut(load(library / "Prepared SFX" / f"{take}.wav"), t) for take, at in takes for t in at]
+        for n, x in enumerate(shots):
+            y = blast(sosfilt(butter(2, distant[kind], "low", fs=RATE, output="sos"), x / np.abs(x).max(), axis=0)[int(.019 * RATE):], .4)
+            y = hush(dry(y, .12, .09) if kind == "pompe" else dry(y, .07, .055), .10, .3)
+            save(.75 * y / np.abs(y).max(), OUT / f"tir_{kind}_{n + 1}.wav")
+    for n, (take, t, lasts) in enumerate(RACKS):
+        x = band(load(library / "Master Tracks/Mossberg" / f"{take}.wav"), 180, 9000)[int(t * RATE):int((t + lasts) * RATE)]
+        k = int(.05 * RATE)
+        x[:k // 5] *= np.linspace(0, 1, k // 5)[:, None]
+        x[-k:] *= np.linspace(1, 0, k)[:, None]
+        save(.7 * x / np.abs(x).max(), OUT / f"pompe_{n + 1}.ogg")
+
+
 def main(library, cases, only):
+    if not only or "fusils" in only:
+        long_guns(library)
+    if only == ["fusils"]:
+        return
     src = library / "Master Tracks/Walther PPQ"
     low = butter(2, 140, "low", fs=RATE, output="sos")
     distant = butter(2, 5200, "low", fs=RATE, output="sos")
