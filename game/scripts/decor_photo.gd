@@ -22,6 +22,10 @@ const LIGHTS := {
 		{"at": Vector3(-4, 2.5, -12.5), "size": .6, "power": .12, "energy": .6, "color": Color(.96, 1, .8)}]},
 	"gare": {"left": -2.9, "right": 5.9, "expo": .38, "night": false, "ambient": .55, "sunny": [.6, 1.0], "sky": 1.45, "lamps": [
 		{"at": Vector3(620, 260, -520), "size": 30.0, "power": 1.6e6, "energy": 1.2, "color": Color(1, .95, .8)}]},
+	"boite": {"expo": .45, "night": true, "ambient": .13, "sky": 1.0, "lamps": [
+		{"at": Vector3(8.1, 6.0, -9.5), "size": .25, "power": 37.0, "energy": 2.2, "color": Color(1, .72, .42)},
+		{"at": Vector3(-14, 5.5, -1.3), "size": .25, "power": 10.0, "energy": 1.6, "color": Color(1, .74, .46)},
+		{"at": Vector3(1.0, 3.0, 3.0), "size": .5, "power": 0.0, "energy": 1.2, "color": Color(1, .9, .78)}]},
 }
 ## Passants. count : combien à la fois ; cast : personnages chargés ; from, to : distances où ils se trouvent d'abord ; talk : part
 ## des scènes avec une conversation ; ways : allées, du tireur vers le fond, finissant hors de vue (x, demi-largeur, z).
@@ -32,6 +36,8 @@ const CROWDS := {
 	"gare": {"count": [3, 5], "cast": 5, "from": 7.0, "to": 18.0, "talk": .5, "ways": [
 		[Vector3(-.9, 1.7, -7), Vector3(-.9, 1.7, -15), Vector3(.2, 1.8, -20), Vector3(1.2, 2.0, -30), Vector3(.9, 1.3, -35), Vector3(4.6, .4, -40)],
 		[Vector3(4.6, 1.0, -7), Vector3(4.4, 1.2, -11), Vector3(4.9, .8, -15), Vector3(5.5, .3, -20), Vector3(8.8, .3, -37)]]},
+	"boite": {"count": [3, 6], "cast": 6, "from": 7.0, "to": 20.0, "talk": .7, "ways": [
+		[Vector3(-1.5, 1.7, -7), Vector3(-2.5, 1.5, -14), Vector3(-4.0, .8, -19), Vector3(-4.4, .4, -21.5), Vector3(-4.6, .3, -27)]]},
 }
 ## Allées des lieux sans passants : elles finissent derrière un pilier.
 const WAYS := {"parking": [[Vector3(-1.2, 1.4, -6), Vector3(-1.2, 1.4, -14), Vector3(-3.4, .2, -17), Vector3(-5.0, .1, -17)],
@@ -51,6 +57,7 @@ var _left := -INF
 var _right := INF
 var _flash := PackedVector4Array([Vector4.ZERO, Vector4.ZERO])
 var _shoes := {}      # squelette -> chaussures, pour les ombres
+var _club: Boite
 
 func _init(place: String) -> void:
 	var dir := "res://assets/decors/%s/" % place
@@ -103,6 +110,9 @@ func _init(place: String) -> void:
 	screen.custom_aabb = AABB(Vector3.ONE * -100, Vector3.ONE * 200)
 	add_child(screen)
 	_light_people(l, load(dir + "ciel.exr"))
+	if place == "boite":
+		_club = Boite.new(_mat)
+		add_child(_club)
 
 func _light_people(l: Dictionary, sky_map: Texture2D) -> void:
 	var env := _env
@@ -238,3 +248,7 @@ func light_up(torch: Torche) -> void:
 	var at := torch.global_position
 	_mat.set_shader_parameter("torch_at", Vector4(at.x, at.y, at.z, float(torch.lit)))
 	_mat.set_shader_parameter("torch_dir", -torch.global_basis.z)
+
+func pulse(u: float) -> void:
+	if _club:
+		_club.pulse(u)

@@ -57,10 +57,6 @@ func _ready() -> void:
 	_deck = _draw_events()
 	_stage()
 	_next_at = Tracker.now() + 6.0
-	Ambiance.start(Session.place)
-
-func _exit_tree() -> void:
-	Ambiance.stop()
 
 func _cast_size() -> int:
 	return 10

@@ -2,7 +2,8 @@ class_name Decor
 extends Node3D
 ## Un lieu : ce que les exercices en attendent, quelle que soit la façon dont il est dessiné.
 
-const PLACES := {"sous_sol": "Sous-sol", "parking": "Parking, la nuit", "ruelle": "Ruelle, la nuit", "gare": "Gare, le jour"}
+const PLACES := {"sous_sol": "Sous-sol", "parking": "Parking, la nuit", "ruelle": "Ruelle, la nuit", "gare": "Gare, le jour",
+	"boite": "Sortie de boîte, la nuit"}
 var eye := Vector3(0, 1.6, 0)
 var least_fov := 0.0       # champ vertical minimal : au-dessous, la photo manque de finesse
 var most_width := 110.0    # champ horizontal maximal
@@ -38,6 +39,10 @@ func light_up(_torch: Torche) -> void:
 
 ## Éclairage du lieu : 1 normal, 0 en panne ; il ne reste alors qu'une lueur.
 func dim(_u: float) -> void:
+	pass
+
+## Lumières qui battent avec la musique, à appeler à chaque image. u : 0 au creux, 1 au temps fort ; sans appel, lumière moyenne.
+func pulse(_u: float) -> void:
 	pass
 
 ## Trou et poussière là où une balle perdue frappe le décor.

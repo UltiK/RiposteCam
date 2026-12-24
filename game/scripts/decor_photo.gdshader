@@ -8,7 +8,7 @@ const int PARTS = 13;
 const int LAMPS = 3;
 uniform vec4 span;                  // étendue de la photo en degrés : cap et hauteur du coin haut gauche, largeur, hauteur
 uniform sampler2D photo : filter_linear_mipmap_anisotropic, repeat_disable;       // matière, codée en sRGB sur 0..4
-uniform sampler2D light_map : filter_linear, repeat_disable;       // rouge : lumière du lieu ; vert : clarté de la matière
+uniform sampler2D light_map : filter_linear, repeat_disable;       // rouge : lumière du lieu ; vert : clarté de la matière ; bleu : vitres du club
 uniform sampler2D relief : filter_linear, repeat_disable;          // distance à l'œil, en mètres
 uniform sampler2D normals : filter_linear, repeat_disable;
 uniform vec3 eye;
@@ -27,6 +27,9 @@ uniform vec3 torch_dir;
 uniform vec4 torch_cone[2];         // faisceau, halo : énergie, cosinus du demi-angle, adoucissement du bord, décroissance
 uniform vec3 torch_color;
 uniform vec4 flash[2];              // éclairs de tir : position, énergie
+uniform vec4 club[2];               // lueurs de la boîte de nuit : position, énergie
+uniform vec3 club_color[2];
+uniform float beat;                 // éclairage derrière ses vitres
 
 varying vec2 screen;
 
@@ -106,6 +109,12 @@ float clear_way(vec3 p, vec3 at) {
 	return open;
 }
 
+// Derrière les vitres dépolies : deux couleurs qui se déplacent. Le couloir de l'entrée, lui, garde la première.
+vec3 dance(vec3 p) {
+	float s = sin(p.x * 1.3 + TIME * 0.8) * sin(p.x * 0.5 - p.y * 1.4 + TIME * 0.5);
+	return beat * mix(club_color[1], club_color[0], p.z < -23.0 ? 1.0 : 0.5 + 0.5 * s);
+}
+
 void fragment() {
 	vec3 v = vec3(screen.x / PROJECTION_MATRIX[0][0], screen.y / PROJECTION_MATRIX[1][1], -1.0);
 	vec3 dir = normalize(mat3(INV_VIEW_MATRIX) * v);
@@ -113,7 +122,7 @@ void fragment() {
 	float dist = textureLod(relief, uv, 0.0).r;
 	vec3 p = eye + dir * dist;
 	vec3 n = normalize(textureLod(normals, uv, 0.0).rgb * 2.0 - 1.0);
-	vec2 light = textureLod(light_map, uv, 0.0).rg;
+	vec3 light = textureLod(light_map, uv, 0.0).rgb;
 	vec3 matter = linear(texture(photo, uv, -0.6).rgb) * 4.0;
 
 	float direct = smoothstep(sunny.x, sunny.y, light.r);
@@ -131,6 +140,16 @@ void fragment() {
 	vec3 c = matter * tint * light.r * expo * left / all;
 
 	vec3 more = vec3(0.0);
+	if (beat > 0.0) {
+		c = mix(c, dot(matter, vec3(0.3333)) * light.r * expo * dance(p), light.b);
+		for (int i = 0; i < 2; i++) {
+			vec3 l = club[i].xyz - p;
+			float e = club[i].w * max(dot(n, normalize(l)), 0.0) / (0.6 + dot(l, l));
+			if (e > 0.01) {
+				more += club_color[i] * e * reaches(p, club[i].xyz, 0.4);
+			}
+		}
+	}
 	if (torch_at.w > 0.0) {
 		vec3 l = torch_at.xyz - p;
 		float d = length(l);
