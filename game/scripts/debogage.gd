@@ -22,12 +22,13 @@ func toggle() -> void:
 	open = not open
 	_follow()
 
-## L'exercice Abri suit déjà la tête : on montre sa mesure, sans jamais couper son suivi.
+## Un exercice qui suit déjà la tête : on montre sa mesure, sans jamais couper son suivi.
 func _follow() -> void:
-	var needed := active and open and not "lean" in _screen
+	var own: bool = _screen.get("lean") != null
+	var needed := active and open and not own
 	if _lean and not needed:
 		_lean = null
-		if not (active and "lean" in _screen):
+		if not (active and own):
 			Tracker.send({"cmd": "lean", "on": false})
 	elif needed and not _lean:
 		_lean = Penche.new()

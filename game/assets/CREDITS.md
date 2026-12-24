@@ -50,6 +50,7 @@
   Matières [Concrete Floor 02](https://polyhaven.com/a/concrete_floor_02) de Rob Tuytel et
   [Garage Floor](https://polyhaven.com/a/garage_floor) de Jenelle van Heerden, Poly Haven, CC0 ;
   [Fabric 034](https://ambientcg.com/a/Fabric034) et [Rubber 004](https://ambientcg.com/a/Rubber004) d'ambientCG, CC0.
+- **Barricade du stand** : panneau et bois dessinés ici.
 - **Cible et bip** : la cible est dessinée ici d'après les cotes du règlement IPSC ; le bip est calculé d'après la note des chronomètres de
   tir du commerce.
 - **Voix des instructeurs** : voix de synthèse inventées d'après des descriptions, avec
@@ -61,4 +62,4 @@
 
 Les sons sont des WAV et des Ogg ordinaires (48 kHz, stéréo), réutilisables dans n'importe quel moteur.
 Pour refaire ces fichiers, dans `tools/assets/` : `build_assets.py` puis `bake_animations.gd` (personnages), `sons.py`, `ambiances.py`,
-`voix.py`, `objets.py`, `decors.py`, `stand_tir.py`.
+`voix.py`, `objets.py`, `decors.py`, `stand_tir.py`, `barricade.py`.

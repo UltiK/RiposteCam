@@ -72,7 +72,8 @@ func _set_up() -> void:
 			cards.hasard.button_pressed = true
 	_named(Vector2(620, 658), Vector2(240, 70), {false: "Illimitées", true: "%d par chargeur" % Chargeur.FULL}, Session.reload, reload)
 	reload.call(Session.reload)
-	_named(Vector2(120, 792), Vector2(320, 70), OUTPUTS, Session.headphones, func(on): Session.headphones = on)
+	_named(Vector2(120, 792), Vector2(217, 70), OUTPUTS, Session.headphones, func(on): Session.headphones = on)
+	_named(Vector2(620, 792), Vector2(240, 70), {false: "Aucun", true: "Barricade"}, Session.obstacle, func(on): Session.obstacle = on)
 
 func _picture(where: String, r: Rect2) -> void:
 	var view := TextureRect.new()
@@ -171,12 +172,14 @@ func _draw() -> void:
 			if Session.record > 0:
 				text("Record : %s points" % Survie.spaced(Session.record), Vector2(700, 962), 40, GOOD)
 		"chrono":
-			for l in [["Consigne", 120, 220], ["Distance de la cible", 120, 508], ["Passages", 120, 642], ["Cartouches", 620, 642], ["Son du jeu", 120, 776]]:
+			for l in [["Consigne", 120, 220], ["Distance de la cible", 120, 508], ["Passages", 120, 642], ["Cartouches", 620, 642], ["Son du jeu", 120, 776], ["Obstacle", 620, 776]]:
 				text(l[0], Vector2(l[1], l[2]), 28, MUTED)
 			var seems := Session.range_m * tan(deg_to_rad(Chrono.field(Session.range_m) / 2)) / tan(deg_to_rad(Stand3D.real_fov() / 2))
 			if roundi(seems) > Session.range_m:
 				text("plus haute que votre écran : elle paraîtra à %d m environ" % roundi(seems), Vector2(424, 508), 24, MUTED)
-			var best: float = Session.bests.get("%s %d" % [Session.order, Session.range_m], 0.0)
+			var best := 0.0
+			for port in (Barricade.PORTS.keys() if Session.obstacle else [""]):
+				best = maxf(best, Session.bests.get(Chrono.record_key(Session.order, Session.range_m, port), 0.0))
 			if best > 0.0:
 				text("Meilleur facteur : " + num(best), Vector2(700, 962), 36, GOOD)
 		"abri":

@@ -33,7 +33,8 @@ while time.monotonic() - t0 < duration:
     send({"type": "aim", "valid": True, "x": pos[0], "y": pos[1], "source": "marqueurs"})
     if lean and n % 2 == 0:      # droit 4 s, puis penché 2 s d'un côté, 2 s de l'autre
         side = 0 if now - lean < 4 else np.clip(3 * np.sin((now - lean) * np.pi / 2), -1, 1)
-        send({"type": "head", "seen": True, "x": 0.02 + 0.2 * side + rng.normal(0, 0.0004), "width": 0.17, "age": 0.06})
+        send({"type": "head", "seen": True, "x": 0.02 + 0.2 * side + rng.normal(0, 0.0004), "width": 0.17, "age": 0.06,
+              "y": 0.1 - 0.18 * max(0, np.sin((now - lean - 4) * np.pi / 6)) * (now - lean > 4) + rng.normal(0, 0.0004)})
     if now - last > every:
         last = now
         if learn is not None:

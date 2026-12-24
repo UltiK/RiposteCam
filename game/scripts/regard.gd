@@ -8,6 +8,7 @@ const BONES := [["epaule_g", "epaule_d"], ["epaule_g", "coude_g"], ["coude_g", "
 const BLUE := Color("4aa3ff")
 const SURE := .4           # visibilité à partir de laquelle un point du corps compte
 const UPRIGHT := .10       # m de côté : en deçà, on se tient droit
+const TALL := .12          # m de moins que debout : en deçà, on est debout
 const LEVEL := 4.0         # degrés : en deçà, ni l'arme ni les épaules ne penchent
 
 ## Dessine la vue dans ce cadre, sans la déformer.
@@ -74,10 +75,11 @@ static func player(lean: Penche) -> Array:
 	if not Tracker.connected:
 		return [["Corps", "suivi non lancé", ScreenBase.MUTED]]
 	if not lean.seen():
-		return [["Corps", "tête ou épaules non vues", ScreenBase.BAD]]
+		return [["Corps", "tête non vue", ScreenBase.BAD]]
 	var tilt := float(Tracker.view.get("shoulders", 0.0))
 	return [["Corps", "suivi, %d images/s" % Tracker.status.get("body_fps", 0), ScreenBase.GOOD],
 		["Posture", posture(lean), ScreenBase.INK if lean.ready else ScreenBase.ACCENT],
+		["Hauteur", "debout" if lean.drop < TALL else "accroupi, %d cm plus bas" % roundi(lean.drop * 100), ScreenBase.INK],
 		["Épaules", "droites" if absf(tilt) < LEVEL else "%d° %s" % [absi(roundi(tilt)), _side(-tilt)], ScreenBase.INK]]
 
 static func posture(lean: Penche) -> String:

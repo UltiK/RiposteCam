@@ -265,7 +265,8 @@ static func _told(x: Dictionary) -> String:
 
 ## Tir chronométré : chaque passage, et tous les impacts sur la même cible.
 func _timed() -> void:
-	text("Tir chronométré à %d m" % int(r.range_m), Vector2(120, 150), 56)
+	var walled: bool = r.get("obstacle", false)
+	text("Tir chronométré à %d m" % int(r.range_m) + (", derrière la barricade" if walled else ""), Vector2(120, 150), 56)
 	var first := []
 	var splits := []
 	var reloads := []
@@ -281,9 +282,12 @@ func _timed() -> void:
 				splits.append(p.shots[i].t - p.shots[i - 1].t)
 	var quick: Array = first.filter(func(x): return x != null)
 	var sum := func(key: String) -> int: return r.passes.reduce(func(a, p): return a + int(p[key]), 0)
+	var by_stance := []
+	for s in Barricade.STANCES if walled else []:
+		by_stance.append(["Premier tir, " + s.to_lower(), _median(r.passes.filter(func(p): return Barricade.PORTS[p.port].stance == s).map(func(p): return p.first_s))])
 	_rows([["Passages sans faute", "%d / %d" % [r.passes.filter(func(p): return p.faults.is_empty()).size(), r.passes.size()]],
 		["Premier tir (médiane)", _median(first)],
-		["Premier tir, le plus rapide", num(quick.min()) + " s" if quick else "aucun"],
+		] + by_stance + [["Premier tir, le plus rapide", num(quick.min()) + " s" if quick else "aucun"],
 		["Entre deux tirs (médiane)", _median(splits)],
 		["Points", "%d / %d" % [sum.call("points"), sum.call("most")]],
 		["Impacts A, C, D", "%d, %d, %d" % [zones.A, zones.C, zones.D]],
