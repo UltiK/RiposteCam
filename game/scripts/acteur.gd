@@ -77,6 +77,23 @@ func flee(path: Array[Vector3], gait := JOG, factor := 1.3) -> void:
 	_afraid = true
 	go(path, "", gait, factor)
 
+## Déjà terré, accroupi, mains sur la tête.
+func cower(at: Vector3, heading: float, rng: RandomNumberGenerator) -> void:
+	_appear(at, heading, HIDING, rng)
+	_panic()
+	_play(HIDING, 0.0)
+	anim.seek(rng.randf() * anim.current_animation_length, true)
+
+## Arrive en courant, affolé, par ce chemin ; hides : il s'accroupit au bout, sinon il quitte la scène.
+func burst_in(path: Array[Vector3], hides: bool, rng: RandomNumberGenerator) -> void:
+	walk(JOG, path, HIDING if hides else "", rng)
+	_panic()
+	hurry(1.25 * speed)
+
+func _panic() -> void:
+	fear_at = Tracker.now() - 2.0
+	_afraid = true
+
 ## Quelques pas rapides, arme en main, d'un abri à découvert ou l'inverse.
 func slip(to: Vector3) -> void:
 	var path: Array[Vector3] = [to]

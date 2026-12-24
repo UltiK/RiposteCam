@@ -239,6 +239,24 @@ tirent et se recachent ; après cinq sorties, ils renoncent.
   du clavier (ou Q et D) penchent la vue.
 - Le bilan donne le temps passé à découvert, le nombre de sorties de chaque côté, les coups reçus et les temps de tir.
 
+## Hall
+
+Un hall d'aéroport, en plein jour, où des tirs viennent d'éclater. Des gens sont terrés, d'autres accourent de la gauche, de la droite et
+du fond, puis se cachent ou traversent. Huit situations, l'une après l'autre ; dans cinq d'entre elles, un agresseur est parmi eux.
+
+- L'agresseur entre l'arme à la main, ou la sort une fois arrêté. Il vise quelqu'un d'autre ou vous, tire quatre fois, puis s'enfuit.
+- Dans les autres situations, personne n'est armé : un téléphone, des mains qui se lèvent, ou seulement des gens qui fuient.
+- Toucher un civil est une faute grave, même si l'agresseur est arrêté. Un civil peut passer devant lui à tout moment.
+- Entre deux situations, l'écran noir dit ce qu'il en était ; le bilan les reprend toutes.
+
+## Jouer sur une télé
+
+- Branchez-la en HDMI, en mode jeu si elle en a un. Avec deux écrans, « Afficher le jeu sur », dans Paramètres, choisit la télé.
+- Posez l'ordinateur ouvert au milieu, juste sous la télé, la caméra tournée vers vous, sans qu'il cache le bas de l'image.
+- Saisissez dans Paramètres la largeur de l'image de la télé et votre distance, puis refaites la calibration : elle ne vaut que pour cet écran.
+- Restez entre 1,5 et 2,5 m. En simulation, sur 1,22 m de large, l'erreur est de 5 mm à 1,5 m, 8 mm à 2 m et 13 mm à 2,5 m.
+- Le son peut sortir en retard par la télé : gardez les haut-parleurs de l'ordinateur ou un casque filaire.
+
 ## Impacts et réactions
 
 La réaction dépend de l'endroit touché, dans tous les exercices en 3D :
@@ -255,7 +273,7 @@ La réaction dépend de l'endroit touché, dans tous les exercices en 3D :
 
 - Un tir qui traverse un bras devant le tronc ou la tête compte pour ce qui est derrière.
 - À genoux avec une arme à feu, la personne peut encore tirer.
-- En mode immersif et en Survie, un agresseur désarmé s'enfuit les mains vides.
+- En mode immersif, en Survie et dans le Hall, un agresseur désarmé s'enfuit les mains vides.
 - La chute est calculée : elle dépend de la posture, de l'élan et de l'endroit touché.
 - « Traces de sang », dans Paramètres : une brume brève à l'impact, puis une tache qui s'étend sur le vêtement et déborde de la main
   portée à la blessure. Si la balle traverse un bras, les deux endroits sont marqués. Sur Non, un simple point sombre et de la poussière.
@@ -268,7 +286,7 @@ La réaction dépend de l'endroit touché, dans tous les exercices en 3D :
   besoin de `zones` (chaque endroit du corps tour à tour), d'un lieu (`parking`) et d'un niveau (`decouverte` ; `reel` par défaut)
 - Partie entière du mode immersif ou de Survie jouée en accéléré (10 à 40 s), avec vérification du déroulement :
   `godot --path game res://essais/scenes.tscn -- immersion ruelle reel` (`spectateur` : il ne tire jamais) ou `-- survie vagues=3` ou
-  `-- abri`
+  `-- abri` ou `-- hall`
 - Tir chronométré, chaque règle vérifiée en 10 s : `godot --path game res://essais/chrono.tscn` (`IMAGES=dossier` devant la commande pour
   garder une image de chaque étape)
 - Capture d'un écran : `godot --path game -- --ecran=preparation --exercice=assaut --niveau=reel --capture=sortie.png:3` ; pour un bilan,

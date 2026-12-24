@@ -29,6 +29,7 @@
     [416288](https://freesound.org/s/416288/) de Fugeni ;
   - stand de tir : [353159](https://freesound.org/s/353159/) de Kinoton, [724534](https://freesound.org/s/724534/) de HECKFRICKER et
     [402791](https://freesound.org/s/402791/) de acidsnowflake ;
+  - hall : 353159, 337106 et 402791, ci-dessus ;
   - événements : [571797](https://freesound.org/s/571797/) de NachtmahrTV, [440261](https://freesound.org/s/440261/) de adriann,
     [221528](https://freesound.org/s/221528/) de unfa, [141563](https://freesound.org/s/141563/) de avrahamy,
     [150981](https://freesound.org/s/150981/) de soundingoffagain, [609973](https://freesound.org/s/609973/) de starnezio,
@@ -54,10 +55,10 @@
   tir du commerce.
 - **Voix des instructeurs** : voix de synthèse inventées d'après des descriptions, avec
   [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) (Apache 2.0). Personne n'est imité.
-- **Parking, ruelle et gare** : panoramas HDR de Greg Zaal, [Poly Haven](https://polyhaven.com), CC0 :
-  [Parking Garage](https://polyhaven.com/a/parking_garage), [Cobblestone Street Night](https://polyhaven.com/a/cobblestone_street_night)
-  et [Hamburg Hbf](https://polyhaven.com/a/hamburg_hbf). Relief calculé par Metric3D v2 (CC0) ; voyageurs et enseignes de la gare
-  effacés avec LaMa (Apache 2.0) ; le parking est assombri pour la nuit.
+- **Parking, ruelle, gare et hall** : panoramas HDR de Greg Zaal, [Poly Haven](https://polyhaven.com), CC0 :
+  [Parking Garage](https://polyhaven.com/a/parking_garage), [Cobblestone Street Night](https://polyhaven.com/a/cobblestone_street_night),
+  [Hamburg Hbf](https://polyhaven.com/a/hamburg_hbf) et [Rostock-Laage Airport](https://polyhaven.com/a/rostock_laage_airport). Relief
+  calculé par Metric3D v2 (CC0) ; voyageurs, enseignes et affiches effacés avec LaMa (Apache 2.0) ; le parking est assombri pour la nuit.
 
 Les sons sont des WAV et des Ogg ordinaires (48 kHz, stéréo), réutilisables dans n'importe quel moteur.
 Pour refaire ces fichiers, dans `tools/assets/` : `build_assets.py` puis `bake_animations.gd` (personnages), `sons.py`, `ambiances.py`,

@@ -11,6 +11,7 @@ const AGAIN := .95         # s, entre deux coups de couteau
 const STABS := 3           # coups de couteau portés au tireur, puis il s'enfuit
 const FALL_TIME := 2.6     # s, le temps de voir quelqu'un tomber
 const SALVOS := 3          # à genoux, un tireur recommence, puis il n'a plus de balles
+const RANK := ["touchée", "anticipé", "tardive", "échappée"]      # de la meilleure issue à la pire
 const PLAIN := 14.0        # m : au-delà, une arme est trop petite à l'écran pour qu'on compte le temps de réaction
 
 var people: Array[Acteur] = []           # tous, à vue ou non
@@ -335,7 +336,7 @@ func _pull(m: Dictionary, t: float) -> void:
 		_fire(p, _decor.eye)
 		_reach_you(m, t)
 	else:
-		var at := p.foe.position + Vector3(rng.randf_range(-.15, .15), 1.2, rng.randf_range(-.15, .15))
+		var at := p.foe.chest() + Vector3(rng.randf_range(-.12, .12), rng.randf_range(-.1, .1), rng.randf_range(-.12, .12))
 		_fire(p, at)
 		_hit_other(m, p.muzzle(), (at - p.muzzle()).normalized(), t)
 	alarm(p.position)
@@ -431,6 +432,32 @@ func _settle(m: Dictionary, outcome: String, t: float) -> void:
 	m.outcome = outcome
 	m.end = t
 	_over(m)
+
+## Bilan d'un épisode. e : ce qu'il était au début, voir Immersion._begin ; mine : ses menaces.
+func _account(e: Dictionary, mine: Array) -> Dictionary:
+	var worst := {}
+	for m in mine:
+		if m.outcome == "":
+			m.outcome = "échappée"
+		if worst.is_empty() or RANK.find(m.outcome) > RANK.find(worst.outcome):
+			worst = m
+	var r: Dictionary
+	if worst:
+		r = _record(worst, worst.who)
+		r.shot_list = []
+		for m in mine:
+			r.shot_list.append_array(m.shots)
+		r.shots = r.shot_list.size()
+	else:
+		r = {"threat": false, "item": e.get("name", ""), "hesitation": false, "outcome": "correct", "zone": null, "how": "", "reaction_s": null, "stop_s": null,
+			"needed": null, "shots": 0, "shot_list": [], "distance_m": snappedf(e.dist, .1)}
+		if e.hurt > 0:
+			r.outcome = "erreur"
+		elif e.stray > 0:
+			r.outcome = "pour rien"
+	r.shots += e.hurt + e.stray
+	r.merge({"bystanders": e.hurt, "stray": e.stray, "taken": taken - e.taken, "victims": victims - e.victims, "foes": mine.size()})
+	return r
 
 # --- tirs du joueur -----------------------------------------------------------------
 

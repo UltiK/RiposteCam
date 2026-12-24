@@ -5,7 +5,7 @@ extends Node
 ## Sur haut-parleurs, le suivi est prévenu des bruits secs, et la musique reste étouffée : ses percussions sonnent comme des tirs.
 
 const PATH := "res://assets/sons/"
-const PLACES := ["sous_sol", "parking", "ruelle", "gare", "boite", "stand"]
+const PLACES := ["sous_sol", "parking", "ruelle", "gare", "boite", "stand", "hall"]
 const SPOTS := {
 	"sous_sol": ["goutte_1", "goutte_2", "tuyau", "porte_loin"],
 	"parking": ["portiere", "pneus", "demarrage", "porte_loin"],
@@ -13,13 +13,14 @@ const SPOTS := {
 	"gare": ["annonce", "valise", "train", "klaxon_train"],
 	"boite": ["rires_1", "rires_2", "klaxon", "portiere", "bouteille"],
 	"stand": ["tirs_voisins", "porte_loin"],
+	"hall": ["sirene", "porte_loin"],
 }
 const EVENTS := ["porte_claque", "verre_brise", "alarme_voiture", "petard", "cri_femme", "cri_homme", "panique", "dispute",
-	"course", "coupure", "rallumage", "recharge", "vide", "touche"]
+	"course", "coupure", "rallumage", "recharge", "vide", "touche", "tirs_loin"]
 const ROOM := {"sous_sol": [.55, .5, .16], "parking": [.8, .4, .24], "ruelle": [.35, .6, .12], "gare": [.95, .35, .26],
-	"boite": [.45, .6, .12], "stand": [.5, .7, .14]}       # écho des événements : taille, amortissement, niveau
+	"boite": [.45, .6, .12], "stand": [.5, .7, .14], "hall": [.9, .4, .24]}       # écho des événements : taille, amortissement, niveau
 ## Bruits secs que le micro peut prendre pour un tir : « bang » le rend sourd un instant, « case » plus exigeant.
-const SHARP := {"porte_claque": "case", "coupure": "case", "rallumage": "case", "petard": "case", "course": "case", "goutte_1": "case",
+const SHARP := {"porte_claque": "case", "coupure": "case", "rallumage": "case", "petard": "case", "tirs_loin": "case", "course": "case", "goutte_1": "case",
 	"goutte_2": "case", "fenetre": "case", "verre_brise": "bang", "vide": "bang", "recharge": "bang"}
 const RELOAD_CLICKS := [.62, 1.08]     # s, les autres claquements du rechargement
 const SPEAKER_OPEN := .2           # sur haut-parleurs : musique coupée au-dessus de 500 Hz, sans aucun faux tir à l'essai

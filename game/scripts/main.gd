@@ -12,10 +12,11 @@ const SCREENS := {
 	"immersion": preload("res://scripts/immersion.gd"),
 	"survie": preload("res://scripts/survie.gd"),
 	"abri": preload("res://scripts/abri.gd"),
+	"hall": preload("res://scripts/hall.gd"),
 	"vue2d": preload("res://scripts/vue2d.gd"),
 	"debrief": preload("res://scripts/debrief.gd"),
 }
-const EXERCISES := ["chrono", "precision", "decision", "assaut", "immersion", "survie", "abri"]
+const EXERCISES := ["chrono", "precision", "decision", "assaut", "immersion", "survie", "abri", "hall"]
 const TABS := {"calibration": {"tab": "calibration"}, "vue2d": {"tab": "calibration"}}      # onglet du menu où ramène chaque écran, sinon le premier
 var current: Control
 var shown := ""
@@ -26,6 +27,7 @@ func _ready() -> void:
 	for overlay: Control in [depart, laser]:
 		overlay.set_anchors_preset(PRESET_FULL_RECT)
 		add_child(overlay)
+	Session.show_on_monitor()
 	var first := "menu"
 	var args := {}
 	for a in OS.get_cmdline_user_args():

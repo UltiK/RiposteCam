@@ -667,6 +667,10 @@ func exposed(eye: Vector3) -> bool:
 		free += int(clear)
 	return free >= 2
 
+## Milieu du thorax, qu'il soit debout ou accroupi.
+func chest() -> Vector3:
+	return skel.global_transform * gestes.at.Spine2.origin if gestes.at else position + Vector3(0, 1.2, 0)
+
 func muzzle() -> Vector3:
 	return held.arme.to_global(Vector3(0, .056, .15))
 

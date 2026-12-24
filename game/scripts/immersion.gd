@@ -37,7 +37,6 @@ const HERE := {
 	"boite": [["fusillade", "dispute", "arme", "couteau", "poursuite", "duo"], ["dispute", "petard", "telephone", "malaise", "coureur", "mains", "duo"]],
 }
 const STARTS := {"sous_sol": 1270, "parking": 1360, "ruelle": 1395, "gare": 485, "boite": 150}      # heure de départ, en minutes
-const RANK := ["touchée", "anticipé", "tardive", "échappée"]      # de la meilleure issue à la pire
 const STUCK := 45.0        # s, un événement ne dure jamais plus
 const PLACED := 8.0        # s pour trouver où le faire ; ensuite, un autre le remplace
 
@@ -116,30 +115,8 @@ func _done(delay: float) -> void:
 		event.end = minf(event.end, Tracker.now() + delay)
 
 func _finish(mine: Array) -> void:
-	var worst := {}
-	for m in mine:
-		if m.outcome == "":
-			m.outcome = "échappée"
-		if worst.is_empty() or RANK.find(m.outcome) > RANK.find(worst.outcome):
-			worst = m
-	var r: Dictionary
-	if worst:
-		r = _record(worst, worst.who)
-		r.shots = 0
-		r.shot_list = []
-		for m in mine:
-			r.shot_list.append_array(m.shots)
-		r.shots = r.shot_list.size()
-	else:
-		r = {"threat": false, "item": event.name, "hesitation": false, "outcome": "correct", "zone": null, "how": "", "reaction_s": null, "stop_s": null,
-			"needed": null, "shots": 0, "shot_list": [], "distance_m": snappedf(event.dist, .1)}
-		if event.hurt > 0:
-			r.outcome = "erreur"
-		elif event.stray > 0:
-			r.outcome = "pour rien"
-	r.shots += event.hurt + event.stray
-	r.merge({"event": EVENTS[event.name][int(not event.hostile)], "clock": event.clock, "bystanders": event.hurt, "stray": event.stray,
-		"taken": taken - event.taken, "victims": victims - event.victims, "foes": mine.size(), "hostile": event.hostile, "lasts": Tracker.now() - event.t})
+	var r := _account(event, mine)
+	r.merge({"event": EVENTS[event.name][int(not event.hostile)], "clock": event.clock, "hostile": event.hostile, "lasts": Tracker.now() - event.t})
 	rounds.append(r)
 	event = {}
 	var t := Tracker.now()

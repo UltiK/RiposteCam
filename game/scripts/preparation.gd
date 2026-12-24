@@ -1,8 +1,8 @@
 extends ScreenBase
-## Avant un exercice en 3D : choix du lieu et, s'il y en a, du niveau. Les choix sont gardés pour la fois suivante. Survie, Abri et le
-## tir chronométré n'ont qu'un lieu : l'écran en donne les règles.
+## Avant un exercice en 3D : choix du lieu et, s'il y en a, du niveau. Les choix sont gardés pour la fois suivante. Survie, Abri, Hall et
+## le tir chronométré n'ont qu'un lieu : l'écran en donne les règles.
 
-const TITLES := {"chrono": "Tir chronométré", "decision": "Décision", "assaut": "Attaque au couteau", "immersion": "Mode immersif", "survie": "Survie", "abri": "Abri"}
+const TITLES := {"chrono": "Tir chronométré", "decision": "Décision", "assaut": "Attaque au couteau", "immersion": "Mode immersif", "survie": "Survie", "abri": "Abri", "hall": "Hall"}
 const OUTPUTS := {false: "Haut-parleurs", true: "Casque"}
 var exercise := "decision"
 var levels := {}           # niveaux de l'exercice ; vide s'il n'en a pas
@@ -13,6 +13,7 @@ func _ready() -> void:
 	match exercise:
 		"survie": _explain("boite", _survival_rules())
 		"abri": _explain("sous_sol", _cover_rules())
+		"hall": _explain("hall", _hall_rules())
 		"chrono": _set_up()
 		_: _choose()
 	var start := Button.new()
@@ -37,6 +38,14 @@ func _cover_rules() -> Array:
 		["Entre deux", "Écran noir : revenez droit et ne bougez plus, la séance reprend aussitôt."],
 		["Caméra", "Elle doit voir votre tête et vos épaules, même penché. Sinon : flèches gauche et droite."],
 		["Bilan", "Temps passé à découvert, sorties, tirs et coups reçus."]]
+
+func _hall_rules() -> Array:
+	return [["Situation", "Des tirs viennent d'éclater. Des gens se terrent, d'autres accourent de tous les côtés. %d situations, l'une après l'autre." % Hall.COUNT],
+		["Agresseur", "Il est parfois parmi eux, l'arme à la main ou cachée. Arrêtez-le avant qu'il tire, sur vous ou sur quelqu'un d'autre."],
+		["Civils", "En toucher un est une faute grave. Attention à ceux qui passent devant l'agresseur ou derrière lui."],
+		["Ne pas tirer", "Dans certaines situations, personne n'est armé : un téléphone, des mains levées, des gens qui fuient."],
+		["Verdict", "Entre deux situations, l'écran noir dit ce qu'il en était."],
+		["Écran", "Le lieu se regarde en large : une télé convient très bien. Réglez sa largeur et votre distance dans Paramètres, puis calibrez."]]
 
 func _survival_rules() -> Array:
 	return [["Vagues", "Des agresseurs surgissent parmi les fêtards, de plus en plus nombreux."],
@@ -184,8 +193,10 @@ func _draw() -> void:
 			if st.get("calibrated", []) and not st.get("leant", true):
 				text("Refaites la calibration : elle comprend maintenant des tirs penchés, sans lesquels la visée est décalée ici.",
 						Vector2(120, 205), 28, BAD)
+		"hall":
+			pass
 		_:
 			text("Lieu", Vector2(120, 250), 34, MUTED)
 	if levels:
 		text("Niveau", Vector2(120, 640), 34, MUTED)
-	text("L : laser     " + ("" if exercise in ["chrono", "abri"] else "T : lampe torche, dans les lieux sombres     ") + "Échap : menu", Vector2(120, size.y - 40), 24, MUTED)
+	text("L : laser     " + ("" if exercise in ["chrono", "abri", "hall"] else "T : lampe torche, dans les lieux sombres     ") + "Échap : menu", Vector2(120, size.y - 40), 24, MUTED)
