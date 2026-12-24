@@ -60,6 +60,13 @@ func _ready() -> void:
 	Session.passes = PLANS.size()
 	Session.order = PLANS[0].order
 	Session.bests = {}
+	var chosen := Session.voice
+	for who in Sons.SPEAKERS:
+		Session.voice = who
+		var lasts := Sons.LINES.map(func(l): return Sons.say(l))
+		check(lasts.max() == 0.0 if who == "" else lasts.min() > .2 and lasts.max() < 4.0, "instructeur « %s » : %.1f à %.1f s" % [Sons.SPEAKERS[who],
+			lasts.min(), lasts.max()])
+	Session.voice = chosen
 	Tracker.simulated = _t
 	Tracker.set_process(false)
 	Tracker.connected = true

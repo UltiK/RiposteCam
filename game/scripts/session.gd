@@ -17,7 +17,7 @@ var reload := false         # cartouches comptées : il faut recharger (Survie l
 var place := "sous_sol"     # lieu des exercices en 3D
 var level := "decouverte"   # niveau de l'attaque au couteau et du mode immersif
 var record := 0             # meilleur score en Survie
-var voice := true           # l'instructeur du stand de tir parle
+var voice := "homme_b"      # instructeur du stand de tir : une clé de Sons.SPEAKERS
 var order := "hasard"       # tir chronométré : consigne (voir Chrono.ORDERS) ou « hasard »
 var range_m := 7            # distance de la cible
 var passes := 5             # nombre de passages
@@ -41,7 +41,10 @@ func _ready() -> void:
 			blood = d.get("blood", blood)
 			reload = d.get("reload", reload)
 			record = int(d.get("record", record))
-			voice = d.get("voice", voice)
+			if d.get("voice") is bool:      # anciens réglages : oui ou non
+				voice = voice if d.voice else ""
+			elif d.get("voice") in Sons.SPEAKERS:
+				voice = d.voice
 			order = d.get("order", order)
 			range_m = int(d.get("range_m", range_m))
 			passes = int(d.get("passes", passes))

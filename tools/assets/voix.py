@@ -1,11 +1,10 @@
-"""Fait dire les ordres de l'instructeur du stand de tir par une voix de synthèse, inventée d'après une description : personne n'est imité.
+"""Fait dire les ordres du stand de tir par des voix de synthèse, inventées d'après une description : personne n'est imité.
 
-Usage : python tools/assets/voix.py <dossier de travail>
-Le dossier contient deux modèles Qwen3-TTS (Apache 2.0) : modele/ (1.7B-VoiceDesign), qui invente la voix, et base/ (0.6B-Base), qui la garde
-d'un ordre à l'autre. Demande qwen-tts, soundfile, scipy et ffmpeg (librubberband). Les prises restent dans le dossier : seules celles qui manquent sont
-refaites, une dizaine de minutes sur 4 cœurs. D'une prise à l'autre, le ton change : écoutez-les, puis choisissez dans KEPT.
+Usage : python tools/assets/voix.py <dossier de travail> [voix...]
+Le dossier contient deux modèles Qwen3-TTS (Apache 2.0) : modele/ (1.7B-VoiceDesign), qui invente une voix, et base/ (0.6B-Base), qui la garde
+d'un ordre à l'autre. Demande qwen-tts, soundfile, scipy et ffmpeg. Les prises restent dans le dossier : seules celles qui manquent sont
+refaites, quelques minutes par voix sur 4 cœurs. D'une prise à l'autre, le ton change : écoutez-les, puis choisissez dans « kept ».
 """
-import subprocess
 import sys
 from pathlib import Path
 
@@ -15,17 +14,32 @@ from scipy.signal import butter, fftconvolve, resample_poly, sosfiltfilt
 
 from sons import OUT, PLACES, RATE, response, rms, save
 
-WHO = ("Homme français d'une quarantaine d'années, instructeur de tir sportif. Voix grave, ferme et calme, autorité naturelle, articulation "
-       "nette, débit posé. Il parle fort, pour être entendu dans un stand de tir.")
-TRIAL = "Tireur, êtes-vous prêt ?"
+TRIAL = "Tireur, chargez et tenez-vous prêt. Êtes-vous prêt ? Attention."
+# who : description ; seed : tirage au sort de la voix ; kept : prise gardée de chaque ordre, sinon la 1.
+VOICES = {
+    "homme_b": {
+        "who": "Homme français d'une cinquantaine d'années, voix de basse, naturellement très grave et profonde, timbre chaud et riche, poitrine "
+               "large. Calme, sobre, autorité tranquille, débit posé, intonation naturelle de tous les jours.",
+        "seed": 1, "kept": {"cessez": 3, "rechargement": 2, "deux_tirs": 3, "etui": 3, "torses_tete": 3, "attention": 3, "chargez": 3, "faux_depart": 3}},
+    "homme_c": {
+        "who": "A mature French man with a very deep, low-pitched bass voice, warm chest resonance, calm and authoritative range instructor, "
+               "natural conversational delivery, falling intonation.",
+        "seed": 1, "kept": {"tetes_torses": 3, "rechargement": 3, "pret": 2, "deux_tirs": 2, "etui": 2, "torses_tete": 2, "attention": 2, "cinq_torses": 3, "chargez": 2}},
+    "femme_b": {
+        "who": "Femme française de trente-cinq ans, monitrice de tir sportif. Voix de femme claire, calme et énergique, chaleureuse mais "
+               "directive, diction précise, intonation naturelle.",
+        "seed": 2, "kept": {"tetes_torses": 3, "deux_tirs": 2, "torses_tete": 3, "attention": 2, "cinq_torses": 2, "chargez": 3, "faux_depart": 3}},
+    "femme_c": {
+        "who": "Femme française d'une quarantaine d'années, instructrice de tir de la police. Voix de femme plutôt grave, ferme, posée et "
+               "assurée, articulation nette, ton professionnel et naturel.",
+        "seed": 2, "kept": {"cessez": 3, "rechargement": 2, "deux_tirs": 3, "etui": 2, "attention": 2, "cinq_torses": 2}},
+}
 SAID = {"chargez": "Chargez et tenez-vous prêt.", "pret": "Êtes-vous prêt ?", "attention": "Attention.",
         "tetes_torses": "Deux têtes, deux torses.", "cinq_torses": "Cinq au torse.", "deux_tirs": "Deux tirs.",
         "torses_tete": "Deux torses, une tête.", "rechargement": "Deux torses, rechargez, deux torses.",
         "etui": "Arme à l'étui.", "faux_depart": "Faux départ.", "cessez": "Cessez le tir."}
 ECHO = .4                  # niveau de l'écho du stand par rapport à la voix
 LEVEL = .16                # niveau de la voix
-DEEPER = .87, .95          # hauteur de la voix, puis taille de la gorge, par rapport aux prises : un peu plus grave
-KEPT = {"chargez": 2, "attention": 2, "deux_tirs": 2, "torses_tete": 2, "faux_depart": 2, "cessez": 2, "cinq_torses": 3}      # sinon, la 1
 
 
 def model(path):
@@ -34,24 +48,25 @@ def model(path):
     return Qwen3TTSModel.from_pretrained(str(path), device_map="cpu", dtype=torch.bfloat16)
 
 
-def invent(work):
+def invent(work, name, v):
     """La voix elle-même, sur une courte phrase."""
     import torch
-    torch.manual_seed(1)
-    x, rate = model(work / "modele").generate_voice_design(text=TRIAL, language="French", instruct=WHO)
-    sf.write(work / "voix.wav", x[0], rate)
+    torch.manual_seed(v["seed"])
+    x, rate = model(work / "modele").generate_voice_design(text=TRIAL, language="French", instruct=v["who"])
+    (work / name).mkdir(exist_ok=True)
+    sf.write(work / name / "voix.wav", x[0], rate)
 
 
-def say(work, seed):
+def say(work, name, v, take):
     """Tous les ordres, dits par cette voix."""
     import torch
     m = model(work / "base")
-    voice = m.create_voice_clone_prompt(ref_audio=str(work / "voix.wav"), ref_text=TRIAL)
-    torch.manual_seed(seed)
+    voice = m.create_voice_clone_prompt(ref_audio=str(work / name / "voix.wav"), ref_text=TRIAL)
+    torch.manual_seed(take)
     said, rate = m.generate_voice_clone(text=list(SAID.values()), language=["French"] * len(SAID), voice_clone_prompt=voice, max_new_tokens=90)
-    (work / str(seed)).mkdir(exist_ok=True)
+    (work / name / str(take)).mkdir(exist_ok=True)
     for key, x in zip(SAID, said):
-        sf.write(work / str(seed) / f"{key}.wav", x, rate)
+        sf.write(work / name / str(take) / f"{key}.wav", x, rate)
 
 
 def alone(x):
@@ -64,16 +79,6 @@ def alone(x):
     x[:n] *= np.linspace(0, 1, n)
     x[-n:] *= np.linspace(1, 0, n)
     return x
-
-
-def deeper(x):
-    """Voix plus grave, au même débit. La gorge change moins que la note : sinon, on entend un ralenti."""
-    pitch, throat = DEEPER
-    steps = f"rubberband=pitch={throat}:formant=shifted:pitchq=quality,rubberband=pitch={pitch / throat}:formant=preserved:pitchq=quality"
-    raw = ["-f", "f32le", "-ar", str(RATE), "-ac", "1"]
-    out = subprocess.run(["ffmpeg", "-v", "error", *raw, "-i", "-", "-af", steps, *raw, "-"], input=np.pad(x, (0, RATE // 4)).astype("<f4").tobytes(),
-                         capture_output=True, check=True).stdout
-    return np.frombuffer(out, "<f4").astype(float)
 
 
 def placed(x, rng):
@@ -89,16 +94,18 @@ def placed(x, rng):
     return y if np.abs(y).max() < .8 else np.tanh(y / .8) * .8
 
 
-def main(work):
-    if not (work / "voix.wav").exists():
-        invent(work)
-    for s in {1, *KEPT.values()}:
-        if not (work / str(s)).exists():
-            say(work, s)
-    for i, key in enumerate(SAID):
-        x, rate = sf.read(work / str(KEPT.get(key, 1)) / f"{key}.wav")
-        save(placed(alone(deeper(resample_poly(x, RATE, rate))), np.random.default_rng(i)), OUT / f"voix_{key}.ogg", 4)
+def main(work, names):
+    for name in names or VOICES:
+        v = VOICES[name]
+        if not (work / name / "voix.wav").exists():
+            invent(work, name, v)
+        for take in {1, *v["kept"].values()}:
+            if not (work / name / str(take)).exists():
+                say(work, name, v, take)
+        for i, key in enumerate(SAID):
+            x, rate = sf.read(work / name / str(v["kept"].get(key, 1)) / f"{key}.wav")
+            save(placed(alone(resample_poly(x, RATE, rate)), np.random.default_rng(i)), OUT / "voix" / name / f"{key}.ogg", 4)
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    main(Path(sys.argv[1]), sys.argv[2:])

@@ -118,7 +118,9 @@ func _build_parametres() -> void:
 	_choice(right, "Son du jeu", {false: "Haut-parleurs", true: "Casque"}, Session.headphones, func(v): Session.headphones = v)
 	_spin(right, "Volume des tirs (%)", Session.volume, 0, 100, func(v): Session.volume = v)
 	_spin(right, "Volume de l'ambiance (%)", Session.ambience, 0, 100, func(v): Session.ambience = v)
-	_choice(right, "Voix de l'instructeur", {true: "Oui", false: "Non"}, Session.voice, func(v): Session.voice = v)
+	_choice(right, "Voix de l'instructeur", Sons.SPEAKERS, Session.voice, func(v):
+		Session.voice = v
+		Sons.say("pret"))      # pour l'entendre
 	_heading(right, "Exercices")
 	_choice(right, "Cartouches", {false: "Illimitées", true: "%d, puis recharger" % Chargeur.FULL}, Session.reload, func(v): Session.reload = v)
 	_choice(right, "Point laser (L)", {true: "Oui", false: "Non"}, Session.laser, func(v): Session.laser = v)
