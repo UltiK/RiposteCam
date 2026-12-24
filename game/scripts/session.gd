@@ -20,6 +20,7 @@ var place := "sous_sol"     # lieu des exercices en 3D
 var level := "decouverte"   # niveau de l'attaque au couteau et du mode immersif
 var record := 0             # meilleur score en Survie
 var voice := "homme_b"      # instructeur du stand de tir : une clé de Sons.SPEAKERS
+var hall := "foule"        # situations du Hall : une clé de Hall.MODES
 var order := "hasard"       # tir chronométré : consigne (voir Chrono.ORDERS) ou « hasard »
 var range_m := 7            # distance de la cible
 var passes := 5             # nombre de passages
@@ -57,6 +58,8 @@ func _ready() -> void:
 			obstacle = d.get("obstacle", obstacle)
 			if d.get("place") in Decor.PLACES:
 				place = d.place
+			if d.get("hall") in Hall.MODES:
+				hall = d.hall
 			if d.get("level") in Assaut.LEVELS:
 				level = d.level
 
@@ -89,7 +92,7 @@ func save_settings() -> void:
 			{"screen_w_cm": screen_w_cm, "distance_cm": distance_cm, "monitor": monitor, "mode": mode, "volume": volume, "ambience": ambience, "laser": laser,
 				"headphones": headphones, "torch": torch, "blood": blood, "reload": reload, "place": place, "level": level, "sensitivity": sensitivity,
 				"output": output,
-				"record": record, "voice": voice, "order": order, "range_m": range_m, "passes": passes, "obstacle": obstacle, "bests": bests}))
+				"record": record, "voice": voice, "hall": hall, "order": order, "range_m": range_m, "passes": passes, "obstacle": obstacle, "bests": bests}))
 	send_screen()
 
 ## Met le jeu sur l'écran choisi, s'il est branché. Un Mac n'y déplace bien qu'une fenêtre : le plein écran est quitté, puis repris.

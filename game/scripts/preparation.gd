@@ -13,7 +13,13 @@ func _ready() -> void:
 	match exercise:
 		"survie": _explain("boite", _survival_rules())
 		"abri": _explain("sous_sol", _cover_rules())
-		"hall": _explain("hall", _hall_rules())
+		"hall":
+			_explain("hall", [])
+			var said := [_rules(_hall_rules(), Vector2(870, 222), 740, 30)]
+			_named(Vector2(120, 772), Vector2(213, 78), Hall.MODES, Session.hall, func(k):
+				Session.hall = k
+				said[0].queue_free()
+				said[0] = _rules(_hall_rules(), Vector2(870, 222), 740, 30))
 		"chrono": _set_up()
 		_: _choose()
 	var start := Button.new()
@@ -40,12 +46,22 @@ func _cover_rules() -> Array:
 		["Bilan", "Temps passé à découvert, sorties, tirs et coups reçus."]]
 
 func _hall_rules() -> Array:
+	var last := ["Écran", "Le lieu se regarde en large : une télé convient très bien. Réglez sa largeur et votre distance dans Paramètres, puis calibrez."]
+	var held := [["Prise d'otage", "Un agresseur armé se cache derrière quelqu'un. Il guette d'un côté ou de l'autre, se recache, recule parfois."],
+		["Tirer", "Seulement quand il se découvre, et si vous êtes sûr. À la fin il vous vise et tire, ou l'otage lui échappe."],
+		["Ne pas tirer", "S'il lâche son arme et lève les mains, il s'est rendu : tirer est une faute grave. Toucher l'otage aussi."]]
+	if Session.hall == "otage":
+		return [["Situations", "%d, l'une après l'autre. Rien ne dit comment chacune finira." % Hall.COUNT]] + held + [
+			["Tir manqué", "Il ne guette plus : il se découvre aussitôt et riposte."],
+			["Bilan", "Temps mis à tirer depuis qu'il s'est découvert, et distance entre vos balles et l'otage."], last]
+	if Session.hall == "melange":
+		return [["Situations", "%d, l'une après l'autre : la foule qui fuit, avec ou sans agresseur, ou une prise d'otage." % Hall.COUNT],
+			["Agresseur", "L'arme à la main ou cachée. Arrêtez-le avant qu'il tire. Dans certaines situations, personne n'est armé."]] + held + [last]
 	return [["Situation", "Des tirs viennent d'éclater. Des gens se terrent, d'autres accourent de tous les côtés. %d situations, l'une après l'autre." % Hall.COUNT],
 		["Agresseur", "Il est parfois parmi eux, l'arme à la main ou cachée. Arrêtez-le avant qu'il tire, sur vous ou sur quelqu'un d'autre."],
 		["Civils", "En toucher un est une faute grave. Attention à ceux qui passent devant l'agresseur ou derrière lui."],
 		["Ne pas tirer", "Dans certaines situations, personne n'est armé : un téléphone, des mains levées, des gens qui fuient."],
-		["Verdict", "Entre deux situations, l'écran noir dit ce qu'il en était."],
-		["Écran", "Le lieu se regarde en large : une télé convient très bien. Réglez sa largeur et votre distance dans Paramètres, puis calibrez."]]
+		["Verdict", "Entre deux situations, l'écran noir dit ce qu'il en était."], last]
 
 func _survival_rules() -> Array:
 	return [["Vagues", "Des agresseurs surgissent parmi les fêtards, de plus en plus nombreux."],
@@ -93,7 +109,7 @@ func _picture(where: String, r: Rect2) -> void:
 	add_child(view)
 
 ## Règles en deux colonnes : titre, explication large de « width ».
-func _rules(said: Array, at: Vector2, width: float, font_size: int) -> void:
+func _rules(said: Array, at: Vector2, width: float, font_size: int) -> GridContainer:
 	var table := GridContainer.new()
 	table.columns = 2
 	table.position = at
@@ -111,6 +127,7 @@ func _rules(said: Array, at: Vector2, width: float, font_size: int) -> void:
 			l.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 			l.size_flags_vertical = SIZE_SHRINK_BEGIN
 			table.add_child(l)
+	return table
 
 func _choose() -> void:
 	var n := Decor.PLACES.size()

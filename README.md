@@ -152,6 +152,8 @@ numéroté, puis les trous sont bouchés.
   gauche, montre où passe votre ligne de visée.
   - Avant le premier passage, le jeu vous demande de vous accroupir et mesure de combien votre tête descend : votre position la plus basse
     correspond toujours à l'ouverture la plus basse. La caméra doit encore voir la tête et l'arme ; sinon, reculez ou inclinez-la.
+  - Votre hauteur debout se prend à votre place de tir. Si vous vous approchez du clavier, le jeu attend que vous y reveniez. Pour ne pas
+    bouger, un tir vers l'écran passe au résultat suivant.
   - Bouger avant le bip est un faux départ. Un tir dans le bois est un impact manquant ; tirer par une autre ouverture coûte dix points.
   - Chaque ouverture a son record, et le bilan donne le temps du premier tir pour chaque posture.
   - Sans suivi de la tête, les flèches (ou ZQSD) déplacent la vue.
@@ -272,12 +274,24 @@ tirent et se recachent ; après cinq sorties, ils renoncent.
 ## Hall
 
 Un hall d'aéroport, en plein jour, où des tirs viennent d'éclater. Des gens sont terrés, d'autres accourent de la gauche, de la droite et
-du fond, puis se cachent ou traversent. Huit situations, l'une après l'autre ; dans cinq d'entre elles, un agresseur est parmi eux.
+du fond, puis se cachent ou traversent. Huit situations, l'une après l'autre. L'écran de préparation propose « Panique », « Prise
+d'otage » ou « Les deux ».
+
+**Panique** : dans cinq situations sur huit, un agresseur est parmi les gens.
 
 - L'agresseur entre l'arme à la main, ou la sort une fois arrêté. Il vise quelqu'un d'autre ou vous, tire quatre fois, puis s'enfuit.
 - Dans les autres situations, personne n'est armé : un téléphone, des mains qui se lèvent, ou seulement des gens qui fuient.
 - Toucher un civil est une faute grave, même si l'agresseur est arrêté. Un civil peut passer devant lui à tout moment.
-- Entre deux situations, l'écran noir dit ce qu'il en était ; le bilan les reprend toutes.
+
+**Prise d'otage** : un agresseur armé se cache derrière quelqu'un, entre 4 et 6 m. Rien ne dit comment la situation finira.
+
+- Il guette d'un côté ou de l'autre pendant 1 à 2 s, parfois à moitié, se recache, et recule de temps en temps avec son otage.
+- S'il n'est pas arrêté, il finit par vous viser et tirer, ou l'otage lui échappe et il se retrouve à découvert, l'arme en main.
+- Il peut aussi lâcher son arme et lever les mains : tirer sur lui plus de 0,6 s après est une faute grave.
+- Une balle qui croise la silhouette de l'otage est pour l'otage. Si vous tirez sans arrêter l'agresseur, il riposte aussitôt.
+- Le bilan donne le temps mis à tirer depuis qu'il s'est découvert, et à combien de centimètres de l'otage vos balles sont passées.
+
+Entre deux situations, l'écran noir dit ce qu'il en était ; le bilan les reprend toutes.
 
 ## Jouer sur une télé
 
@@ -316,7 +330,7 @@ La réaction dépend de l'endroit touché, dans tous les exercices en 3D :
   besoin de `zones` (chaque endroit du corps tour à tour), d'un lieu (`parking`) et d'un niveau (`decouverte` ; `reel` par défaut)
 - Partie entière du mode immersif ou de Survie jouée en accéléré (10 à 40 s), avec vérification du déroulement :
   `godot --path game res://essais/scenes.tscn -- immersion ruelle reel` (`spectateur` : il ne tire jamais) ou `-- survie vagues=3` ou
-  `-- abri` ou `-- hall`
+  `-- abri` ou `-- hall otage`
 - Tir chronométré, chaque règle vérifiée en 10 s : `godot --path game res://essais/chrono.tscn` (`IMAGES=dossier` devant la commande pour
   garder une image de chaque étape) ; avec la barricade : `res://essais/barricade.tscn -- 7`, en 40 s (7 : distance de la cible)
 - Capture d'un écran : `godot --path game -- --ecran=preparation --exercice=assaut --niveau=reel --capture=sortie.png:3` ; pour un bilan,

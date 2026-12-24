@@ -11,7 +11,7 @@ const EXERCISES := {
 	"immersion": ["Mode immersif", "Une ronde où tout peut arriver"],
 	"survie": ["Survie", "Des vagues, un score"],
 	"abri": ["Abri", "Penchez-vous pour voir et tirer"],
-	"hall": ["Hall", "Un agresseur dans la foule"],
+	"hall": ["Hall", "Foule en panique, prise d'otage"],
 }
 const CARD := Vector2(400, 300)
 const WIDE := 542          # largeur de la colonne de droite, onglet Calibration

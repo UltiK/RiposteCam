@@ -144,11 +144,11 @@ static func _cause(x: Dictionary) -> String:
 
 ## Compte les issues et rassemble les temps, communs aux exercices en 3D.
 func _tally() -> Dictionary:
-	var d := {"n": {"touchée": 0, "manquée": 0, "erreur": 0, "correct": 0, "anticipé": 0, "tardive": 0, "échappée": 0, "pour rien": 0}, "threats": 0, "fired": 0, "effective": 0,
+	var d := {"n": {"touchée": 0, "manquée": 0, "erreur": 0, "correct": 0, "anticipé": 0, "tardive": 0, "échappée": 0, "pour rien": 0, "rendu": 0}, "threats": 0, "fired": 0, "effective": 0,
 		"extra": 0, "strays": 0, "reaction": [], "stop": [], "draw": [], "near": INF}
 	for x in r.rounds:
 		d.n[x.outcome] += 1
-		d.threats += int(x.threat)
+		d.threats += int(x.threat and x.outcome != "rendu")
 		d.fired += int(x.shots)
 		d.strays += int(x.get("bystanders", 0))
 		for s in x.shot_list:
@@ -224,32 +224,38 @@ func _sum(key: String) -> int:
 
 ## Mode immersif et Hall : la chronologie de la ronde ou des situations.
 func _watch() -> void:
-	text("Mode immersif" if r.mode == "immersion" else "Hall", Vector2(120, 150), 56)
+	text("Mode immersif" if r.mode == "immersion" else {"otage": "Hall : prise d'otage", "melange": "Hall : panique et otages"}.get(r.get("kind"), "Hall"), Vector2(120, 150), 56)
 	if r.has("level"):
 		text("%s, niveau %s" % [Decor.PLACES[r.place], Immersion.LEVELS[r.level].name], Vector2(900, 150), 36)
 	var d := _tally()
-	var calm: int = r.rounds.size() - d.threats
+	var given: Array = r.rounds.filter(func(x): return x.outcome == "rendu")
+	var calm: int = r.rounds.size() - d.threats - given.size()
+	var margins: Array = r.rounds.filter(func(x): return x.get("margin_cm") != null and not x.captive_hit).map(func(x): return x.margin_cm)
 	_rows([["Menaces arrêtées à temps", "%d / %d" % [d.n["touchée"], d.threats]],
 		["Arrêtées trop tard", str(d.n["tardive"])],
 		["Jamais arrêtées", str(d.n["échappée"])],
-		["Sans danger, bien jugées", "%d / %d" % [d.n["correct"], calm]],
-		["Innocents touchés par vous", str(d.strays)],
-		["Victimes des agresseurs", str(_sum("victims"))],
+		["Sans danger, bien jugées", "%d / %d" % [d.n["correct"], calm]] if calm else [],
+		["Redditions respectées", "%d / %d" % [given.filter(func(x): return not x.after_surrender).size(), given.size()]] if given else [],
+		["Balle la plus proche de l'otage", num(margins.min(), 0) + " cm"] if margins else [],
+		["Innocents touchés par vous", str(d.strays - given.filter(func(x): return x.after_surrender).size())],
+		["Victimes des agresseurs", str(_sum("victims"))] if r.get("kind") != "otage" else [],
 		["Coups reçus", str(_sum("taken"))],
 		["Premier impact (médiane)", _median(d.reaction)],
 		["Menace arrêtée (médiane)", _median(d.stop)],
 		["Tirs tête ou tronc", "%d / %d" % [d.effective, d.fired]],
-		["Tirs de trop ou sans menace", str(d.extra + _sum("stray") + d.n["anticipé"])]])
+		["Tirs de trop ou sans menace", str(d.extra + _sum("stray") + d.n["anticipé"])]].filter(func(l): return l != []))
 	var y := 250.0
 	for x in r.rounds:
 		var said: Array = {"touchée": ["arrêté", GOOD], "tardive": ["arrêté trop tard", ACCENT], "échappée": ["jamais arrêté", BAD], "anticipé": ["tir anticipé", BAD],
-			"erreur": ["tir à tort", BAD], "pour rien": ["tir inutile", ACCENT], "correct": ["bien jugé", GOOD]}[x.outcome]
+			"erreur": ["tir à tort", BAD], "pour rien": ["tir inutile", ACCENT], "correct": ["bien jugé", GOOD], "rendu": ["bien jugé", GOOD]}[x.outcome]
+		if x.bystanders > 0:
+			said = ["rendu, abattu" if x.get("after_surrender") else ("otage touché" if x.get("captive_hit") else ("innocent touché" if x.threat else said[0])), BAD]
 		text(x.clock, Vector2(900, y), 24, MUTED)
 		text(x.event, Vector2(1010, y), 26)
-		text("innocent touché" if x.threat and x.bystanders > 0 else said[0], Vector2(1400, y), 26, BAD if x.bystanders > 0 else said[1])
+		text(said[0], Vector2(1400, y), 26, said[1])
 		text(_told(x), Vector2(1640, y), 24, MUTED)
 		y += 48
-	text("Temps mesurés depuis l'instant où l'arme devient visible.", Vector2(900, 824), 22, MUTED)
+	text("Temps mesurés depuis que l'arme est visible" + (", ou que l'agresseur se découvre." if r.get("kind", "foule") != "foule" else "."), Vector2(900, 824), 22, MUTED)
 	if verdict:
 		text(verdict[0], Vector2(120, 868), 30, verdict[1])
 
@@ -258,6 +264,8 @@ static func _told(x: Dictionary) -> String:
 	var r := []
 	if x.outcome == "touchée" and x.stop_s != null:
 		r.append(num(x.stop_s) + " s")
+	if x.get("margin_cm") != null and x.bystanders == 0:
+		r.append("à %s cm" % num(x.margin_cm, 0))
 	if x.taken > 0:
 		r.append("%d reçu%s" % [x.taken, "s" if x.taken > 1 else ""])
 	if x.victims > 0:
