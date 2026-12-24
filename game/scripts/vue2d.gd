@@ -13,6 +13,7 @@ var lean := Penche.new()
 
 func _ready() -> void:
 	tree_exiting.connect(lean.done)
+	lean.follows = Penche.PLACE
 	Tracker.shot.connect(func(s):
 		if s.valid:
 			shots.append(s)

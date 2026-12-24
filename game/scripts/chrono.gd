@@ -100,6 +100,8 @@ func _head(t := -1.0) -> Vector2:
 	return Vector2(lean.x, Barricade.sunk(lean.drop, _low)) if t < 0.0 else Vector2(lean.at(t), Barricade.sunk(lean.low_at(t), _low))
 
 func _follow(delta: float) -> void:
+	# Il a pu lancer l'exercice, ou passer un résultat, tout près de l'écran : sa place se reprend jusqu'aux ordres.
+	lean.follows = Penche.ALWAYS if phase in ["", "retour", "consigne", "chargez", "étui", "droit", "relevé"] else Penche.PLACE if phase == "bas" else Penche.NEVER
 	lean.step(delta)
 	wall.shift = _head()
 	var away := phase == "cible" or (phase == "retour" and rounds.size() == count)
@@ -111,7 +113,7 @@ func _follow(delta: float) -> void:
 		_off = Tracker.now()
 
 func _upright() -> bool:
-	return lean == null or (lean.ready and _off < 0)
+	return lean == null or (lean.ready and _off < 0 and (lean.still() or not lean.seen()) and not lean.near())
 
 func _pick_port() -> String:
 	if _ports.is_empty():
@@ -153,15 +155,18 @@ func _process(delta: float) -> void:
 				else:
 					_next()
 		"droit":
-			if lean.ready:
+			if lean.ready and t - _since > 2.0:
 				_go("bas" if lean.seen() else "relevé")
 		"bas":
-			if lean.drop > LOWEST and lean.still() and Tracker.valid:
-				_low = lean.drop
+			if lean.moved():      # il n'était pas encore à sa place
+				_go("droit")
+			elif lean.crouched() > LOWEST and Tracker.valid:
+				_low = lean.crouched()
 				_go("relevé")
 		"relevé":
 			if _upright():
 				_known = true
+				lean.settled = true
 				_next()
 		"consigne":
 			if done:
@@ -240,6 +245,8 @@ func _on_shot(s: Dictionary) -> void:
 		if on_screen:
 			_false_start()
 		return
+	if phase == "cible" and on_screen and s.time > _since + 1.0:
+		_leave()
 	if phase != "feu":
 		return
 	if not on_screen and (not run.up or _must_reload()):      # l'arme n'est pas en ligne : bruit de l'étui ou du chargeur
@@ -351,7 +358,7 @@ func _draw() -> void:
 	elif phase in ["droit", "bas", "relevé"]:
 		_show_set_up()
 	elif wall and phase in ["étui", "faux départ"] and not _upright():
-		banner("Revenez droit derrière le panneau, arme à l'étui", size.y - 62)
+		banner("Droit à votre place, arme à l'étui, sans bouger", size.y - 62)
 	elif WORDS.has(phase):
 		banner(WORDS[phase] + ("     " + order.name if phase in ["chargez", "étui", "prêt"] else ""), size.y - 62)      # en bas : la cible reste visible
 	elif phase == "cible" and _moved >= 1.0:
@@ -382,7 +389,7 @@ func _show_set_up() -> void:
 	var y := size.y * .15
 	match phase:
 		"droit":
-			banner("Tenez-vous droit, face à l'écran", y)
+			banner("Reculez à votre place de tir et tenez-vous droit", y)
 			if not lean.seen():
 				draw_rect(Rect2(0, y + 28, size.x, 64), Color(0, 0, 0, .55))
 				centered("La caméra cherche votre tête et vos épaules", y + 70, 28)
@@ -464,5 +471,5 @@ func _results() -> void:
 	text(best, Vector2(x, y + 44), 26, GOOD if r.record else MUTED, HORIZONTAL_ALIGNMENT_RIGHT, w)
 	if r.false_starts > 0:
 		text("%d faux départ%s" % [r.false_starts, "s" if r.false_starts > 1 else ""], Vector2(x, y + 44), 26, MUTED)
-	text("%s dans %d s     Entrée : tout de suite" % ["Suite" if rounds.size() < count else "Bilan", ceili(_since + _lasts - Tracker.now())],
+	text("%s dans %d s     Tirez, ou Entrée : tout de suite" % ["Suite" if rounds.size() < count else "Bilan", ceili(_since + _lasts - Tracker.now())],
 		Vector2(x, y + 104), 24, MUTED)

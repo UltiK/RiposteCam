@@ -203,7 +203,7 @@ class Engine:
         if self.leaning_out:
             m = {"type": "head", "seen": s is not None, "age": round(time.monotonic() - t, 4)}
             if s:
-                m["x"], m["width"], m["y"] = round(s[0], 5), round(s[1], 5), round(s[3], 5)
+                m["x"], m["width"], m["y"], m["face"] = (round(s[i], 5) for i in (0, 1, 3, 4))
             self.send(m)
 
     def _reloaded(self, t):

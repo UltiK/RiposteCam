@@ -55,18 +55,19 @@ class BodyTracker:
         return sum(p[0] for p in w) / len(w) * size[0], sum(p[1] for p in w) / len(w) * size[1]
 
     def stance(self, size):
-        """(position de la tête, largeur des épaules, inclinaison des épaules en degrés, hauteur de la tête), en largeurs d'image sauf l'angle ;
+        """(position de la tête, largeur des épaules, inclinaison des épaules en degrés, hauteur de la tête, largeur du visage), en largeurs d'image sauf l'angle ;
         None si la tête n'est pas vue. La position augmente vers la droite du tireur, la hauteur vers le haut ; prises entre les oreilles, elles
-        ne changent pas s'il tourne la tête. Épaules hors de l'image, quand il est accroupi : largeur et inclinaison nulles."""
+        ne changent pas s'il tourne la tête. Le visage, d'une oreille à l'autre, dit s'il s'approche, même quand ses épaules tournent. Épaules hors de l'image, quand il est accroupi : largeur et inclinaison nulles."""
         p = self.points
         if not p or p["nez"][2] < 0.5 or not 0 <= p["nez"][1] <= 1:
             return None
         tall = size[1] / size[0]
         x, y = 0.5 - (p["oreille_g"][0] + p["oreille_d"][0]) / 2, (0.5 - (p["oreille_g"][1] + p["oreille_d"][1]) / 2) * tall
+        face = math.hypot(p["oreille_g"][0] - p["oreille_d"][0], (p["oreille_g"][1] - p["oreille_d"][1]) * tall)
         if min(p[n][2] for n in ("epaule_g", "epaule_d")) < 0.5:
-            return x, 0.0, 0.0, y
+            return x, 0.0, 0.0, y, face
         dx, dy = p["epaule_g"][0] - p["epaule_d"][0], (p["epaule_g"][1] - p["epaule_d"][1]) * tall
-        return x, math.hypot(dx, dy), math.degrees(math.atan2(dy, dx)), y
+        return x, math.hypot(dx, dy), math.degrees(math.atan2(dy, dx)), y, face
 
     def start(self):
         def loop():

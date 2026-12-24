@@ -32,6 +32,7 @@ func _follow() -> void:
 			Tracker.send({"cmd": "lean", "on": false})
 	elif needed and not _lean:
 		_lean = Penche.new()
+		_lean.follows = Penche.PLACE
 
 func _process(delta: float) -> void:
 	if active and open:

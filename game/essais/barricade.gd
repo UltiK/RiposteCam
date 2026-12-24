@@ -1,10 +1,16 @@
 extends Control
 ## Un tireur automatique passe le tir chronométré derrière la barricade, tête suivie par une caméra simulée, l'horloge étant imposée. Pas en --headless.
-## godot --path game res://essais/barricade.tscn -- [distance]      (IMAGES=dossier : une image de chaque étape ; SEANCE=fichier.json : pour voir le bilan)
+## Il s'approche de l'écran pour lancer l'exercice, puis pendant chaque résultat, et revient à sa place.
+## godot --path game res://essais/barricade.tscn -- [distance] [pente de la caméra] [tard : il traîne près de l'écran]      (IMAGES=dossier : une image de chaque étape ; SEANCE=fichier.json : pour voir le bilan)
 
 const STEP := 1.0 / 60
 const LOW := .42           # m, de combien ce tireur descend quand il s'accroupit
-const WIDTH := .17         # de ses épaules, en largeurs d'image
+const FOCAL := .63         # de la caméra, en largeurs d'image
+const PLACE := 1.4         # m, de la caméra au tireur
+const NEAR := .7           # m, quand il touche au clavier
+const ABOVE := .35         # m, de sa tête à la caméra
+const SHAKE := .003        # m, erreur de chaque mesure
+const TURNED := .75        # ses épaules paraissent moins larges quand il vise
 ## Ce qu'il fait à chaque passage ; la première fois, ce qu'il faut. bas : n'est pas relevé avant le bip ; bouge : part avant le bip ;
 ## bois : tire trop tôt ; autre : reste debout et passe par une autre ouverture.
 const DOES := ["", "", "", "", "", "bas", "bouge", "bois", "autre", "perdue"]
@@ -17,6 +23,13 @@ var _was := ""
 var _at := 0.0
 var _to := Vector2.ZERO    # où il va : m vers la droite, m vers le bas
 var _head := Vector2.ZERO
+var _far := NEAR
+var _tilt := .12           # pente de la caméra, vers le haut
+var _late := false
+var _leaves := 1002.0      # quand il quitte l'écran
+var _wide := 1.0
+var _luck := RandomNumberGenerator.new()
+var _waits := {}           # passage -> s passées à attendre qu'il soit droit, l'arme à l'étui
 var _next := 0
 var _moved := false        # rien à faire avant le bip
 var _done := false         # il a déjà bougé trop tôt
@@ -36,7 +49,12 @@ func _ready() -> void:
 	Session.obstacle = true
 	Session.passes = DOES.size()
 	Session.order = "cinq_torses"
-	Session.range_m = int(OS.get_cmdline_user_args()[0]) if OS.get_cmdline_user_args() else 7
+	var said := OS.get_cmdline_user_args()
+	Session.range_m = int(said[0]) if said else 7
+	_tilt = float(said[1]) if said.size() > 1 else _tilt
+	_late = "tard" in said
+	_leaves = 1005.0 if _late else 1002.0
+	_luck.seed = 1
 	Session.bests = {}
 	Tracker.simulated = _t
 	Tracker.set_process(false)
@@ -54,10 +72,18 @@ func _ready() -> void:
 		_t += STEP
 		Tracker.simulated = _t
 		_head = _head.move_toward(_to, 1.6 * STEP)
+		_far = move_toward(_far, NEAR if _t < _leaves else PLACE, .9 * STEP)
+		if game.phase == "cible":
+			_leaves = _t + (5.0 if _late else 0.0)
+		if game.phase == "étui":
+			_waits[game.rounds.size()] = _waits.get(game.rounds.size(), 0.0) + STEP
 		n += 1
 		if n % 2 == 0 and not (_does() == "perdue" and game.phase == "feu" and _t > _at + 1.0):
-			var k := WIDTH / Penche.SHOULDERS
-			Tracker._handle({"type": "head", "seen": true, "x": .03 + _head.x * k, "y": .08 - _head.y * k, "width": WIDTH, "age": .03}, _t)
+			var k := FOCAL / _far
+			_wide = lerpf(_wide, TURNED if game.phase in ["bas", "feu"] else 1.0, .1)
+			var off := func() -> float: return _luck.randfn(0, SHAKE) * k
+			Tracker._handle({"type": "head", "seen": true, "x": .03 + _head.x * k + off.call(), "y": (ABOVE - _head.y) * k - _tilt * FOCAL + off.call(),
+				"width": Penche.SHOULDERS * k * _wide * _luck.randfn(1, .02), "face": .15 * k * _luck.randfn(1, .04), "age": .03}, _t)
 		game._process(STEP)
 		_play()
 		if images:
@@ -142,7 +168,9 @@ func _play() -> void:
 func _verify() -> void:
 	var passes: Array = Session.last.get("passes", [])
 	check(_over and passes.size() == DOES.size(), "%d passages terminés en %.0f s" % [passes.size(), _t - 1000.0])
-	check(absf(game._low - LOW) < .03, "position basse mesurée : %.2f m" % game._low)
+	check(absf(game._low - LOW) < .06, "position basse mesurée : %.2f m" % game._low)
+	var longest: float = range(DOES.size()).filter(func(i): return DOES[i] != "bas").map(func(i): return _waits.get(i, 0.0)).max()
+	check(longest < (5.0 if _late else 2.0), "revenu à sa place, il est reconnu debout : %.1f s d'attente au plus" % longest)
 	check(_waited, "le jeu attend qu'il se relève")
 	var ports := {}
 	for i in passes.size():
