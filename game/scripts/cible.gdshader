@@ -30,6 +30,10 @@ void fragment() {
 		vec3 d = flash.xyz - world;
 		l += vec3(1.0, 0.59, 0.25) * flash.w * max(normalize(d).z, 0.0) / (1.0 + dot(d, d));
 	}
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 	ALBEDO = coded(linear(c.rgb) * l);
+#else
+	ALBEDO = linear(c.rgb) * l;
+#endif
 	ALPHA = c.a;
 }

@@ -6,11 +6,9 @@ extends Decor
 
 const SPAN := Rect2(-52, 32, 104, 70)      # degrés : cap et hauteur du coin haut gauche, largeur, hauteur
 const PEOPLE := 6                          # au plus, dans les ombres
-const PARTS := [["Pelvis", "Spine2", .155], ["Neck", "Head", .095], ["RUpperArm", "LUpperArm", .085], ["RUpperArm", "RForearm", .05],
-	["LUpperArm", "LForearm", .05], ["RForearm", "RHand", .042], ["LForearm", "LHand", .042], ["RThigh", "RCalf", .08], ["LThigh", "LCalf", .08],
-	["RCalf", "RFoot", .052], ["LCalf", "LFoot", .052], ["RFoot", "RToe0", .042], ["LFoot", "LToe0", .042]]
 ## expo : exposition ; ambient, power : part de chaque lampe dans la lumière du sol, pour les ombres ; sunny : lumière du sol
 ## à l'ombre et au soleil. sky, energy : lumière du ciel et des lampes sur les personnages.
+## gloss, gloss_light : brillance du sol, lumière de ce qui s'y reflète. motes : poussière qui brille au soleil.
 ## left, right : bords du quai, en m de part et d'autre du tireur. glass : verrière du hall, qui passe à x mètres à droite du tireur et
 ## s'en rapproche de y mètres par mètre vers le fond.
 const LIGHTS := {
@@ -21,14 +19,14 @@ const LIGHTS := {
 		{"at": Vector3(.65, 2.5, -13), "size": .6, "power": .42, "energy": 2.2, "color": Color(.96, 1, .8)},
 		{"at": Vector3(.05, 2.4, -.75), "size": .6, "power": .25, "energy": 1.3, "color": Color(.96, 1, .8)},
 		{"at": Vector3(-4, 2.5, -12.5), "size": .6, "power": .12, "energy": .6, "color": Color(.96, 1, .8)}]},
-	"gare": {"left": -2.9, "right": 5.9, "expo": .38, "night": false, "ambient": .55, "sunny": [.6, 1.0], "sky": 1.45, "lamps": [
+	"gare": {"left": -2.9, "right": 5.9, "expo": .38, "night": false, "gloss": .10, "motes": .5, "ambient": .55, "sunny": [.6, 1.0], "sky": 1.45, "lamps": [
 		{"at": Vector3(620, 260, -520), "size": 30.0, "power": 1.6e6, "energy": 1.2, "color": Color(1, .95, .8)}]},
 	"boite": {"expo": .45, "night": true, "ambient": .13, "sky": 1.0, "lamps": [
 		{"at": Vector3(8.1, 6.0, -9.5), "size": .25, "power": 37.0, "energy": 2.2, "color": Color(1, .72, .42)},
 		{"at": Vector3(-14, 5.5, -1.3), "size": .25, "power": 10.0, "energy": 1.6, "color": Color(1, .74, .46)},
 		{"at": Vector3(1.0, 3.0, 3.0), "size": .5, "power": 0.0, "energy": 1.2, "color": Color(1, .9, .78)}]},
-	"hall": {"glass": Vector2(9.7, .42), "expo": .5, "night": false, "ambient": .75, "sky": 1.5, "lamps": [
-		{"at": Vector3(420, 420, -120), "size": 130.0, "power": 2.2e5, "energy": .55, "color": Color(1, .98, .94)}]},
+	"hall": {"glass": Vector2(9.7, .42), "gloss": .85, "gloss_light": .9, "motes": .5, "expo": .5, "night": false, "ambient": .75, "sky": 1.5, "lamps": [
+		{"at": Vector3(420, 420, -120), "size": 130.0, "power": 2.2e5, "energy": 1.15, "color": Color(1, .98, .94)}]},
 	"stand": {"expo": .5, "night": false, "ambient": 1.0, "sky": 1.0, "lamps": []},
 }
 const BLOCK := Rect2(-.62, .22, 1.24, 1.90)      # m, face du bloc balistique du stand de tir
@@ -51,6 +49,7 @@ const WAYS := {"parking": [[Vector3(-1.2, 1.4, -6), Vector3(-1.2, 1.4, -14), Vec
 	"hall": [[Vector3(-1.6, .2, -11.5), Vector3(-3.9, .1, -11.9)], [Vector3(-.5, .3, -16), Vector3(-5.5, .1, -17)]]}      # derrière l'armoire, au fond de l'allée
 ## Rues de part et d'autre de la boîte de nuit, derrière les voitures garées.
 const STREETS := {"boite": [Vector3(-4.6, 0, -16), Vector3(5.2, 0, -17)]}
+const HITS := 24           # impacts gardés ; au-delà, le plus ancien s'efface
 const DARK := .06          # part de lumière qui reste pendant une panne
 var _mat := ShaderMaterial.new()
 var _env := Environment.new()
@@ -66,10 +65,12 @@ var _left := -INF
 var _right := INF
 var _glass := Vector2(INF, 0)
 var _flash := PackedVector4Array([Vector4.ZERO, Vector4.ZERO])
-var _shoes := {}      # squelette -> chaussures, pour les ombres
 var _club: Boite
 var _dir := ""
 var _info := {}
+var _hits: Array[Vector4] = []
+var _faces: Array[Vector3] = []
+var _motes: Poussiere
 var _block := 0.0          # distance du bloc et de sa cible ; nul sans bloc
 
 func _init(place: String) -> void:
@@ -106,6 +107,8 @@ func _init(place: String) -> void:
 	_mat.set_shader_parameter("tint", _tint)
 	_mat.set_shader_parameter("expo", _expo)
 	_mat.set_shader_parameter("ambient", l.ambient)
+	_mat.set_shader_parameter("gloss", l.get("gloss", 0.0))
+	_mat.set_shader_parameter("gloss_light", Vector3.ONE * l.get("gloss_light", 1.0))
 	var sunny: Array = l.get("sunny", [-2.0, -1.0])
 	_mat.set_shader_parameter("sunny", Vector2(sunny[0], sunny[1]))
 	var lamps := PackedVector4Array()
@@ -131,6 +134,8 @@ func _init(place: String) -> void:
 	screen.custom_aabb = AABB(Vector3.ONE * -100, Vector3.ONE * 200)
 	add_child(screen)
 	_light_people(l, load(dir + "ciel.exr"))
+	_motes = Poussiere.new(l)
+	add_child(_motes)
 	if place == "boite":
 		_club = Boite.new(_mat)
 		add_child(_club)
@@ -159,11 +164,18 @@ func _light_people(l: Dictionary, sky_map: Texture2D) -> void:
 	var sky := PanoramaSkyMaterial.new()
 	sky.panorama = sky_map
 	env.sky.sky_material = sky
-	env.sky.radiance_size = Sky.RADIANCE_SIZE_64
+	if Decor.advanced():
+		var m := ShaderMaterial.new()
+		m.shader = load("res://scripts/ciel.gdshader")
+		m.set_shader_parameter("panorama", sky_map)
+		env.sky.sky_material = m
+	env.sky.radiance_size = Sky.RADIANCE_SIZE_128
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.background_energy_multiplier = l.sky      # avec un ciel, c'est elle qui règle la lumière ambiante
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_white = 6.0
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC      # la même que le stand ; ACES bouchait les noirs et tirait la peau vers l'orange
+	env.tonemap_white = 1.6
+	if Decor.advanced():
+		_refine(env)
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -181,10 +193,31 @@ func _light_people(l: Dictionary, sky_map: Texture2D) -> void:
 			o.omni_attenuation = 1.0
 		o.light_color = q.color
 		o.light_energy = q.energy
-		o.shadow_enabled = q == l.lamps[0]
+		if q == l.lamps[0]:
+			# Rendu simple : une lumière à ombre s'y ajoute après coup, sur des couleurs déjà codées, et tire la peau vers l'orange.
+			# Les personnages calculent alors eux-mêmes l'ombre de leurs membres (peau.gdshader).
+			o.shadow_enabled = Decor.advanced()
+			if o is DirectionalLight3D:      # diamètre vu, en degrés : bord d'autant plus flou que la source est large
+				o.light_angular_distance = rad_to_deg(2.0 * atan(q.size / q.at.length()))
+			else:
+				o.light_size = q.size
+			Personnage.key = Vector4(q.at.x, q.at.y, q.at.z, 0.0 if o.shadow_enabled else q.size)
 		add_child(o)
 		o.set_meta("energy", q.energy)
 		_lamps.append(o)
+
+## Ce que seul le rendu avancé sait faire : creux et plis assombris au pixel près, ombres douces, halo autour des lampes et des vitres.
+func _refine(env: Environment) -> void:
+	env.ssao_enabled = true
+	env.ssao_radius = .35
+	env.ssao_intensity = 2.0
+	env.ssao_light_affect = .15
+	env.glow_enabled = true
+	env.glow_intensity = .35
+	env.glow_hdr_threshold = 1.0
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
+	RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
+	RenderingServer.sub_surface_scattering_set_quality(RenderingServer.SUB_SURFACE_SCATTERING_QUALITY_MEDIUM)
 
 # --- relief -----------------------------------------------------------------------
 
@@ -222,10 +255,33 @@ func impact(origin: Vector3, dir: Vector3) -> void:
 	var d := _pixel(_relief, dir).r
 	if d <= 0.0 or d > 60.0:
 		return
-	var c := _pixel(_normals, dir)
-	var normal := (Vector3(c.r, c.g, c.b) * 2.0 - Vector3.ONE).normalized()
-	var l := minf(_pixel(_light, dir).r * _expo * .33, .2)
-	pierce(origin + dir * d, normal, Color(_tint.x * l, _tint.y * l, _tint.z * l).linear_to_srgb(), Color("b9b0a2"))
+	var normal := Vector3.ZERO
+	for x in [-.004, -.002, 0.0, .002, .004]:      # en moyenne autour : le relief est moins fin que la photo
+		for y in [-.004, -.002, 0.0, .002, .004]:
+			var c := _pixel(_normals, dir + Vector3(x, y, 0))
+			if c.r >= 0.0:
+				normal += (Vector3(c.r, c.g, c.b) * 2.0 - Vector3.ONE).normalized()
+	normal = normal.normalized()
+	if normal.dot(dir) > -.05:
+		normal = -dir
+	var at := origin + dir * d
+	var glass := _pixel(_light, dir).b > .5
+	if at.y > .5 and at.x > _glass.x + _glass.y * at.z + .8:      # la verrière du hall
+		glass = true
+		normal = Vector3(-1, 0, _glass.y).normalized()
+	_hits.append(Vector4(at.x, at.y, at.z, randf() * .99 + (2.0 if glass else 0.0)))
+	_faces.append(normal)
+	if _hits.size() > HITS:
+		_hits.pop_front()
+		_faces.pop_front()
+	_mat.set_shader_parameter("hits", _hits.size())
+	var all := PackedVector4Array(_hits)
+	var faces := PackedVector3Array(_faces)
+	all.resize(HITS)
+	faces.resize(HITS)
+	_mat.set_shader_parameter("hit", all)
+	_mat.set_shader_parameter("hit_normal", faces)
+	burst(at + normal * .04, normal, Color("dfe8e8") if glass else Color("b9b0a2"), glass)
 
 # --- ombres et lumières posées sur la photo ---------------------------------------
 
@@ -233,50 +289,31 @@ func shade(people: Array) -> void:
 	var a := PackedVector4Array()
 	var b := PackedVector4Array()
 	var balls := PackedVector4Array()
+	var colours := PackedVector4Array()
 	for p: Personnage in people.slice(0, PEOPLE):
-		var at := p.gestes.at
-		if at.is_empty():
+		if p.limbs[0].size() != Personnage.PARTS.size():
 			continue
-		if not _shoes.has(p.skel):
-			_shoes[p.skel] = {"R": _shoe(p.skel, "R"), "L": _shoe(p.skel, "L")}
-		var world := p.skel.global_transform
-		var c := world * (at.Pelvis.origin as Vector3)
+		var c := p.skel.global_transform * (p.gestes.at.Pelvis.origin as Vector3)
 		balls.append(Vector4(c.x, c.y, c.z, 1.15))
-		for part in PARTS:
-			var from: Vector3 = at[part[0]].origin
-			var to: Vector3 = at[part[1]].origin
-			if part[1] == "Head":      # l'os s'arrête à la base du crâne
-				from = to
-				to += (to - at.Neck.origin).normalized() * .11
-			elif part[1].ends_with("Toe0"):      # la chaussure, jusqu'à la semelle
-				var shoe: Array = _shoes[p.skel][part[1][0]]
-				from = at[part[0]] * (shoe[0] as Vector3)
-				to = at[part[0]] * (shoe[1] as Vector3)
-			from = world * from
-			to = world * to
-			a.append(Vector4(from.x, from.y, from.z, part[2]))
-			b.append(Vector4(to.x, to.y, to.z, 0))
+		a.append_array(p.limbs[0])
+		b.append_array(p.limbs[1])
+		colours.append_array(p.tints)
 	_mat.set_shader_parameter("people", balls.size())
 	balls.resize(PEOPLE)
-	a.resize(PEOPLE * PARTS.size())
-	b.resize(PEOPLE * PARTS.size())
+	a.resize(PEOPLE * Personnage.PARTS.size())
+	b.resize(PEOPLE * Personnage.PARTS.size())
+	colours.resize(PEOPLE * Personnage.PARTS.size())
 	_mat.set_shader_parameter("ball", balls)
 	_mat.set_shader_parameter("part_a", a)
 	_mat.set_shader_parameter("part_b", b)
-
-## Talon et bout de la chaussure dans le repère de l'os du pied, d'après la pose de repos, où la semelle est au sol.
-static func _shoe(sk: Skeleton3D, side: String) -> Array:
-	var foot := sk.get_bone_global_rest(sk.find_bone("Bip01 %s Foot" % side))
-	var toe := sk.get_bone_global_rest(sk.find_bone("Bip01 %s Toe0" % side)).origin
-	var ahead := Vector3(toe.x - foot.origin.x, 0, toe.z - foot.origin.z).normalized() * .035
-	var inv := foot.affine_inverse()
-	return [inv * (Vector3(foot.origin.x, .042, foot.origin.z) - ahead), inv * (Vector3(toe.x, .042, toe.z) + ahead)]
+	_mat.set_shader_parameter("part_c", colours)
 
 func glow(place: int, at: Vector3, energy: float) -> void:
 	var f := Vector4(at.x, at.y, at.z, energy)
 	if _flash[place] != f:
 		_flash[place] = f
 		_mat.set_shader_parameter("flash", _flash)
+		_motes.flash(_flash)
 
 func dim(u: float) -> void:
 	_bright = lerpf(DARK, 1.0, u)
@@ -289,6 +326,7 @@ func light_up(torch: Torche) -> void:
 	var at := torch.global_position
 	_mat.set_shader_parameter("torch_at", Vector4(at.x, at.y, at.z, float(torch.lit)))
 	_mat.set_shader_parameter("torch_dir", -torch.global_basis.z)
+	_motes.light_up(torch)
 
 func pulse(u: float) -> void:
 	if _club:

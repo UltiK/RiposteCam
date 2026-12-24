@@ -44,6 +44,10 @@ L'accueil a trois lignes, à choisir à la souris ou au clavier (flèches, Entr�
   un problème.
 - **Paramètres** : périphériques (caméra, micro et sortie son, voir plus bas), écran et place de tir, suivi, son, exercices. Renseignez d'abord la
   largeur visible de l'écran et votre distance, puis faites la calibration.
+- **Rendu des images** (Paramètres, Écran et place) : « Simple » est celui de toujours, le plus rapide. « Avancé » ajoute des ombres plus
+  douces, des creux plus marqués, une peau moins mate et un halo autour des lumières ; le jeu se ferme puis se rouvre. S'il ne démarre pas sur
+  votre ordinateur, le simple revient tout seul. Il peut retarder l'image de quelques millisecondes : comparez vos tirs, et gardez le simple
+  si l'impact vous semble en retard.
 
 Sans suivi lancé, la souris remplace l'arme.
 
@@ -358,6 +362,8 @@ La réaction dépend de l'endroit touché, dans tous les exercices en 3D :
 - Planche d'images d'un geste ou d'une chute : `godot --path game res://essais/planche.tscn -- sortie.png male_adult_05:arme:0:.6:.2:thorax@.9:0`
 - Stand sans caméra : `python tools/fake_tracker.py`
 - Latence écran + caméra : `.venv/bin/python tools/measure_latency.py --camera 0 --fps 60` (l'écran montre ce que voit la caméra, puis Espace)
+- Personnages et armes, dans `tools/assets/` : `finesse.gd` et `matieres.py` (matières, reliefs, rondeurs), `teintes.gd` (reflets au sol),
+  `bouches.py` (mouvement des lèvres), `armes.py`. À relancer seulement si l'on change un modèle ou une voix.
 - Mode photo, dans `tools/photo_mode/` : `prepare.py`, `backgrounds.py` et `real_guns.py` (vraies photos Open Images),
   `render.js`, `train.py`, puis `evaluate.py`, `false_alarms.py` et `recall.py` pour les mesures. Demande les photos
   `droite.jpg`, `gauche.jpg` et `face.jpg` dans `data/photos/`, non versionnées.

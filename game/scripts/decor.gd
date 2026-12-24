@@ -28,6 +28,10 @@ func is_free(_p: Vector3) -> bool:
 func reach(_dir: Vector3) -> float:
 	return INF
 
+## Vrai avec le rendu avancé de Godot (voir Paramètres, Écran), faux avec le rendu simple.
+static func advanced() -> bool:
+	return RenderingServer.get_current_rendering_method() != "gl_compatibility"
+
 ## Personnages à prendre en compte pour les ombres.
 func shade(_people: Array) -> void:
 	pass
@@ -56,7 +60,7 @@ func pierce(at: Vector3, normal: Vector3, dark: Color, dust: Color) -> void:
 	var h := hole(.035, dark)
 	h.look_at_from_position(p, p - normal, Vector3.FORWARD if absf(normal.y) > .9 else Vector3.UP)
 	add_child(h)
-	puff(p + normal * .05, dust)
+	burst(p, normal, dust)
 	get_tree().create_timer(20.0).timeout.connect(h.queue_free)
 
 static func hole(radius: float, color: Color) -> MeshInstance3D:
@@ -81,6 +85,12 @@ static func hole(radius: float, color: Color) -> MeshInstance3D:
 	n.material_override = m
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return n
+
+## Éclats arrachés par une balle : une bouffée vive, des fragments, puis un voile qui s'attarde et retombe.
+func burst(at: Vector3, normal: Vector3, dust: Color, glass := false) -> void:
+	add_child(Nuage.new(at + normal * .04, Color(dust, .75), .22, .55, 9 if glass else 6))
+	if not glass:
+		add_child(Nuage.new(at + normal * .12, Color(dust, .30), .38, 1.7))
 
 ## Bouffée de poussière, brève.
 func puff(at: Vector3, color: Color) -> void:

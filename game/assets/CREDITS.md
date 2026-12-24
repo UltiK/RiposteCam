@@ -1,7 +1,9 @@
 # Ressources du stand
 
 - **Personnages et attitudes** : [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), licence MIT
-  (`LICENCE-Rocketbox.md`). Textures réduites, matières refaites.
+  (`LICENCE-Rocketbox.md`). Textures réduites, matières, reliefs et rondeurs refaits ici (`tools/assets/matieres.py`).
+- **Pistolet des adversaires** : [Service Pistol](https://polyhaven.com/a/service_pistol) de Mateusz Sadek, Poly Haven, CC0, réduit à l'arme seule.
+  Les fusils, leurs matières (acier, bois, polymère) et les impacts sont faits ici.
 - **Détonations** : *The Free Firearm Sound Library* de Ben Jaszczak, Brian Nelson, Kevin Heras et Matthew Nanney
   (Still North Media), domaine public CC0 (`LICENCE-sons-CC0.txt`), depuis
   [ce miroir](https://github.com/buddingmonkey/FreeFirearmsSFXLibrary). Tirs réels de Walther PPQ 9 mm, deux micros

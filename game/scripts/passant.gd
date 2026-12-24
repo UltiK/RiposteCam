@@ -175,3 +175,6 @@ func grazed(origin: Vector3, dir: Vector3) -> bool:
 	var o := inv * origin
 	var d := (inv.basis * dir).normalized()
 	return gestes.at.values().any(func(b): return (b.origin - o).cross(d).length() < .45)
+
+func afraid() -> bool:
+	return _afraid or super()

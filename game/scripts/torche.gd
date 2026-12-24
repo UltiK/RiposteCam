@@ -18,6 +18,7 @@ func _init() -> void:
 		s.spot_angle = c[1]
 		s.spot_angle_attenuation = c[2]
 		s.spot_attenuation = DECAY
+		s.light_specular = .4
 		s.spot_range = 60.0
 		add_child(s)
 		_spots.append(s)

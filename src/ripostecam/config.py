@@ -33,6 +33,7 @@ class Config:
     screen_w_m: float = 0.60
     screen_h_m: float = 0.34
     mode: str = "auto"                  # marqueurs, photo ou auto
+    render: str = "simple"              # rendu du jeu : simple ou avance
     calibrations: dict = field(default_factory=dict)
     clicks: dict = field(default_factory=dict)      # son de vos tirs, par nom de micro
 

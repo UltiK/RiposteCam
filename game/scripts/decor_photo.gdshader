@@ -3,9 +3,12 @@ shader_type spatial;
 // les piliers, y font de l'ombre, et la lampe torche éclaire les matières. Tout est calculé ici, sans les lumières du moteur.
 render_mode unshaded, cull_disabled, depth_draw_always, fog_disabled;
 
+#include "res://scripts/tons.gdshaderinc"
+#include "res://scripts/bruit.gdshaderinc"
 const int PEOPLE = 6;
 const int PARTS = 13;
 const int LAMPS = 3;
+const int HITS = 24;
 uniform vec4 span;                  // étendue de la photo en degrés : cap et hauteur du coin haut gauche, largeur, hauteur
 uniform sampler2D photo : filter_linear_mipmap_anisotropic, repeat_disable;       // matière, codée en sRGB sur 0..4
 uniform sampler2D light_map : filter_linear, repeat_disable;       // rouge : lumière du lieu ; vert : clarté de la matière ; bleu : vitres du club
@@ -27,6 +30,12 @@ uniform int people;
 uniform vec4 ball[PEOPLE];          // sphère qui contient chaque personnage
 uniform vec4 part_a[78];            // membres : segment et rayon
 uniform vec4 part_b[78];
+uniform vec4 part_c[78];            // leur couleur
+uniform float gloss = 0.0;          // brillance du sol : part de ce qu'il reflète, vu en rasant
+uniform vec3 gloss_light = vec3(1.0);     // lumière reçue par ce qui s'y reflète
+uniform int hits = 0;               // impacts de balles
+uniform vec3 hit_normal[HITS];
+uniform vec4 hit[HITS];             // position ; tirage entre 0 et 1, plus 2 dans une vitre
 uniform vec4 torch_at;              // position, 1 si allumée
 uniform vec3 torch_dir;
 uniform vec4 torch_cone[2];         // faisceau, halo : énergie, cosinus du demi-angle, adoucissement du bord, décroissance
@@ -112,8 +121,8 @@ float openness(vec3 p, vec3 n) {
 				vec3 a = part_a[k].xyz;
 				vec3 ba = part_b[k].xyz - a;
 				vec3 d = a + ba * clamp(dot(p - a, ba) / dot(ba, ba), 0.0, 1.0) - p;
-				float s = part_a[k].w * 1.25 / max(length(d), part_a[k].w);
-				open *= 1.0 - 0.9 * max(dot(normalize(d), n), 0.0) * s * s;
+				float s = part_a[k].w * 1.6 / max(length(d), part_a[k].w);
+				open *= 1.0 - min(0.9 * max(dot(normalize(d), n), 0.0) * s * s, 0.93);
 			}
 		}
 	}
@@ -128,6 +137,59 @@ float clear_way(vec3 p, vec3 at) {
 		open = min(open, smoothstep(-0.35, -0.15, textureLod(relief, place(q), 0.0).r - length(q)));
 	}
 	return open;
+}
+
+// Impact dans un mur : trou, cratère de matière fraîche aux bords écaillés, poudre autour. Dans une vitre : étoile de fêlures.
+// d : du centre au point ; l : vers la lampe principale ; px : largeur d'un pixel à cette distance. Creuse aussi la normale, pour la torche.
+vec3 scar(vec3 matter, vec3 d, float kind, vec3 l, vec3 flat_n, float px, inout vec3 n) {
+	vec3 a = normalize(cross(flat_n, abs(flat_n.y) > 0.9 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0)));
+	vec3 b = cross(flat_n, a);
+	vec2 q = vec2(dot(d, a), dot(d, b));
+	float r = length(q);
+	float seed = fract(kind) * 60.0;
+	vec2 way = q / max(r, 1e-4);
+	if (kind >= 2.0) {
+		float turn = atan(q.y, q.x) * 11.0 / 6.2832 + seed;
+		float i = mod(floor(turn), 11.0);
+		float long = 0.05 + 0.15 * hash(vec2(i, floor(seed)));
+		float off = abs(fract(turn) - 0.25 - 0.5 * hash(vec2(i, 3.0)) - 0.10 * (soft(vec2(r * 60.0, i)) - 0.5)) * r * 0.571;
+		float thin = max(0.0018, 0.9 * px);
+		float crack = (1.0 - smoothstep(0.3 * thin, 1.3 * thin, off)) * (1.0 - smoothstep(0.5 * long, long, r));
+		float ring = 0.045 + 0.02 * hash(vec2(i, 8.0));
+		crack = max(crack, 0.7 * (1.0 - smoothstep(0.3 * thin, 1.3 * thin, abs(r - ring))) * step(0.45, hash(vec2(i, 12.0))));
+		float frost = 1.0 - smoothstep(0.008, 0.026 + 0.012 * soft(way * 4.0 + seed), r);
+		matter = mix(matter, vec3(0.9, 0.95, 0.95), clamp(0.75 * crack + 0.8 * frost, 0.0, 0.92));
+		return mix(matter, vec3(0.015), 1.0 - smoothstep(0.006, 0.009, r));
+	}
+	float rough = fbm(q * 90.0 + seed);
+	float edge = 0.026 + 0.020 * soft(way * 1.7 + seed) + 0.016 * (rough - 0.5);
+	float grey = dot(matter, vec3(0.2126, 0.7152, 0.0722));
+	vec3 fresh = mix(vec3(grey), matter, 0.6) * (1.2 + 0.5 * (rough - 0.5)) + vec3(0.05, 0.045, 0.036);
+	float inside = 1.0 - smoothstep(edge - 0.004, edge, r);
+	float dust = 0.35 * (1.0 - smoothstep(edge, 0.11, r)) * smoothstep(0.35, 0.7, fbm(q * 28.0 + seed + 9.0));
+	vec3 slope = -(a * way.x + b * way.y) * inside * smoothstep(0.006, 0.6 * edge, r);
+	float lit = clamp(1.0 + 0.9 * dot(slope, l) - 0.25 * inside * (1.0 - r / edge), 0.25, 1.7);
+	n = normalize(n + 0.8 * slope);
+	matter = mix(matter, fresh, max(inside, dust)) * lit;
+	return mix(matter, vec3(0.006), 1.0 - smoothstep(0.007, 0.0115, r + 0.004 * (rough - 0.5)));
+}
+
+// Reflet des personnes dans un sol brillant : flou d'autant plus large que le membre est haut. rgb : couleur ; a : part cachée.
+vec4 mirrored(vec3 p, vec3 dir) {
+	vec3 l = reflect(dir, vec3(0.0, 1.0, 0.0));
+	vec4 sum = vec4(0.0);
+	float open = 1.0;
+	for (int i = 0; i < people; i++) {
+		float t = max(dot(ball[i].xyz - p, l), 0.0);
+		if (distance(p + l * t, ball[i].xyz) < ball[i].w + 0.1 * t) {
+			for (int k = i * PARTS; k < (i + 1) * PARTS; k++) {
+				float c = blocked(p, l, 40.0, 1.6, part_a[k], part_b[k].xyz);
+				sum += vec4(part_c[k].rgb, 1.0) * c;
+				open *= 1.0 - c;
+			}
+		}
+	}
+	return vec4(sum.rgb / max(sum.a, 1e-4), 1.0 - open);
 }
 
 // Derrière les vitres dépolies : deux couleurs qui se déplacent. Le couloir de l'entrée, lui, garde la première.
@@ -151,6 +213,17 @@ void fragment() {
 		vec2 dy = dFdy(a);
 		matter = finer(matter, near_photo, near_span, 0.4, a, dx, dy);
 		matter = finer(matter, block_photo, block_span, block_foot, a, dx, dy);
+	}
+
+	for (int i = 0; i < hits; i++) {
+		// Sur le plan de la surface touchée, et non sur le relief, trop grossier pour un si petit dessin.
+		vec3 h = hit[i].xyz - eye;
+		vec3 flat_n = hit_normal[i];
+		float t = dot(h, flat_n) / min(dot(dir, flat_n), -0.03);
+		vec3 d = dir * t - h;
+		if (dot(d, d) < 0.045 && abs(t - dist) < 0.05 * t + 0.15 && (hit[i].w >= 2.0 || dot(n, flat_n) > 0.5)) {
+			matter = scar(matter, d, hit[i].w, normalize(lamp[0].xyz - p), flat_n, t * 2.0 / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y), n);
+		}
 	}
 
 	float direct = smoothstep(sunny.x, sunny.y, light.r);
@@ -200,7 +273,17 @@ void fragment() {
 			more += vec3(1.0, 0.59, 0.25) * flash[i].w * max(dot(n, normalize(l)), 0.0) / (1.0 + dot(l, l));
 		}
 	}
-	ALBEDO = coded(c + matter * light.g * more);
+	if (gloss > 0.0 && n.y > 0.9 && p.y < 0.2 && people > 0) {
+		vec4 m = mirrored(p, dir);
+		c = mix(c, m.rgb * gloss_light, m.a * gloss * (0.12 + 0.88 * pow(1.0 - max(-dir.y, 0.0), 3.0)));
+	}
+	c = photo_tone(c + matter * light.g * more);
 	vec4 q = PROJECTION_MATRIX * vec4(v * dist / length(v), 1.0);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	ALBEDO = coded(c);
 	DEPTH = 0.5 * q.z / q.w + 0.5;
+#else
+	ALBEDO = c;      // en rendu avancé, c'est le moteur qui code la couleur, et la profondeur va de 1 (près) à 0
+	DEPTH = q.z / q.w;
+#endif
 }

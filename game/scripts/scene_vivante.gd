@@ -44,7 +44,9 @@ func _players() -> Array:
 
 func _fill(_back: float) -> void:
 	ground = Terrain.new(_decor, _tan * _aspect())
-	for id in _players():
+	var cast := _players()
+	Personnage.fetch(cast)
+	for id in cast:
 		var p := Acteur.new()
 		add_child(p)
 		p.you = _decor.eye

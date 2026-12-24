@@ -86,6 +86,16 @@ func outputs() -> Array:
 static func plain(name: String) -> String:
 	return " ".join(name.replace("\u00a0", " ").split(" ", false))
 
+## Codes de sortie que comprend « ripostecam jouer » : rouvrir le jeu avec cet autre rendu.
+const RELAUNCH := {"simple": 43, "avance": 44}
+
+func use_render(kind: String) -> void:
+	save_settings()
+	if not OS.has_environment("RIPOSTECAM"):      # jeu ouvert seul
+		var a := PackedStringArray(["--path", ProjectSettings.globalize_path("res://")])
+		OS.set_restart_on_exit(true, a + PackedStringArray(["--rendering-method", "forward_plus"] if kind == "avance" else []))
+	get_tree().quit(RELAUNCH[kind] if OS.has_environment("RIPOSTECAM") else 0)
+
 func save_settings() -> void:
 	if keep_files:
 		FileAccess.open(PATH, FileAccess.WRITE).store_string(JSON.stringify(

@@ -1,6 +1,7 @@
 """Commandes : ripostecam verifier | support | jouer | live | analyser"""
 import argparse
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -15,6 +16,21 @@ from .config import DEFAULT, Config
 TO_GAME, FROM_GAME, TO_VIEW = ("127.0.0.1", 5005), ("127.0.0.1", 5006), ("127.0.0.1", 5007)
 CALIBRATION_SOUND = Path("data/calibration/son.wav")
 STAND = Path(__file__).parents[2] / "game"
+RENDERS = {43: "simple", 44: "avance"}      # codes de sortie du jeu : à rouvrir avec cet autre rendu (session.gd, RELAUNCH)
+TRIAL = 25                                  # s ; le rendu avancé qui s'arrête avant n'est pas supporté par cette machine
+
+
+def launch(godot, render):
+    """Ouvre le jeu. Le rendu simple est celui du projet."""
+    extra = ["--rendering-method", "forward_plus"] if render == "avance" else []
+    return subprocess.Popen([godot, "--path", str(STAND), *extra], env=os.environ | {"RIPOSTECAM": "1"})
+
+
+def next_render(code, render, lasted):
+    """Rendu avec lequel rouvrir le jeu, d'après son code de sortie ; None s'il est vraiment fini."""
+    if code in RENDERS:
+        return RENDERS[code]
+    return "simple" if render == "avance" and code and lasted < TRIAL else None
 
 
 def run(cfg, path, photo=True, body=True, godot=None):
@@ -146,8 +162,17 @@ def run(cfg, path, photo=True, body=True, godot=None):
     game, n, t_status, spent, bodies, t_retry = None, 0, time.monotonic(), [], 0, 0.0
     try:
         if godot:
-            game = subprocess.Popen([godot, "--path", str(STAND)])
-        while not stop.is_set() and (game is None or game.poll() is None):
+            game, t_game = launch(godot, cfg.render), time.monotonic()
+        while not stop.is_set():
+            if game and game.poll() is not None:
+                again = next_render(game.returncode, cfg.render, time.monotonic() - t_game)
+                if not again:
+                    break
+                if game.returncode not in RENDERS:
+                    print("Le rendu avancé ne démarre pas sur cet ordinateur : retour au rendu simple.", flush=True)
+                cfg.render = again
+                cfg.save(path)
+                game, t_game = launch(godot, again), time.monotonic()
             wake.wait(0.004)
             wake.clear()
             now = time.monotonic()

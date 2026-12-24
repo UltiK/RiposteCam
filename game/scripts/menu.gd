@@ -180,7 +180,9 @@ func _set_ecran() -> void:
 		_choice(g, "Afficher le jeu sur", screens, DisplayServer.window_get_current_screen() + 1, func(v):
 			Session.monitor = v
 			Session.show_on_monitor())
-	_advice("Mesurez l'image elle-même, sans le bord de l'écran, et la distance entre l'écran et vos yeux. La taille des personnages et des cibles en dépend. Après un changement, refaites la calibration.")
+	_choice(g, "Rendu des images", {"simple": "Simple", "avance": "Avancé (à essayer)"}, "avance" if Decor.advanced() else "simple",
+		Session.use_render)
+	_advice("Mesurez l'image elle-même, sans le bord de l'écran, et la distance entre l'écran et vos yeux. La taille des personnages et des cibles en dépend. Après un changement, refaites la calibration. Changer le rendu ferme puis rouvre le jeu ; gardez le simple si vos tirs vous semblent en retard.")
 
 func _set_suivi() -> void:
 	var g := _column()

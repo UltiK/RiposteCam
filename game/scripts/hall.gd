@@ -255,6 +255,7 @@ func _line(p: Acteur, line: String, role := "agresseur") -> void:
 		if k.who == p and Tracker.now() < k.until:
 			return
 	var player := Ambiance.speak(_voices[p], line, p.position)
+	p.visage.say("%s/%s" % [_voices[p], line], Tracker.now())
 	_talks.append({"who": p, "player": player, "sound": player.stream if player else null, "text": LINES[line],
 		"until": Tracker.now() + maxf(1.2, .07 * LINES[line].length())})
 
@@ -264,6 +265,7 @@ func _quiet() -> void:
 		if k.who.down() or k.who.kneel_at < INF:
 			if k.player and k.player.stream == k.sound:
 				k.player.stop()
+			k.who.visage.hush()
 			_talks.erase(k)
 		elif Tracker.now() > k.until + 3.0:
 			_talks.erase(k)

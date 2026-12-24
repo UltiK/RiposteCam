@@ -3,6 +3,7 @@ shader_type spatial;
 // matières transparentes, après la cible, qui ignore la profondeur.
 render_mode unshaded, depth_draw_always, fog_disabled;
 
+#include "res://scripts/tons.gdshaderinc"
 uniform sampler2D skin : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 paint = vec4(0.0);      // couleur unie ; transparente : le bois
 uniform vec3 light = vec3(0.64, 0.625, 0.60);        // reçue de face, en haut du panneau
@@ -38,6 +39,11 @@ void fragment() {
 		vec3 d = flash.xyz - world;
 		l += vec3(1.0, 0.59, 0.25) * flash.w * max(dot(normalize(d), n), 0.0) / (1.0 + 3.0 * dot(d, d));
 	}
-	ALBEDO = coded(c * l);
+	c = photo_tone(c * l);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	ALBEDO = coded(c);
+#else
+	ALBEDO = c;
+#endif
 	ALPHA = 1.0;
 }

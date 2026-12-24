@@ -287,3 +287,22 @@ def test_live_enregistre_puis_analyse(tmp_path, monkeypatch):
     assert r["son"]["acceptes_par_etape"]["tir"] in (7, 8) and r["son"]["micro"] == "Micro"
     assert cfg.clicks == {"Micro": {"shape": [1.0]}}      # le son appris dans le stand n'est pas remplacé
     assert r["suivi"]["tir"]["marqueurs"] == 1.0
+
+
+def test_changer_de_rendu():
+    """Le jeu demande par son code de sortie à être rouvert ; un rendu avancé qui ne démarre pas ramène au simple."""
+    assert cli.next_render(44, "simple", 300) == "avance"
+    assert cli.next_render(43, "avance", 300) == "simple"
+    assert cli.next_render(0, "avance", 3) is None
+    assert cli.next_render(1, "avance", 3) == "simple"
+    assert cli.next_render(1, "avance", 300) is None
+    assert cli.next_render(1, "simple", 3) is None
+
+
+def test_lancer_le_jeu(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(cli.subprocess, "Popen", lambda c, env: seen.update(c=c, env=env))
+    cli.launch("godot", "simple")
+    assert seen["c"] == ["godot", "--path", str(cli.STAND)] and seen["env"]["RIPOSTECAM"] == "1"
+    cli.launch("godot", "avance")
+    assert seen["c"][-2:] == ["--rendering-method", "forward_plus"]

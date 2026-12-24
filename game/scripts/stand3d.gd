@@ -83,6 +83,7 @@ func _open(fov: float, back: float, focus: Vector2) -> void:
 
 ## Charge les personnages.
 func _fill(back: float) -> void:
+	Personnage.fetch(PEOPLE)
 	for id in PEOPLE:
 		var p := Personnage.new()
 		add_child(p)

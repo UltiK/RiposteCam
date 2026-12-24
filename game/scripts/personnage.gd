@@ -66,10 +66,37 @@ var _history: Array = []   # [t, poses globales des os, transform du personnage]
 var _skin := {}
 var _marks: Array = []     # traces : {rest, size, t}
 var _stains := ShaderMaterial.new()
+var _cloth: Array[ShaderMaterial] = []      # matières de la peau et des vêtements
+var visage: Visage
+var limbs: Array[PackedVector4Array] = [PackedVector4Array(), PackedVector4Array()]      # membres, en segments : début et rayon, fin
+var _shoes := {}
+static var key := Vector4.ZERO       # lumière principale du lieu : place, et taille pour le bord des ombres ; 0 : le moteur s'en charge
+static var _around: Array = []      # tous les personnages présents
 var _sex := "m"
+
+## Commence à charger leurs images, toutes à la fois ; setup() les reprend.
+static var _all_tints := {}
+var tints := PackedVector4Array()      # couleur moyenne de chaque membre, dans l'ordre de PARTS, pour les reflets
+
+static func fetch(ids: Array) -> void:
+	for who in ids:
+		var dir := "res://assets/personnages/%s/" % who
+		for f in ResourceLoader.list_directory(dir):
+			if f.get_extension() in ["jpg", "png"]:
+				ResourceLoader.load_threaded_request(dir + f)
+
+static func _get_image(path: String) -> Texture2D:
+	if ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+		return ResourceLoader.load_threaded_get(path)
+	return load(path)
 
 func setup(who: String, clips := IDLES + [RUN, JOG, LIMP, BACK]) -> void:
 	id = who
+	if _all_tints.is_empty():
+		_all_tints = JSON.parse_string(FileAccess.get_file_as_string("res://assets/personnages/teintes.json"))
+	for c in _all_tints.get(who, []):
+		tints.append(Vector4(c[0], c[1], c[2], 0))
+	tints.resize(PARTS.size())
 	_sex = id[0]
 	var dir := "res://assets/personnages/%s/" % id
 	var model: Node3D = load(dir + "modele.scn").instantiate()
@@ -82,6 +109,7 @@ func setup(who: String, clips := IDLES + [RUN, JOG, LIMP, BACK]) -> void:
 		m.next_pass = _stains
 		_mesh.set_surface_override_material(i, m)
 	_k = skel.get_bone_global_rest(skel.find_bone("Bip01 Head")).origin.y / 1.587
+	visage = Visage.new(skel, hash(id) + get_instance_id())
 	var lib := AnimationLibrary.new()
 	for n in clips:
 		lib.add_animation(n, load("res://assets/animations/%s_%s.res" % [_sex, n]))
@@ -110,23 +138,30 @@ func equip(kind: String) -> void:
 func long() -> bool:
 	return gun != "pistolet"
 
-func _material(dir: String, kind: String) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
+func _material(dir: String, kind: String) -> Material:
 	if kind == "opacity":
-		m.albedo_texture = load(dir + "opacity_color.png")
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = _get_image(dir + "opacity_color.png")
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		m.alpha_scissor_threshold = 0.35
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		m.roughness = 1.0
 		m.metallic_specular = 0.0      # sinon les mèches scintillent à contre-jour
 		return m
-	m.albedo_texture = load(dir + kind + "_color.jpg")
-	m.normal_enabled = true
-	m.normal_texture = load(dir + kind + "_normal.jpg")
-	m.roughness = 0.62 if kind == "head" else 0.85
-	m.metallic_specular = 0.35 if kind == "head" else 0.2
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	return m
+	var c := ShaderMaterial.new()
+	c.shader = load("res://scripts/peau.gdshader")
+	c.set_shader_parameter("fade", .12)
+	c.set_shader_parameter("key", key)
+	for k in {"colour": "color", "relief": "normal", "matter": "matter"}.keys():
+		c.set_shader_parameter(k, _get_image(dir + kind + "_%s.jpg" % {"colour": "color", "relief": "normal", "matter": "matter"}[k]))
+	_cloth.append(c)
+	return c
+
+func _enter_tree() -> void:
+	_around.append(self)
+
+func _exit_tree() -> void:
+	_around.erase(self)
 
 ## Remet le personnage debout, au repos, pour une nouvelle manche.
 func begin(what: String, hesitate: bool, rng: RandomNumberGenerator) -> void:
@@ -709,6 +744,8 @@ func _after_pose() -> void:
 	for i in poses.size():
 		poses[i] = skel.get_bone_global_pose(i)
 	_history.append([now, poses, skel.global_transform])
+	_express(now)
+	_shadow()
 	while _history.size() > 2 and now - _history[0][0] > HISTORY:
 		_history.pop_front()
 	if held.has(item) and held[item].visible:
@@ -740,6 +777,75 @@ func _after_pose() -> void:
 			_held_then = [now, o.global_position]
 	if not _marks.is_empty():
 		_show_marks()
+
+## Son visage dit ce qu'il ressent.
+func _express(now: float) -> void:
+	if down():
+		visage.mood = "mort" if now > fall_at + .5 else "peur"
+	elif item in ["arme", "couteau"] and (held[item].visible or act_at < now) and quit_at == INF:
+		visage.mood = "menace"
+	else:
+		visage.mood = "peur" if afraid() else "calme"
+	visage.target = to_local(eye) if gestes.look_w > .3 and item != "telephone" else Vector3.INF
+	visage.apply(skel, now)
+
+## Vrai s'il a peur : il fuit, se terre, se rend ou lève les mains.
+func afraid() -> bool:
+	return pressed < 0 or yields or quit_at < INF or (item == "mains" and act_at < Tracker.now())
+
+const PARTS := [["Pelvis", "Spine2", .155], ["Neck", "Head", .095], ["RUpperArm", "LUpperArm", .085], ["RUpperArm", "RForearm", .05],
+	["LUpperArm", "LForearm", .05], ["RForearm", "RHand", .042], ["LForearm", "LHand", .042], ["RThigh", "RCalf", .08], ["LThigh", "LCalf", .08],
+	["RCalf", "RFoot", .052], ["LCalf", "LFoot", .052], ["RFoot", "RToe0", .042], ["LFoot", "LToe0", .042]]
+
+## Relève la place de ses membres, pour les ombres au sol et celles que les corps se font entre eux.
+func _shadow() -> void:
+	if _shoes.is_empty():
+		_shoes = {"R": _shoe("R"), "L": _shoe("L")}
+	var at := gestes.at
+	var world := skel.global_transform
+	limbs[0].resize(PARTS.size())
+	limbs[1].resize(PARTS.size())
+	for i in PARTS.size():
+		var part: Array = PARTS[i]
+		var from: Vector3 = at[part[0]].origin
+		var to: Vector3 = at[part[1]].origin
+		if part[1] == "Head":      # l'os s'arrête à la base du crâne
+			from = to
+			to += (to - at.Neck.origin).normalized() * .11
+		elif part[1].ends_with("Toe0"):      # la chaussure, jusqu'à la semelle
+			var shoe: Array = _shoes[part[1][0]]
+			from = at[part[0]] * (shoe[0] as Vector3)
+			to = at[part[0]] * (shoe[1] as Vector3)
+		from = world * from
+		to = world * to
+		limbs[0][i] = Vector4(from.x, from.y, from.z, part[2])
+		limbs[1][i] = Vector4(to.x, to.y, to.z, 0)
+	var a := limbs[0].duplicate()
+	var b := limbs[1].duplicate()
+	var near: Personnage = null
+	var best := 1.1
+	for p: Personnage in _around:
+		if p != self and p.visible and p.limbs[0].size() == PARTS.size() and p.global_position.distance_to(global_position) < best:
+			best = p.global_position.distance_to(global_position)
+			near = p
+	if near:
+		a = a + near.limbs[0]
+		b = b + near.limbs[1]
+	var count := a.size()
+	a.resize(PARTS.size() * 2)
+	b.resize(PARTS.size() * 2)
+	for m in _cloth:
+		m.set_shader_parameter("parts", count)
+		m.set_shader_parameter("part_a", a)
+		m.set_shader_parameter("part_b", b)
+
+## Talon et bout de la chaussure dans le repère de l'os du pied, d'après la pose de repos, où la semelle est au sol.
+func _shoe(side: String) -> Array:
+	var foot := skel.get_bone_global_rest(skel.find_bone("Bip01 %s Foot" % side))
+	var toe := skel.get_bone_global_rest(skel.find_bone("Bip01 %s Toe0" % side)).origin
+	var ahead := Vector3(toe.x - foot.origin.x, 0, toe.z - foot.origin.z).normalized() * .035
+	var inv := foot.affine_inverse()
+	return [inv * (Vector3(foot.origin.x, .042, foot.origin.z) - ahead), inv * (Vector3(toe.x, .042, toe.z) + ahead)]
 
 ## Coup de pompe : la main gauche tire le garde-main puis le repousse, et le canon se relève un peu.
 func _work_pump(now: float) -> void:
@@ -821,7 +927,8 @@ func _prepare_skin() -> void:
 		_skin.surfaces.append({"v": a[Mesh.ARRAY_VERTEX], "rest": rest, "b": a[Mesh.ARRAY_BONES], "w": a[Mesh.ARRAY_WEIGHTS], "i": a[Mesh.ARRAY_INDEX]})
 		a[Mesh.ARRAY_CUSTOM0] = rest.to_byte_array().to_float32_array()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
-	_mesh.mesh = mesh
+	var fine := "res://assets/personnages/%s/fin.res" % id      # contours arrondis ; les impacts, eux, se calculent sur le maillage simple
+	_mesh.mesh = load(fine) if ResourceLoader.exists(fine) else mesh
 	_skin.trunk = [0.0, 0.0, 0.0, 0.0]      # avant et arrière du bassin, puis du thorax : le corps à terre repose dessus
 	for s in _skin.surfaces:
 		for v: Vector3 in s.rest:
