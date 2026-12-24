@@ -19,7 +19,7 @@ func _ready() -> void:
 		box.add_child(b)
 	var s := GridContainer.new()
 	s.columns = 2
-	s.position = Vector2(980, 270)
+	s.position = Vector2(980, 212)
 	s.add_theme_constant_override("h_separation", 24)
 	s.add_theme_constant_override("v_separation", 8)
 	add_child(s)
@@ -30,6 +30,7 @@ func _ready() -> void:
 	_choice(s, "Sensibilité du micro", {"basse": "Basse", "normale": "Normale", "haute": "Haute"}, Session.sensitivity,
 		func(v): Session.sensitivity = v)
 	_spin(s, "Volume des tirs (%)", Session.volume, 0, 100, func(v): Session.volume = v)
+	_spin(s, "Volume de l'ambiance (%)", Session.ambience, 0, 100, func(v): Session.ambience = v)
 	_choice(s, "Son du jeu", {false: "Haut-parleurs", true: "Casque"}, Session.headphones, func(v): Session.headphones = v)
 	_choice(s, "Traces de sang", {true: "Oui", false: "Non"}, Session.blood, func(v): Session.blood = v)
 

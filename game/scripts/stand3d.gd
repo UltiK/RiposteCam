@@ -40,6 +40,7 @@ func _open(fov: float, back: float, focus: Vector2) -> void:
 		if a.begins_with("--graine="):
 			rng.seed = int(a.get_slice("=", 1))
 	Sons.place = Session.place
+	Ambiance.start(Session.place)
 	_tan = tan(deg_to_rad(fov / 2.0))
 	_decor.build(back, back * _tan * _aspect())
 	add_child(_decor)

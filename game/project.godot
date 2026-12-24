@@ -11,6 +11,7 @@ run/max_fps=240
 Tracker="*res://scripts/tracker.gd"
 Session="*res://scripts/session.gd"
 Sons="*res://scripts/sons.gd"
+Ambiance="*res://scripts/ambiance.gd"
 
 [importer_defaults]
 texture={

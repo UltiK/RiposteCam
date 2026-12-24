@@ -43,6 +43,8 @@ func go(screen: String, args := {}) -> void:
 	laser.start(screen in EXERCISES)
 	depart.start(screen, screen in EXERCISES)
 	Sons.live = screen in EXERCISES
+	if not Sons.live:
+		Ambiance.stop()
 	add_child(current)
 
 func _input(e: InputEvent) -> void:

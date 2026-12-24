@@ -2,7 +2,7 @@ extends Node
 ## Détonations enregistrées (assets/sons) : le coup et la culasse, l'écho du lieu, puis la douille qui retombe.
 ## Sur haut-parleurs, le suivi est prévenu de la détonation et de la douille, pour que le micro ne les prenne pas pour un tir.
 
-const PLACES := ["sous_sol", "ruelle", "parking", "gare"]
+const PLACES := ["sous_sol", "ruelle", "parking", "gare", "boite"]
 const CASE_DB := -7.0
 var live := false              # exercice en cours : le tir s'entend
 var place := "sous_sol"        # lieu de l'exercice, pour l'écho
@@ -39,6 +39,7 @@ func shot() -> void:
 		_bang(_me, "tir", _mine, 0.0)
 
 func enemy_shot() -> void:
+	Ambiance.stun()
 	_bang(_others, "adverse", _theirs, -2.0)
 
 func _bang(voice: AudioStreamPlayer, kind: String, takes: Array, db: float) -> void:
