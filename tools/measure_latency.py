@@ -84,10 +84,10 @@ def main():
     a.add_argument("--height", type=int, default=720)
     a = a.parse_args()
     cap = cv2.VideoCapture(a.camera)
-    quicken(a.camera, (a.width, a.height), a.fps)
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, a.width)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, a.height)
     cap.set(cv2.CAP_PROP_FPS, a.fps)
+    quicken(a.camera, a.fps)
     if not cap.isOpened():
         raise SystemExit("Caméra inaccessible : vérifiez son numéro et l'autorisation Caméra de votre terminal.")
     frames = []

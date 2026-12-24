@@ -126,27 +126,36 @@ class Mode:
     """Mode d'une caméra, tel que macOS le décrit."""
     def __init__(self, w, h, most):
         self.formatDescription = lambda: SimpleNamespace(width=w, height=h)
-        self.videoSupportedFrameRateRanges = lambda: [SimpleNamespace(maxFrameRate=lambda: most)]
+        self.videoSupportedFrameRateRanges = lambda: [SimpleNamespace(maxFrameRate=lambda: most, minFrameDuration=lambda: 1 / most)]
 
 
-@pytest.mark.parametrize("modes, fps, chosen", [
-    ([(1280, 720, 60), (1920, 1080, 30), (1920, 1080, 60.0002)], 60, 2),      # un iPhone
-    ([(1280, 720, 60), (1920, 1080, 30), (1920, 1080, 60)], 30, 1),
-    ([(1280, 720, 60), (1920, 1080, 30)], 60, 1),                             # une webcam : la taille passe d'abord
+@pytest.mark.parametrize("modes, fps, chosen, each", [
+    ([(1280, 720, 60), (1920, 1080, 30), (1920, 1080, 60.0002)], 60, 2, 1 / 60.0002),      # un iPhone
+    ([(1920, 1080, 120), (1920, 1080, 30)], 60, 0, 1 / 60),
+    ([(1280, 720, 60), (1920, 1080, 30), (1920, 1080, 60)], 30, 1, None),
+    ([(1280, 720, 60), (1920, 1080, 30)], 60, 1, None),      # une webcam : la taille passe d'abord
 ])
-def test_mode_rapide_sur_mac(monkeypatch, modes, fps, chosen):
+def test_mode_rapide_sur_mac(monkeypatch, plugged, modes, fps, chosen, each):
+    """Mesuré sur un vrai iPhone : régler la taille avec OpenCV remet le mode à 30 images/s."""
     modes = [Mode(*m) for m in modes]
-    device = SimpleNamespace(active=modes[1], formats=lambda: modes, lockForConfiguration_=lambda _: (True, None), unlockForConfiguration=lambda: None)
+    device = SimpleNamespace(active=modes[1], each=None, formats=lambda: modes, lockForConfiguration_=lambda _: (True, None),
+                             unlockForConfiguration=lambda: None, setActiveVideoMinFrameDuration_=lambda d: None)
     device.activeFormat = lambda: device.active
     device.setActiveFormat_ = lambda f: setattr(device, "active", f)
+    device.setActiveVideoMaxFrameDuration_ = lambda d: setattr(device, "each", d)
     fakes = {"AVFoundation": SimpleNamespace(AVCaptureDevice=SimpleNamespace(deviceWithUniqueID_={"B": device}.get)),
-             "CoreMedia": SimpleNamespace(CMVideoFormatDescriptionGetDimensions=lambda d: d),
+             "CoreMedia": SimpleNamespace(CMVideoFormatDescriptionGetDimensions=lambda d: d, CMTimeMake=lambda n, d: n / d),
              "cv2_enumerate_cameras": SimpleNamespace(enumerate_cameras=lambda api: [SimpleNamespace(index=api, path="A"), SimpleNamespace(index=api + 1, path="B")])}
     for name, module in fakes.items():
         monkeypatch.setitem(sys.modules, name, module)
     monkeypatch.setattr(camera.sys, "platform", "darwin")
-    assert camera.quicken(1, (1920, 1080), fps) == (chosen != 1) and device.active is modes[chosen]
-    assert not camera.quicken(5, (1920, 1080), fps)      # caméra inconnue : rien ne casse
+
+    def reset(cap, *_):
+        device.active, device.each = modes[1], None
+    monkeypatch.setattr(camera.cv2.VideoCapture, "set", reset)
+    camera.Source(1, "iPhone", (1920, 1080), fps)
+    assert device.active is modes[chosen] and device.each == each
+    assert not camera.quicken(5, fps)      # caméra inconnue : rien ne casse
 
 
 def test_mode_rapide_qui_ne_repond_pas(plugged, monkeypatch):

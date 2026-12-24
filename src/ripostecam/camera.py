@@ -8,10 +8,11 @@ import cv2
 TURNS = {90: cv2.ROTATE_90_CLOCKWISE, 180: cv2.ROTATE_180, 270: cv2.ROTATE_90_COUNTERCLOCKWISE}
 
 
-def quicken(index, size, fps):
-    """Mac : met la caméra dans son mode à « fps » images/s pour cette taille. Vrai si le mode a changé.
+def quicken(index, fps):
+    """Mac : met la caméra dans son mode à « fps » images/s, à taille égale. Vrai si le mode a changé.
 
     OpenCV ne choisit pas le mode : macOS prend souvent celui à 30 images/s, même si le même existe à 60, et la cadence demandée s'y limite.
+    À appeler après tous les réglages d'OpenCV : changer la taille fait revenir macOS au mode à 30.
     """
     if sys.platform != "darwin":
         return False
@@ -22,16 +23,27 @@ def quicken(index, size, fps):
         path = next(c.path for c in enumerate_cameras(cv2.CAP_AVFOUNDATION) if c.index % 100 == index)
         device = AVFoundation.AVCaptureDevice.deviceWithUniqueID_(path)
 
-        def rate(f):
+        def size(f):
             d = CoreMedia.CMVideoFormatDescriptionGetDimensions(f.formatDescription())
-            if (d.width, d.height) != (max(size), min(size)):
-                return 0
-            return min(fps, round(max(r.maxFrameRate() for r in f.videoSupportedFrameRateRanges())))
-        best = max(device.formats(), key=rate)
-        if rate(best) <= rate(device.activeFormat()) or not device.lockForConfiguration_(None)[0]:
+            return d.width, d.height
+
+        def quickest(f):
+            return max(f.videoSupportedFrameRateRanges(), key=lambda r: r.maxFrameRate())
+
+        def rate(f):
+            return min(fps, round(quickest(f).maxFrameRate()))
+        now = device.activeFormat()
+        best = max((f for f in device.formats() if size(f) == size(now)), key=rate)
+        if rate(best) <= rate(now) or not device.lockForConfiguration_(None)[0]:
             return False
-        device.setActiveFormat_(best)
-        device.unlockForConfiguration()
+        try:
+            device.setActiveFormat_(best)
+            r = quickest(best)
+            each = r.minFrameDuration() if r.maxFrameRate() < fps + 1 else CoreMedia.CMTimeMake(1, fps)
+            device.setActiveVideoMinFrameDuration_(each)
+            device.setActiveVideoMaxFrameDuration_(each)
+        finally:
+            device.unlockForConfiguration()
         return True
     except Exception:      # un mode de moins, mais la caméra marche
         return False
@@ -48,10 +60,10 @@ class Source:
 
     def _open(self, size, fps, quick):
         self._cap = cv2.VideoCapture(self.index)
-        changed = quick and quicken(self.index, size, fps)
         self._cap.set(cv2.CAP_PROP_FRAME_WIDTH, max(size))      # toujours en paysage : c'est « rotation » qui redresse ensuite
         self._cap.set(cv2.CAP_PROP_FRAME_HEIGHT, min(size))
         self._cap.set(cv2.CAP_PROP_FPS, fps)
+        changed = quick and quicken(self.index, fps)
         got = self.read()
         if changed and not got[0]:      # changer de mode peut l'arrêter un instant
             end = time.monotonic() + 4
