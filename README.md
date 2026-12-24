@@ -39,7 +39,7 @@ Lancez ensuite le suivi (`ripostecam jouer`, une fois `.venv` activé), puis le 
 
 Le menu a trois onglets :
 
-- **Entraînement** : les six exercices.
+- **Entraînement** : les sept exercices.
 - **Calibration** : l'état de la caméra, du micro et du suivi, la calibration et la vue 2D. Une pastille rouge sur l'onglet signale
   un problème.
 - **Paramètres** : renseignez d'abord la largeur visible de l'écran et votre distance, puis faites la calibration.
@@ -140,6 +140,7 @@ Survie les compte toujours. Chargeur vide, la détente claque sans effet.
   Le chargeur du jeu est plein dès que le vôtre claque en place, ou, s'il n'a pas claqué, quand l'arme se redresse. À la souris, clic
   droit ou R.
 - Arme penchée, aucun bruit ne compte comme un tir : ni le retrait du chargeur, ni l'insertion, ni un tir que vous feriez ainsi.
+- Se pencher derrière un abri incline aussi l'arme : ce que penchent vos épaules est retiré, et ne compte pas comme un rechargement.
 - Baisser l'arme, la ranger ou viser à côté ne recharge pas. Seul secours, si la caméra a manqué le geste : chargeur vide, ou quand la
   consigne demande de recharger, sortez l'arme de l'écran une demi-seconde ; le rechargement dure alors un peu plus d'une seconde.
 - Le geste passe inaperçu si les marqueurs sortent de l'image, ou si le canon est tourné de profil sans que l'arme soit penchée.
@@ -221,6 +222,21 @@ de derrière une voiture, par la porte, des bouts de la rue, ou au couteau. Une 
 - Sur haut-parleurs, la musique reste étouffée : ses percussions passeraient pour des tirs. Un casque filaire, avec « Son du jeu » sur
   Casque, la rend entière.
 
+## Abri
+
+Dans le sous-sol, derrière un pilier à un mètre devant vous. La vue suit votre tête, à l'échelle réelle, jusqu'à 60 cm de chaque côté :
+penchez-vous pour voir et tirer, revenez droit pour vous protéger. Huit adversaires, l'un après l'autre, sortent de derrière un pilier,
+tirent et se recachent ; après cinq sorties, ils renoncent.
+
+- La règle est la même pour les deux camps : si vous voyez l'adversaire, il vous voit. À couvert, ses balles frappent votre pilier ;
+  à découvert depuis plus de 0,3 s, elles vous touchent. Une bande rouge au bord de l'écran signale que vous dépassez.
+- Il faut se décaler d'environ 20 à 45 cm selon le pilier où il se cache et le côté choisi.
+- Vos balles s'arrêtent aussi dans votre abri si vous ne dépassez pas assez : le bilan compte ces tirs à part.
+- Entre deux adversaires l'écran reste noir jusqu'à ce que vous soyez droit et immobile : votre position de repos est reprise à ce moment.
+- La caméra doit voir la tête et les deux épaules, même penché. Si elle ne les voit pas, ou sans suivi, les flèches gauche et droite
+  du clavier (ou Q et D) penchent la vue.
+- Le bilan donne le temps passé à découvert, le nombre de sorties de chaque côté, les coups reçus et les temps de tir.
+
 ## Impacts et réactions
 
 La réaction dépend de l'endroit touché, dans tous les exercices en 3D :
@@ -249,7 +265,8 @@ La réaction dépend de l'endroit touché, dans tous les exercices en 3D :
 - Séance jouée par un tireur automatique (environ 50 s) : `godot --path game res://essais/seances.tscn -- decision` (ou `assaut`), suivi au
   besoin de `zones` (chaque endroit du corps tour à tour), d'un lieu (`parking`) et d'un niveau (`decouverte` ; `reel` par défaut)
 - Partie entière du mode immersif ou de Survie jouée en accéléré (10 à 40 s), avec vérification du déroulement :
-  `godot --path game res://essais/scenes.tscn -- immersion ruelle reel` (`spectateur` : il ne tire jamais) ou `-- survie vagues=3`
+  `godot --path game res://essais/scenes.tscn -- immersion ruelle reel` (`spectateur` : il ne tire jamais) ou `-- survie vagues=3` ou
+  `-- abri`
 - Tir chronométré, chaque règle vérifiée en 10 s : `godot --path game res://essais/chrono.tscn` (`IMAGES=dossier` devant la commande pour
   garder une image de chaque étape)
 - Capture d'un écran : `godot --path game -- --ecran=preparation --exercice=assaut --niveau=reel --capture=sortie.png:3` ; pour un bilan,

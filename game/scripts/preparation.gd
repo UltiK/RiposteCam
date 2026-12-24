@@ -1,8 +1,8 @@
 extends ScreenBase
-## Avant un exercice en 3D : choix du lieu et, s'il y en a, du niveau. Les choix sont gardés pour la fois suivante. Survie et le tir
-## chronométré n'ont qu'un lieu : l'écran en donne les règles.
+## Avant un exercice en 3D : choix du lieu et, s'il y en a, du niveau. Les choix sont gardés pour la fois suivante. Survie, Abri et le
+## tir chronométré n'ont qu'un lieu : l'écran en donne les règles.
 
-const TITLES := {"chrono": "Tir chronométré", "decision": "Décision", "assaut": "Attaque au couteau", "immersion": "Mode immersif", "survie": "Survie"}
+const TITLES := {"chrono": "Tir chronométré", "decision": "Décision", "assaut": "Attaque au couteau", "immersion": "Mode immersif", "survie": "Survie", "abri": "Abri"}
 const OUTPUTS := {false: "Haut-parleurs", true: "Casque"}
 var exercise := "decision"
 var levels := {}           # niveaux de l'exercice ; vide s'il n'en a pas
@@ -11,7 +11,8 @@ func _ready() -> void:
 	exercise = get_meta("args", {}).get("exercise", exercise)
 	levels = {"assaut": Assaut.LEVELS, "immersion": Immersion.LEVELS}.get(exercise, {})
 	match exercise:
-		"survie": _explain()
+		"survie": _explain("boite", _survival_rules())
+		"abri": _explain("sous_sol", _cover_rules())
 		"chrono": _set_up()
 		_: _choose()
 	var start := Button.new()
@@ -24,16 +25,26 @@ func _ready() -> void:
 	add_child(start)
 	start.grab_focus()
 
-func _explain() -> void:
-	_picture("boite", Rect2(120, 230, 693, 390))
-	_rules([["Vagues", "Des agresseurs surgissent parmi les fêtards, de plus en plus nombreux."],
+func _explain(where: String, rules: Array) -> void:
+	_picture(where, Rect2(120, 230, 693, 390))
+	_rules(rules, Vector2(870, 222), 740, 30)
+	_named(Vector2(120, 660), Vector2(333, 78), OUTPUTS, Session.headphones, func(on): Session.headphones = on)
+
+func _cover_rules() -> Array:
+	return [["Abri", "Un pilier, à un mètre devant vous. Penchez-vous à gauche ou à droite, comme en vrai : la vue suit votre tête. Droit, vous êtes à couvert."],
+		["Adversaires", "%d, l'un après l'autre, embusqués plus loin : chacun sort, tire et se recache. Changez de côté si vous ne le voyez pas." % Abri.COUNT],
+		["Danger", "S'il vous voit, il peut vous toucher. Une bande rouge, au bord de l'écran, signale que vous dépassez."],
+		["Entre deux", "Écran noir : revenez droit et ne bougez plus, la séance reprend aussitôt."],
+		["Caméra", "Elle doit voir votre tête et vos épaules, même penché. Sinon : flèches gauche et droite."],
+		["Bilan", "Temps passé à découvert, sorties, tirs et coups reçus."]]
+
+func _survival_rules() -> Array:
+	return [["Vagues", "Des agresseurs surgissent parmi les fêtards, de plus en plus nombreux."],
 		["Vies", "%d au départ, une regagnée toutes les deux vagues." % Survie.LIVES],
 		["Chargeur", "%d coups. Pour recharger, changez de chargeur, arme penchée, face à la caméra ; à la souris, clic droit ou R." % Chargeur.FULL],
 		["Points", "%d par agresseur arrêté, plus pour la tête et la vitesse. Civil touché : %d." % [Survie.STOPPED, Survie.CIVILIAN]],
 		["Série", "Tous les %d arrêts d'affilée, le multiplicateur monte, jusqu'à × %d. Un coup reçu l'annule." % [Survie.CHAIN, Survie.TOP]],
-		["Son", "Le mieux est un casque filaire. Sur haut-parleurs, la musique est étouffée, et un tir parti pendant une détonation adverse peut se perdre."]],
-		Vector2(870, 222), 740, 30)
-	_named(Vector2(120, 660), Vector2(333, 78), OUTPUTS, Session.headphones, func(on): Session.headphones = on)
+		["Son", "Le mieux est un casque filaire. Sur haut-parleurs, la musique est étouffée, et un tir parti pendant une détonation adverse peut se perdre."]]
 
 ## Tir chronométré : consigne, distance, nombre de passages, cartouches, son.
 func _set_up() -> void:
@@ -168,8 +179,10 @@ func _draw() -> void:
 			var best: float = Session.bests.get("%s %d" % [Session.order, Session.range_m], 0.0)
 			if best > 0.0:
 				text("Meilleur facteur : " + num(best), Vector2(700, 962), 36, GOOD)
+		"abri":
+			pass
 		_:
 			text("Lieu", Vector2(120, 250), 34, MUTED)
 	if levels:
 		text("Niveau", Vector2(120, 640), 34, MUTED)
-	text("L : laser     " + ("" if exercise == "chrono" else "T : lampe torche, dans les lieux sombres     ") + "Échap : menu", Vector2(120, size.y - 40), 24, MUTED)
+	text("L : laser     " + ("" if exercise in ["chrono", "abri"] else "T : lampe torche, dans les lieux sombres     ") + "Échap : menu", Vector2(120, size.y - 40), 24, MUTED)

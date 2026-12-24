@@ -90,7 +90,7 @@ def run(cfg, path, photo=True, body=True, godot=None):
     if body:
         try:
             from .body import BodyTracker
-            bt = BodyTracker()
+            bt = BodyTracker(seen=eng.stance)
             bt.start()
         except Exception as e:
             print("Suivi du corps désactivé :", e)
@@ -112,8 +112,8 @@ def run(cfg, path, photo=True, body=True, godot=None):
                 eng.frame(img, t, bt.hint((cfg.width, cfg.height)) if bt else None)
                 spent.append(time.perf_counter() - a)
                 n += 1
-                if bt and n % 3 == 0:
-                    bt.submit(img)
+                if bt and (eng.leaning_out or n % 3 == 0):
+                    bt.submit(img, t)
             while sounds:
                 eng.sound(sounds.pop(0))
             now = time.monotonic()

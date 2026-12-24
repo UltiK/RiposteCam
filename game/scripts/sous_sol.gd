@@ -53,6 +53,7 @@ var _bump: ImageTexture
 var back := 20.0       # distance du mur du fond
 var side := 6.0        # demi-largeur de la salle
 var pillar := 5.0      # écart des deux piliers du fond
+var columns: Array[AABB] = []      # piliers de plus, à donner avant build ; ils arrêtent la vue et les balles
 var _env := Environment.new()
 var _lamps: Array[Light3D] = []
 var _tubes: Array[StandardMaterial3D] = []
@@ -74,6 +75,10 @@ func build(back_: float, half: float) -> void:
 		_box(Vector3(s * (side - .01), .55, mid), Vector3(.02, 1.1, length), _concrete(Color("5e7f8c"), .5, .7))
 	_box(Vector3(0, .55, -back + .01), Vector3(side * 2, 1.1, .02), _concrete(Color("5e7f8c"), .5, .7))
 	_box(Vector3(0, 1.12, -back + .012), Vector3(side * 2, .05, .024), _plain(Color("aeaa9c")))
+	for c in columns:
+		_box(c.get_center(), c.size, _concrete(Color("c4c1b9"), .6 if c.end.z < -3.0 else 1.7, .9))      # de près, un grain plus fin
+		_box(Vector3(c.get_center().x, .5, c.get_center().z), Vector3(c.size.x + .012, 1.0, c.size.z + .012), _concrete(Color("5e7f8c"), .5, .7))
+		_box(Vector3(c.get_center().x, 1.03, c.get_center().z), Vector3(c.size.x + .016, .06, c.size.z + .016), _plain(Color("d9b23a"), .7))
 	# Porte de service, tuyaux, piliers.
 	var dx := -half * .42
 	var steel := _plain(Color("6d7378"), .45, .3)
@@ -179,7 +184,34 @@ func dim(u: float) -> void:
 		m.albedo_color = Color.WHITE * lerpf(.12, 1.0, u)
 
 func is_free(p: Vector3) -> bool:
-	return absf(p.x) < side - .5 and p.z > -back + .6 and (absf(absf(p.x) - pillar) > .6 or absf(p.z + back - 1.3) > .6)
+	return absf(p.x) < side - .5 and p.z > -back + .6 and (absf(absf(p.x) - pillar) > .6 or absf(p.z + back - 1.3) > .6) \
+		and not columns.any(func(c): return absf(p.x - c.get_center().x) < c.size.x / 2.0 + .3 and absf(p.z - c.get_center().z) < c.size.z / 2.0 + .3)
+
+## Premier pilier de « columns » dans cette direction : {"far", "normal"} ; vide s'il n'y en a pas.
+func struck(origin: Vector3, dir: Vector3) -> Dictionary:
+	var r := {}
+	for c in columns:
+		var enters := -INF
+		var leaves := INF
+		var normal := Vector3.ZERO
+		for i in 3:
+			if absf(dir[i]) < 1e-9:
+				if origin[i] < c.position[i] or origin[i] > c.end[i]:
+					leaves = -INF
+				continue
+			var a := (c.position[i] - origin[i]) / dir[i]
+			var b := (c.end[i] - origin[i]) / dir[i]
+			if minf(a, b) > enters:
+				enters = minf(a, b)
+				normal = Vector3.ZERO
+				normal[i] = -signf(dir[i])
+			leaves = minf(leaves, maxf(a, b))
+		if enters > 0.0 and enters < leaves and enters < r.get("far", INF):
+			r = {"far": enters, "normal": normal}
+	return r
+
+func reach(dir: Vector3) -> float:
+	return struck(eye, dir.normalized()).get("far", INF)
 
 func impact(origin: Vector3, dir: Vector3) -> void:
 	var best := INF
@@ -192,6 +224,10 @@ func impact(origin: Vector3, dir: Vector3) -> void:
 			if k > 0.0 and k < best:
 				best = k
 				normal = w[1]
+	var c := struck(origin, dir)
+	if c and c.far < best:
+		best = c.far
+		normal = c.normal
 	if best == INF:
 		return
 	pierce(origin + dir * best, normal, Color("4a4742"), Color("b9b5ab"))

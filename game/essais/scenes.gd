@@ -3,6 +3,7 @@ extends Control
 ## défile plus vite qu'en vrai. Pas en --headless : la silhouette n'y est pas chargée.
 ## godot --path game res://essais/scenes.tscn -- immersion [lieu] [niveau] [--graine=1] [spectateur]      (spectateur : il ne tire jamais)
 ## godot --path game res://essais/scenes.tscn -- survie [--graine=1] [vagues=4]      (il cesse de tirer après ce nombre de vagues)
+## godot --path game res://essais/scenes.tscn -- abri [--graine=1]      (il se penche, tire et revient ; il reste caché, puis à découvert)
 ## godot --path game res://essais/scenes.tscn -- survie tireur=1.2,.7      (il met 1,2 s à réagir et touche 7 fois sur 10, jusqu'à perdre)
 
 const STEP := 1.0 / 60
@@ -33,7 +34,7 @@ func _ready() -> void:
 	Session.volume = 0.0
 	Session.ambience = 0.0
 	for a in OS.get_cmdline_user_args():
-		if a in ["immersion", "survie"]:
+		if a in ["immersion", "survie", "abri"]:
 			mode = a
 		elif a in Decor.PLACES:
 			Session.place = a
@@ -140,6 +141,55 @@ func _check_immersion() -> void:
 
 static func count_hostile(n: int) -> int:
 	return ceili(n / 2.0)
+
+# --- abri ---------------------------------------------------------------------------
+
+var _head := 0.0           # m, où est sa tête
+var _sent := 0.0
+
+## Il arrête la plupart des adversaires en se penchant du bon côté. Au 2e il reste caché, au 3e il reste à découvert sans tirer, au 4e il tire
+## d'abord dans son abri.
+func _play_abri() -> void:
+	var n: int = game.round_
+	var m: Dictionary = game._foe
+	var on: bool = m and m.outcome == "" and not game._waiting
+	var side: float = signf(m.cover.show.x) if on else 0.0
+	var to := 0.0
+	if on and (n == 3 or (n not in [2, 3] and m.who.settled() and m.who.acting)):
+		to = side * .5
+	_head = move_toward(_head, to, 1.0 * STEP)      # 1 m/s, mesuré sur un film
+	if _t >= _sent:
+		_sent = _t + 1.0 / 30
+		Tracker.message.emit({"type": "head", "seen": true, "age": .07, "width": .17, "x": .05 + _head / .38 * .17 + randfn(0.0, .0004)})
+	if on:
+		_seen.off = maxf(_seen.get("off", 0.0), absf(game.lean.x - _head))
+	if on and n == 1 and game.out:
+		_seen.view = _seen.get("view", false) or game._shows(_chest(m.who))
+	if on and n == 2:
+		_seen.leaks = _seen.get("leaks", 0) + int(m.who.gestes.at.values().any(func(b): return game._shows(m.who.skel.global_transform * b.origin)))
+	if on and n == 4 and not _seen.has("own"):
+		_seen.own = true
+		_shoot(Vector3(0, 1.5, -5))
+	elif on and n not in [2, 3] and game.out:
+		_engage()
+
+func _check_abri() -> void:
+	var rounds: Array = Session.last.get("rounds", [])
+	check(_over and rounds.size() == Abri.COUNT, "%d adversaires en %.0f s" % [rounds.size(), _t - 1000.0])
+	for r in rounds:
+		print("        %-9s sorties adverses %d, vous : %d sorties, %.1f s à découvert, tirs %d et %d dans l'abri, reçus %d, 1er impact %s, arrêt %s" % [r.outcome,
+			r.peeks, r.trips, r.exposed, r.shots, r.own, r.taken, r.reaction_s, r.stop_s])
+	if rounds.size() < Abri.COUNT:
+		return
+	check(_seen.get("view", false), "penché, on voit l'adversaire")
+	check(_seen.get("leaks", 0) == 0, "droit, on ne voit jamais l'adversaire (%d images)" % _seen.get("leaks", 0))
+	check(rounds[1].taken == 0 and rounds[1].exposed == 0.0 and rounds[1].outcome == "échappée", "caché, on ne reçoit rien, et l'adversaire renonce")
+	check(rounds[2].taken >= 2, "à découvert sans tirer, on est touché %d fois" % rounds[2].taken)
+	check(rounds[3].own == 1, "un tir dans son propre abri est compté")
+	var won := rounds.filter(func(r): return r.outcome == "touchée").size()
+	check(won >= 5, "%d adversaires arrêtés à temps en se penchant" % won)
+	check(_seen.get("off", 1.0) < .12, "la vue suit la tête à %.0f cm près" % (100 * _seen.get("off", 1.0)))
+	check(rounds[0].trips == 1, "se pencher une fois compte pour une sortie")
 
 # --- survie -------------------------------------------------------------------------
 

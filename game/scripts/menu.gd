@@ -4,14 +4,16 @@ extends ScreenBase
 
 const TABS := {"entrainement": "Entraînement", "calibration": "Calibration", "parametres": "Paramètres"}
 const EXERCISES := {
-	"chrono": ["Tir chronométré", "Cible IPSC : arme à l'étui, au bip"],
+	"chrono": ["Tir chronométré", "Cible IPSC, au bip"],
 	"precision": ["Précision", "Dix tirs, groupement et bougé"],
-	"decision": ["Décision", "Une personne à la fois : menace ou non ?"],
-	"assaut": ["Attaque au couteau", "Dégainer et arrêter l'agresseur à temps"],
+	"decision": ["Décision", "Menace ou non ?"],
+	"assaut": ["Attaque au couteau", "Dégainer et l'arrêter à temps"],
 	"immersion": ["Mode immersif", "Une ronde où tout peut arriver"],
-	"survie": ["Survie", "Des vagues d'agresseurs, un score"],
+	"survie": ["Survie", "Des vagues, un score"],
+	"abri": ["Abri", "Penchez-vous pour voir et tirer"],
 }
-const CARD := Vector2(542, 300)
+const CARD := Vector2(400, 300)
+const WIDE := 542          # largeur d'un onglet
 var tab := "entrainement"
 var _buttons := {}
 var _page: Control
@@ -30,7 +32,7 @@ func _ready() -> void:
 		b.button_pressed = k == tab
 		b.text = TABS[k]
 		b.position = Vector2(120 + 568 * _buttons.size(), 178)
-		b.size = Vector2(CARD.x, 76)
+		b.size = Vector2(WIDE, 76)
 		b.add_theme_font_size_override("font_size", 34)
 		dress(b)
 		b.toggled.connect(func(on): if on: _show(k))
@@ -52,7 +54,7 @@ func _show(k: String) -> void:
 
 func _build_entrainement() -> void:
 	var grid := GridContainer.new()
-	grid.columns = 3
+	grid.columns = 4
 	grid.position = Vector2(120, 290)
 	grid.add_theme_constant_override("h_separation", 26)
 	grid.add_theme_constant_override("v_separation", 26)
@@ -87,7 +89,7 @@ func _build_calibration() -> void:
 	for e in [["Calibrer", "calibration"], ["Vue 2D (test du suivi)", "vue2d"]]:
 		var b := Button.new()
 		b.text = e[0]
-		b.custom_minimum_size = Vector2(CARD.x, 110)
+		b.custom_minimum_size = Vector2(WIDE, 110)
 		b.add_theme_font_size_override("font_size", 36)
 		dress(b)
 		b.pressed.connect(func(): goto.emit(e[1], {}))
@@ -95,7 +97,7 @@ func _build_calibration() -> void:
 	for s in ["Calibrez à votre place de tir, au calme : cinq tirs à sec pour le son, puis neuf sur des cibles.",
 			"À refaire si vous changez de place, d'écran, de caméra, ou si vous touchez aux marqueurs."]:
 		var l := _label(s, 25, MUTED)
-		l.custom_minimum_size.x = CARD.x
+		l.custom_minimum_size.x = WIDE
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(l)
 

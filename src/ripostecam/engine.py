@@ -42,6 +42,8 @@ class Engine:
         self._aimed = -1e9           # dernière image où l'arme vise l'écran, ou presque
         self._seen_until = -1e9      # heure de la dernière image traitée, arme visible ou non
         self.magazine = ReloadWatch()
+        self.shoulders = 0.0         # inclinaison des épaules, en degrés ; voir BodyTracker
+        self.leaning_out = False     # le jeu suit la tête du tireur : chaque image compte
         self.aim = AimHistory()
         self.poses = {n: deque(maxlen=90) for n in self.trackers}
         self.seen = {n: False for n in self.trackers}
@@ -62,7 +64,7 @@ class Engine:
                 continue
             pose = tr.track(gray) if name == "marqueurs" else tr.track(bgr, hint)
             self.seen[name] = pose is not None
-            if name == "marqueurs" and self.magazine.image(t, tr.found):
+            if name == "marqueurs" and self.magazine.image(t, tr.found, self.shoulders):
                 self._reloaded(t)
             if pose is not None:
                 self.poses[name].append((t, pose))
@@ -160,6 +162,15 @@ class Engine:
         if c.verdict != "tir" and self.click.shape and c.level > self.click.level - 20:      # plus faible : armement ou retour de détente
             self.send({"type": "noise", "why": c.verdict, "gap": round(c.level - self.click.level)})
 
+    def stance(self, t, s):
+        """Position du corps sur l'image de l'instant t (voir BodyTracker). Appelé depuis le fil du corps."""
+        self.shoulders = s[2] if s else 0.0
+        if self.leaning_out:
+            m = {"type": "head", "seen": s is not None, "age": round(time.monotonic() - t, 4)}
+            if s:
+                m["x"], m["width"] = round(s[0], 5), round(s[1], 5)
+            self.send(m)
+
     def _reloaded(self, t):
         self.send({"type": "reload", "age": round(time.monotonic() - t, 4)})
 
@@ -227,6 +238,8 @@ class Engine:
             self._bang_end = max(self._bang_end, self._bang + (m.get("for") or BANG_GUARD))
         elif cmd == "case":
             self._case = time.monotonic()
+        elif cmd == "lean":
+            self.leaning_out = bool(m["on"])
         elif cmd == "learn":
             self._learning = []
             self.send({"type": "learn", "count": 0, "total": LEARN_SHOTS})

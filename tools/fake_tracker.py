@@ -18,12 +18,15 @@ rx.setblocking(False)
 send = lambda m: tx.sendto(json.dumps(m).encode(), ("127.0.0.1", 5005))
 rng = np.random.default_rng(4)
 t0 = last = time.monotonic()
-pos, hist, learn, calib, n = np.array([0.5, 0.5]), [], None, False, 0
+pos, hist, learn, calib, lean, n = np.array([0.5, 0.5]), [], None, False, None, 0
 while time.monotonic() - t0 < duration:
     now = time.monotonic()
     pos += (np.array([0.5, 0.5]) - pos) * 0.05 + rng.normal(0, 0.002, 2)
     hist = [h for h in hist if now - h[0] < 1.2] + [(now, *pos)]
     send({"type": "aim", "valid": True, "x": pos[0], "y": pos[1], "source": "marqueurs"})
+    if lean and n % 2 == 0:      # droit 4 s, puis penché 2 s d'un côté, 2 s de l'autre
+        side = 0 if now - lean < 4 else np.clip(3 * np.sin((now - lean) * np.pi / 2), -1, 1)
+        send({"type": "head", "seen": True, "x": 0.02 + 0.2 * side + rng.normal(0, 0.0004), "width": 0.17, "age": 0.06})
     if now - last > every:
         last = now
         if learn is not None:
@@ -49,6 +52,8 @@ while time.monotonic() - t0 < duration:
     try:
         m = json.loads(rx.recv(65536))
         learn = 0 if m["cmd"] == "learn" else learn
+        if m["cmd"] == "lean":
+            lean = now if m["on"] else None
         calib = {"calib_start": True, "calib_cancel": False, "calib_finish": False}.get(m["cmd"], calib)
         if m["cmd"] == "calib_finish":
             send({"type": "calib_done", "ok": True, "result": {"marqueurs": {"error_cm": 0.9, "shots": 9, "rejected": 0}}})

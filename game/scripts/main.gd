@@ -11,10 +11,11 @@ const SCREENS := {
 	"assaut": preload("res://scripts/assaut.gd"),
 	"immersion": preload("res://scripts/immersion.gd"),
 	"survie": preload("res://scripts/survie.gd"),
+	"abri": preload("res://scripts/abri.gd"),
 	"vue2d": preload("res://scripts/vue2d.gd"),
 	"debrief": preload("res://scripts/debrief.gd"),
 }
-const EXERCISES := ["chrono", "precision", "decision", "assaut", "immersion", "survie"]
+const EXERCISES := ["chrono", "precision", "decision", "assaut", "immersion", "survie", "abri"]
 const TABS := {"calibration": {"tab": "calibration"}, "vue2d": {"tab": "calibration"}}      # onglet du menu où ramène chaque écran, sinon le premier
 var current: Control
 var shown := ""

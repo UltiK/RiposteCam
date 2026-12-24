@@ -51,6 +51,17 @@ def test_reconnu_sans_bruit_quand_l_arme_se_redresse():
     assert play([(1, 5), (0.6, 60), (0.4, None), (0.5, 60), (1, 5)]) == [pytest.approx(2.5, abs=0.05)]      # marqueurs cachés un instant
 
 
+def test_se_pencher_derriere_un_abri_n_est_pas_un_rechargement():
+    """L'arme penche avec le buste : 42° pour 25° d'épaules, mesuré sur un film. quad(-42) : épaule gauche plus basse."""
+    watch = ReloadWatch()
+    for i in range(120):
+        t, d = i / FPS, 42 * np.sin(i / 20)
+        assert not watch.image(t, {1: quad(-d)}, 0.6 * d) and not watch.leaning(t)
+    assert lean({1: quad(-42)}, 25) == pytest.approx(17, abs=0.1) and lean({1: quad(42)}, -25) == pytest.approx(17, abs=0.1)
+    assert lean({1: quad(60)}, 20) == pytest.approx(60, abs=0.1)      # buste penché de l'autre côté : rien à retirer
+    assert lean({1: quad(-5)}, 25) == pytest.approx(0, abs=0.1)
+
+
 def test_deux_chargeurs_sans_revenir_en_visee():
     assert play([(1, 5), (4, 65), (1, 5)], [(2.0, 0), (4.0, 2)]) == [2.0, 4.0]
 

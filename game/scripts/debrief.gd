@@ -72,6 +72,8 @@ func _draw() -> void:
 		_assault()
 	elif r.mode == "immersion":
 		_watch()
+	elif r.mode == "abri":
+		_cover()
 	elif r.mode == "survie":
 		_survival()
 	elif r.mode == "chrono":
@@ -308,6 +310,39 @@ func _timed() -> void:
 			if s.x != null:
 				draw_circle((at + Vector2(s.x, s.y) * k).clamp(at - Vector2(16, 16), at + Cible.SIZE * k + Vector2(16, 16)), 5.5, BAD, true, -1.0, true)
 	text("Facteur : points divisés par le temps. À 7 m, un premier tir en 1,75 s est dans la moyenne ; 1 s est le fait d'un tireur confirmé.",
+		Vector2(120, 868), 24, MUTED)
+
+## Abri : ce qu'a coûté chaque adversaire en temps passé à découvert.
+func _cover() -> void:
+	text("Abri", Vector2(120, 150), 56)
+	var d := _tally()
+	var bare: float = r.rounds.reduce(func(a, x): return a + x.exposed, 0.0)
+	var trips := _sum("trips")
+	var left: int = r.rounds.reduce(func(a, x): return a + int(x.sides[0]), 0)
+	var hit: int = r.rounds.reduce(func(a, x): return a + x.shot_list.filter(func(s): return s.zone != "à côté").size(), 0)
+	_rows([["Adversaires arrêtés à temps", "%d / %d" % [d.n["touchée"], r.rounds.size()]],
+		["Arrêtés après vous avoir touché", str(d.n["tardive"])],
+		["Coups reçus", str(_sum("taken"))],
+		["Temps à découvert", num(bare, 1) + " s"],
+		["Sorties à gauche, à droite", "%d, %d" % [left, trips - left]],
+		["Durée d'une sortie (moyenne)", num(bare / trips, 1) + " s" if trips else "aucune"],
+		["Premier impact (médiane)", _median(d.reaction)],
+		["Adversaire arrêté (médiane)", _median(d.stop)],
+		["Tirs au but", "%d / %d" % [hit, d.fired + _sum("own")]],
+		["Dont tirs dans votre abri", str(_sum("own"))]])
+	for c in [["Issue", 1040, 0], ["À découvert", 1290, 1], ["Sorties", 1430, 1], ["Reçus", 1550, 1], ["Arrêté en", 1700, 1]]:
+		text(c[0], Vector2(c[1], 212), 24, MUTED, HORIZONTAL_ALIGNMENT_RIGHT if c[2] else HORIZONTAL_ALIGNMENT_LEFT, 140 if c[2] else -1)
+	var y := 262.0
+	for i in r.rounds.size():
+		var x: Dictionary = r.rounds[i]
+		var said: Array = {"touchée": ["arrêté", GOOD], "tardive": ["arrêté trop tard", ACCENT], "anticipé": ["tir anticipé", BAD]}.get(x.outcome, ["jamais arrêté", BAD])
+		text(str(i + 1), Vector2(980, y), 26, MUTED)
+		text(said[0], Vector2(1040, y), 26, said[1])
+		for c in [[num(x.exposed, 1) + " s", 1290, INK], [str(int(x.trips)), 1430, INK], [str(int(x.taken)), 1550, BAD if x.taken > 0 else MUTED],
+				[num(x.stop_s) + " s" if x.stop_s != null else "", 1700, INK]]:
+			text(c[0], Vector2(c[1], y), 26, c[2], HORIZONTAL_ALIGNMENT_RIGHT, 140)
+		y += 56
+	text("À découvert : l'adversaire, sorti de sa cachette, vous verrait. Temps de tir mesurés depuis l'instant où son arme devient visible.",
 		Vector2(120, 868), 24, MUTED)
 
 func _survival() -> void:

@@ -1,4 +1,5 @@
 """Suivi du corps (MediaPipe) dans un fil séparé, pour ne jamais retarder le suivi de l'arme."""
+import math
 import threading
 import urllib.request
 from pathlib import Path
@@ -8,7 +9,7 @@ import cv2
 URL = ("https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/"
        "float16/latest/pose_landmarker_lite.task")
 CACHE = Path.home() / ".cache" / "ripostecam" / "pose_landmarker_lite.task"
-POINTS = {"nez": 0, "epaule_g": 11, "epaule_d": 12, "coude_g": 13, "coude_d": 14, "poignet_g": 15, "poignet_d": 16,
+POINTS = {"nez": 0, "oreille_g": 7, "oreille_d": 8, "epaule_g": 11, "epaule_d": 12, "coude_g": 13, "coude_d": 14, "poignet_g": 15, "poignet_d": 16,
           "hanche_g": 23, "hanche_d": 24, "genou_g": 25, "genou_d": 26, "cheville_g": 27, "cheville_d": 28}
 
 
@@ -22,7 +23,8 @@ def model_path():
 
 
 class BodyTracker:
-    def __init__(self, path=None):
+    def __init__(self, path=None, seen=None):
+        """seen : appelé après chaque image, depuis ce fil, avec son heure et le résultat de stance()."""
         import mediapipe as mp
         from mediapipe.tasks.python import BaseOptions, vision
         self._mp = mp
@@ -31,6 +33,7 @@ class BodyTracker:
             running_mode=vision.RunningMode.VIDEO))
         self._ts = 0
         self.points = {}        # nom -> (x, y, visibilité), coordonnées normalisées
+        self._seen = seen
         self._frame, self._new, self._stop = None, threading.Event(), False
         self._thread = None
 
@@ -50,17 +53,29 @@ class BodyTracker:
             return None
         return sum(p[0] for p in w) / len(w) * size[0], sum(p[1] for p in w) / len(w) * size[1]
 
+    def stance(self, size):
+        """(position de la tête, largeur des épaules, inclinaison des épaules en degrés), les deux premières en largeurs d'image ; None si
+        le corps n'est pas vu. La position augmente vers la droite du tireur ; prise entre les oreilles, elle ne change pas s'il tourne la tête."""
+        p = self.points
+        if not p or min(p[n][2] for n in ("nez", "epaule_g", "epaule_d")) < 0.5 or p["nez"][1] < 0:
+            return None
+        dx, dy = p["epaule_g"][0] - p["epaule_d"][0], (p["epaule_g"][1] - p["epaule_d"][1]) * size[1] / size[0]
+        return 0.5 - (p["oreille_g"][0] + p["oreille_d"][0]) / 2, math.hypot(dx, dy), math.degrees(math.atan2(dy, dx))
+
     def start(self):
         def loop():
             while not self._stop:
                 if self._new.wait(0.2):
                     self._new.clear()
-                    self.process(self._frame)
+                    img, t = self._frame
+                    self.process(img)
+                    if self._seen:
+                        self._seen(t, self.stance((img.shape[1], img.shape[0])))
         self._thread = threading.Thread(target=loop, daemon=True)
         self._thread.start()
 
-    def submit(self, bgr):
-        self._frame = bgr
+    def submit(self, bgr, t=0.0):
+        self._frame = bgr, t
         self._new.set()
 
     def stop(self):
