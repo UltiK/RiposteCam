@@ -1,6 +1,6 @@
 extends Node3D
 ## Vue d'un lieu avec des personnages, pour juger décor, lumières et ombres.
-## godot --path game res://essais/lieu.tscn -- sortie.png lieu [champ=30] [torche=x,y] [foule=graine:secondes[:âge]] [perso:objet:x:z[:cap]]...
+## godot --path game res://essais/lieu.tscn -- sortie.png lieu [champ=30] [torche=x,y] [pulse=0..1] [foule=graine:secondes[:âge]] [perso:objet:x:z[:cap]]...
 ## x,y : point visé à l'écran (0..1) ; objet : arme, telephone, couteau, mains ou rien ; cap en degrés, 0 = face au tireur.
 ## foule : les passants du lieu après tant de secondes, un coup de feu étant parti « âge » secondes plus tôt.
 
@@ -24,6 +24,8 @@ func _ready() -> void:
 			fov = float(s.get_slice("=", 1))
 		elif s.begins_with("torche="):
 			beam = Vector2(float(s.get_slice("=", 1).get_slice(",", 0)), float(s.get_slice(",", 1)))
+		elif s.begins_with("pulse="):
+			d.pulse(float(s.get_slice("=", 1)))
 		elif s.begins_with("foule="):
 			crowd = s.get_slice("=", 1).split_floats(":")
 		else:
