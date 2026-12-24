@@ -1,7 +1,7 @@
 class_name Prise
 extends RefCounted
-## Un agresseur tient quelqu'un devant lui, bras autour du cou, arme contre la tempe. Il se cache derrière sa tête, guette d'un côté ou de
-## l'autre, puis vise le tireur par-dessus son épaule. Les mains sont placées sur l'autre corps : elles le suivent.
+## Un agresseur tient quelqu'un devant lui, bras autour du cou, arme contre la tempe. Il se cache derrière sa tête, guette du
+## côté où il tient l'arme, puis vise le tireur par-dessus son épaule. Les mains sont placées sur l'autre corps : elles le suivent.
 
 const GAP := .27           # m, du dos de l'un à la poitrine de l'autre
 const REACH := .15         # m, dont sa tête se décale quand il guette franchement
@@ -25,7 +25,7 @@ var captive: Acteur
 var end := "tire"
 var openings := 0          # fois où il s'est découvert
 var open_at := -1.0        # quand il s'est découvert pour la dernière fois
-var peek := 0.0            # où est sa tête : 0 cachée, +1 sortie à sa droite, -1 à sa gauche
+var peek := 0.0            # où est sa tête : 0 cachée, 1 sortie à sa droite, toujours du côté de l'arme : de l'autre, son bras s'étirerait
 var aim := 0.0             # 0 arme contre la tempe, 1 pointée sur le tireur
 var peek_to := 0.0
 var aim_to := 0.0
@@ -70,7 +70,7 @@ func begin(t: float) -> void:
 
 ## Vrai tant qu'il se découvre assez pour qu'on puisse tirer.
 func open() -> bool:
-	return absf(peek) > .5 and open_at > 0.0
+	return peek > .5 and open_at > 0.0
 
 func held() -> bool:
 	return foe.stance.is_valid() and captive.stance.is_valid()
@@ -110,7 +110,7 @@ func _advance(t: float) -> void:
 	if _left > 0:
 		_left -= 1
 		_quick = _rng.randf_range(3.0, 5.0)
-		peek_to = (1.0 if _rng.randf() < .5 else -1.0) * (.72 if _rng.randf() < SHY else 1.0)
+		peek_to = .72 if _rng.randf() < SHY else 1.0
 		_next = t + _rng.randf_range(LOOK[0], LOOK[1])
 		_show(t)
 		return
@@ -157,14 +157,11 @@ func release() -> void:
 func _place() -> void:
 	var b := captive.global_basis.orthonormalized()
 	foe.rotation.y = captive.rotation.y
-	foe.position = captive.position - b.z * GAP - b.x * (REACH * .45 * _smooth(peek))
-
-static func _smooth(x: float) -> float:
-	return signf(x) * smoothstep(0.0, 1.0, absf(x))
+	foe.position = captive.position - b.z * GAP - b.x * (REACH * .45 * smoothstep(0.0, 1.0, peek))
 
 ## Posture de l'agresseur, demandée par son corps à chaque image.
 func _hold(p: Personnage) -> void:
-	var out := _smooth(peek)
+	var out := smoothstep(0.0, 1.0, peek)      # l'arme descend alors sous la mâchoire, pour ne pas lui cacher la vue
 	var up := smoothstep(0.0, 1.0, aim)
 	var g := p.gestes
 	g.drop = _low / p.scale.y
@@ -181,8 +178,7 @@ func _hold(p: Personnage) -> void:
 	var head: Vector3 = skin * c.Head.origin + Vector3(0, .07, 0)
 	var r := -b.x      # la droite des deux
 	g.hands.L = _put(p, neck + r * .12 + b.z * .155 - b.y * .015, (r - b.z * .35).normalized(), b.y, neck - r * .34 + b.z * .26 - b.y * .02, .55, .5)
-	var low := maxf(out, 0.0)      # il guette du côté de l'arme : elle descend sous la mâchoire, pour ne pas lui cacher la vue
-	var near := _put(p, head + r * (.27 - .03 * low) + b.z * (-.03 + .12 * low) + b.y * (.01 - .27 * low), (-r + b.z * (.12 - .3 * low) + b.y * .8 * low).normalized(), b.y, head + r * .55 - b.y * .35 - b.z * .10, 1.0, .5)
+	var near := _put(p, head + r * (.27 - .03 * out) + b.z * (-.03 + .12 * out) + b.y * (.01 - .27 * out), (-r + b.z * (.12 - .3 * out) + b.y * .8 * out).normalized(), b.y, head + r * (.55 - .12 * out) - b.y * (.35 + .35 * out) - b.z * .10, 1.0, .5)
 	var from := head + r * .27 + b.z * .22 - b.y * .19
 	var far := _put(p, from, (p.eye - from).normalized(), b.y, from + r * .25 - b.y * .30 - b.z * .25, 1.0, .25)
 	g.hands.R = Personnage._between(near, far, up)

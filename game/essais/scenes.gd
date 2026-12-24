@@ -201,8 +201,8 @@ func _free_hostage(e: Dictionary) -> void:
 			e.wrong = "fait"
 			_shoot(_chest(p.foe))
 	elif p.held():
-		if e.wrong == "" and absf(p.peek) > .95 and _t > p.open_at + REACTION:
-			_shoot(p.foe.skel.global_transform * p.foe.gestes.at.Head.origin + Vector3(.05 * -signf(p.peek), .06, 0))
+		if e.wrong == "" and p.peek > .95 and _t > p.open_at + REACTION:
+			_shoot(p.foe.skel.global_transform * p.foe.gestes.at.Head.origin + Vector3(-.05, .06, 0))
 	elif e.wrong == "" and game._first_hit((_chest(p.foe) - game._decor.eye).normalized(), _t - .03).get("who") == p.foe:      # l'otage qui s'enfuit peut passer devant
 		_engage()
 

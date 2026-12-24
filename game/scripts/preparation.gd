@@ -47,7 +47,7 @@ func _cover_rules() -> Array:
 
 func _hall_rules() -> Array:
 	var last := ["Écran", "Le lieu se regarde en large : une télé convient très bien. Réglez sa largeur et votre distance dans Paramètres, puis calibrez."]
-	var held := [["Prise d'otage", "Un agresseur armé se cache derrière quelqu'un. Il guette d'un côté ou de l'autre, se recache, recule parfois."],
+	var held := [["Prise d'otage", "Un agresseur armé se cache derrière quelqu'un. Il guette du côté de son arme, se recache, recule parfois."],
 		["Tirer", "Seulement quand il se découvre, et si vous êtes sûr. À la fin il vous vise et tire, ou l'otage lui échappe."],
 		["Ne pas tirer", "S'il lâche son arme et lève les mains, il s'est rendu : tirer est une faute grave. Toucher l'otage aussi."]]
 	if Session.hall == "otage":

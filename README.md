@@ -275,7 +275,7 @@ d'otage » ou « Les deux ».
 
 **Prise d'otage** : un agresseur armé se cache derrière quelqu'un, entre 4 et 6 m. Rien ne dit comment la situation finira.
 
-- Il guette d'un côté ou de l'autre pendant 1 à 2 s, parfois à moitié, se recache, et recule de temps en temps avec son otage.
+- Il guette toujours du côté où il tient l'arme, pendant 1 à 2 s, parfois à moitié, se recache, et recule de temps en temps avec son otage.
 - S'il n'est pas arrêté, il finit par vous viser et tirer, ou l'otage lui échappe et il se retrouve à découvert, l'arme en main.
 - Il peut aussi lâcher son arme et lever les mains : tirer sur lui plus de 0,6 s après est une faute grave.
 - Une balle qui croise la silhouette de l'otage est pour l'otage. Si vous tirez sans arrêter l'agresseur, il riposte aussitôt.
