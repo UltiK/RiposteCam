@@ -39,6 +39,10 @@ var taken := 0.0
 var velocity := 0.0        # m/s vers le tireur
 var eye := Vector3(0, 1.6, 0)      # œil du tireur, qu'il regarde
 var goal := Vector3.ZERO           # point au sol vers lequel il court : le tireur, sauf s'il s'en prend à quelqu'un d'autre
+var stance := Callable()   # posture imposée par quelqu'un d'autre, au lieu du geste ; voir Prise
+var _loosed := {}          # posture qu'il vient de quitter, et quand : la suivante s'y enchaîne
+var yields := false        # il se rend : mains en l'air
+var pressed := 0           # quelqu'un est contre lui, devant (1) ou derrière (-1) : il tombera de l'autre côté
 var _hurts: Array = []     # impacts encaissés, tels que rendus par hit(), avec leur instant « t »
 var _legs := 0             # impacts aux jambes
 var _loose := false        # touché au haut du bras armé, il lâchera son arme
@@ -109,6 +113,10 @@ func begin(what: String, hesitate: bool, rng: RandomNumberGenerator) -> void:
 	item = what
 	hesitates = hesitate
 	act_at = INF
+	stance = Callable()
+	_loosed = {}
+	yields = false
+	pressed = 0
 	fall_at = INF
 	kneel_at = INF
 	quit_at = INF
@@ -181,6 +189,19 @@ func hurt(h: Dictionary, t: float) -> bool:
 		how = "arrêté"
 	return how != ""
 
+## Quitte la posture imposée.
+func loosen() -> void:
+	if stance.is_valid():
+		stance = Callable()
+		_loosed = {"t": Tracker.now(), "hands": gestes.hands.duplicate(true), "bend": gestes.bend, "nod": gestes.nod, "drop": gestes.drop}
+
+## Il se rend : il lâche son arme et lève les mains.
+func surrender(t: float) -> void:
+	loosen()
+	how = "rendu"
+	yields = true
+	give_up(t)
+
 ## Il n'est plus une menace : il lâche ce qu'il tient, aussitôt s'il est touché au bras, sinon une fois la main baissée.
 func give_up(t: float) -> void:
 	if quit_at == INF:
@@ -209,6 +230,10 @@ func _go_down(h: Dictionary, t: float, way := "") -> void:
 	else:
 		_way = "genoux" if x < 0.6 else "avant"
 	if _way == "arrière" and h.get("back", false):
+		_way = "avant"
+	if pressed > 0 and _way in ["avant", "genoux"]:
+		_way = "arrière"
+	elif pressed < 0:
 		_way = "avant"
 	if upright and _way in ["genoux", "avant"]:      # les genoux touchent le sol d'abord
 		kneel_at = t
@@ -336,6 +361,8 @@ func _process(delta: float) -> void:
 	gestes.drop = 0.0
 	if quit_at < INF:
 		_quit_step(now - quit_at, delta)
+	elif stance.is_valid():
+		stance.call(self)
 	elif t > 0.0:
 		var keys := _keys()
 		# La main gauche ne part qu'une fois l'objet saisi : avant, elle trahirait l'arme.
@@ -352,11 +379,22 @@ func _process(delta: float) -> void:
 			held[item].visible = t >= lead
 		if item == "couteau" and t > lead + hold * speed:
 			_rush(t - lead - hold * speed, now, delta)
+	if _loosed:
+		_ease(smoothstep(0.0, 0.35, now - _loosed.t))
 	if kneel_at < INF:
 		var u := clampf((now - kneel_at) / DOWN, 0.0, 1.0)
 		gestes.kneel = u * u * (3.0 - 2.0 * u)
 		gestes.bend += Vector3(0.22, 0, 0) * gestes.kneel
 	_react(now)
+
+func _ease(u: float) -> void:
+	for s in gestes.hands:
+		gestes.hands[s] = _between(_loosed.hands[s], gestes.hands[s], u)
+	gestes.bend = _loosed.bend.lerp(gestes.bend, u)
+	gestes.nod = _loosed.nod.lerp(gestes.nod, u)
+	gestes.drop = lerpf(_loosed.drop, gestes.drop, u)
+	if u >= 1.0:
+		_loosed = {}
 
 ## Course vers le tireur, couteau en main, levé sur les derniers mètres.
 func _rush(t: float, now: float, delta: float) -> void:
@@ -425,7 +463,12 @@ func _quit_step(t: float, delta: float) -> void:
 	gestes.look = to_local(eye)
 	gestes.look_w = lerpf(gestes.look_w, 0.6 if gestes.look.z > 0.0 else 0.0, 1.0 - exp(-delta / 0.25))
 	for s in gestes.hands:
-		gestes.hands[s] = _between(_hands_then.get(s, {}), {}, smoothstep(0.05, 0.4, t))
+		gestes.hands[s] = _between(_hands_then.get(s, {}), _raised(s) if yields and not down() else {}, smoothstep(0.05, 0.4, t) if not yields else smoothstep(0.3, 1.0, t))
+
+func _raised(s: String) -> Dictionary:
+	var x := -1.0 if s == "R" else 1.0
+	return {"w": 1.0, "pos": Vector3(.36 * x, 1.62, .18) * _k, "f": Vector3(.12 * x, 1, .02).normalized(), "k": Vector3(-x, .1, .1).normalized(),
+		"elbow": Vector3(.52 * x, 1.15, .10) * _k, "curl": .12, "index": .08}
 
 ## Passe d'une consigne de main à une autre ; une consigne vide laisse la main à l'attitude capturée.
 static func _between(a: Dictionary, b: Dictionary, u: float) -> Dictionary:
@@ -748,15 +791,32 @@ func _skinned(poses: Array) -> Array:
 		res.append(out)
 	return res
 
+## Image affichée à l'instant t.
+func _shown(t: float) -> Array:
+	var shown: Array = _history[0]
+	for h in _history:
+		if h[0] <= t:
+			shown = h
+	return shown
+
+## m, entre une ligne de tir et le corps tel qu'il était affiché à l'instant t.
+func clearance(origin: Vector3, dir: Vector3, t: float) -> float:
+	var shown := _shown(t)
+	var place: Transform3D = shown[2]
+	var o := place.affine_inverse() * origin
+	var d := (place.affine_inverse().basis * dir).normalized()
+	var least := INF
+	for out: PackedVector3Array in _skinned(shown[1]):
+		for v in out:
+			least = minf(least, (v - o).cross(d).length_squared())
+	return sqrt(least) * scale.x
+
 ## Rayon (repère monde) contre la silhouette telle qu'elle était affichée à l'instant t. Vide si à côté.
 ## Un tir qui traverse un bras puis la tête ou le tronc compte pour ce qui est derrière.
 func hit(origin: Vector3, dir: Vector3, t: float) -> Dictionary:
 	if _history.is_empty():
 		return {}
-	var shown: Array = _history[0]
-	for h in _history:
-		if h[0] <= t:
-			shown = h
+	var shown := _shown(t)
 	var poses: Array = shown[1]
 	var place: Transform3D = shown[2]
 	var inv := place.affine_inverse()

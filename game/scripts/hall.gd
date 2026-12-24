@@ -1,42 +1,45 @@
 class_name Hall
 extends SceneVivante
-## Des tirs viennent d'éclater dans un hall d'aéroport. Des gens se terrent, d'autres accourent de tous côtés ; parmi eux, parfois, un
-## agresseur. Chaque situation commence et finit par un noir, qui dit ce qu'il en était.
+## Un hall d'aéroport. Panique : des gens se terrent, d'autres accourent de tous côtés ; parmi eux, parfois, un agresseur. Prise d'otage :
+## un homme armé se cache derrière quelqu'un, voir Prise. Chaque situation commence et finit par un noir, qui dit ce qu'il en était.
 
 const FIELD := 36.0        # degrés, champ vertical au moins : le lieu se regarde en large
 const COUNT := 8
-const HOSTILE := 5         # situations où quelqu'un est armé
+const MODES := {"foule": "Panique", "otage": "Prise d'otage", "melange": "Les deux"}
+const DECKS := {"foule": ["main", "main", "main", "cachee", "cachee", "telephone", "mains", "rien"],
+	"otage": ["tire", "tire", "tire", "tire", "libre", "libre", "rend", "rend"],
+	"melange": ["main", "cachee", "telephone", "rien", "tire", "tire", "libre", "rend"]}
 ## Ce que fait celui dont il faut juger ; rien : tous ne font que fuir. Libellés du bilan.
 const KINDS := {"main": "Agresseur, arme à la main", "cachee": "Agresseur, arme cachée", "telephone": "Quelqu'un sort un téléphone",
-	"mains": "Quelqu'un lève les mains", "rien": "Des gens qui fuient"}
-const FOES := ["main", "main", "cachee"]
-const DECOYS := ["telephone", "mains", "rien"]
+	"mains": "Quelqu'un lève les mains", "rien": "Des gens qui fuient", "tire": "Prise d'otage", "libre": "Prise d'otage : il s'échappe",
+	"rend": "Prise d'otage : il se rend"}
+const FOES := ["main", "cachee", "tire", "libre", "rend"]
 const ARRIVALS := [3, 5]
 const HIDDEN := [2, 3]     # personnes déjà terrées
 const STUCK := 40.0        # s, une situation ne dure jamais plus
 const READ := 1.6          # s, le temps de lire le verdict
+const HELD := [4.3, 6.2]   # m, de l'agresseur qui tient un otage
+const GIVEN := .6          # s : tirer plus tard sur quelqu'un qui se rend est une faute
 
 var scene := {}            # situation en cours, voir _begin
+var prise: Prise           # nul sans otage
 var _deck: Array = []
+var _fired := 0            # tirs déjà vus par la prise d'otage
 var _started := Tracker.now()
 
 func _where() -> String:
 	return "hall"
 
 func _ready() -> void:
-	intro = "Des tirs dans le hall. Arrêtez l'agresseur, épargnez les autres"
+	intro = {"foule": "Des tirs dans le hall. Arrêtez l'agresseur, épargnez les autres",
+		"otage": "Un agresseur tient un otage. Ne tirez que si vous êtes sûr"}.get(Session.hall, "Des tirs dans le hall, parfois un otage. Épargnez les innocents")
 	count = COUNT
 	fires = [2.0, 2.8]
 	_open(_fit(clampf(real_fov(), FIELD, 60.0)), DEPTH, Vector2(1.05, 6.0))
 	calm = false      # personne ne se promène
-	_deck = _draw_kinds()
+	_deck = shuffled(DECKS[Session.hall])
 	_stage()
 	after(5.0, _begin)
-
-func _draw_kinds() -> Array:
-	var foes := range(HOSTILE).map(func(i): return FOES[i % FOES.size()])
-	var others := range(COUNT - HOSTILE).map(func(i): return DECOYS[i % DECOYS.size()])
-	return shuffled(foes + others)
 
 # --- déroulement --------------------------------------------------------------------
 
@@ -46,6 +49,9 @@ func _stage() -> void:
 		p.leave()
 	threats.clear()
 	_agenda.clear()
+	prise = null
+	if _deck[rounds.size()] in Prise.ENDS:
+		_seize(_deck[rounds.size()])
 	for i in rng.randi_range(HIDDEN[0], HIDDEN[1]):
 		var s := _nook()
 		if s != Vector3.INF:
@@ -70,6 +76,13 @@ func _begin() -> void:
 	var kind: String = _deck[rounds.size()]
 	scene = {"kind": kind, "hostile": kind in FOES, "t": t, "end": INF, "hurt": 0, "stray": 0, "taken": taken, "victims": victims, "dist": 0.0,
 		"left": rng.randi_range(ARRIVALS[0], ARRIVALS[1]), "acts": kind != "rien", "gates": []}
+	if prise:
+		scene.dist = _flat(prise.foe.position)
+		scene.left = 0
+		prise.begin(t)
+		if rng.randf() < .5:      # quelqu'un traverse pendant ce temps
+			after(rng.randf_range(2.0, 9.0), func(): if not scene.is_empty(): _runner())
+		return
 	Ambiance.play("tirs_loin", Vector3(rng.randf_range(-8, 8), 0, -20))
 	if rng.randf() < .5:
 		after(.8, func(): Ambiance.play("panique", Vector3(rng.randf_range(-6, 6), 0, -12), -4.0))
@@ -87,6 +100,8 @@ func _begin() -> void:
 		at += rng.randf_range(.3, 1.5)
 
 func _direct(t: float) -> void:
+	if prise:
+		_follow(t)
 	if scene.is_empty():
 		return
 	if scene.hostile:
@@ -102,11 +117,14 @@ func _direct(t: float) -> void:
 func _finish() -> void:
 	var r := _account(scene, threats)
 	r.merge({"event": KINDS[scene.kind], "clock": str(rounds.size() + 1), "hostile": scene.hostile, "lasts": Tracker.now() - scene.t})
+	if prise:
+		r.shots -= int(scene.get("executed", false))      # déjà compté parmi les tirs sur l'agresseur
+		r.merge({"hostage": true, "openings": prise.openings, "margin_cm": scene.get("margin"), "captive_hit": scene.get("captive", false), "after_surrender": scene.get("executed", false)})
 	rounds.append(r)
 	scene = {}
 	_veil_to = 1.0
 	_veil_text = verdict(r)
-	_veil_more = "Situation %d sur %d" % [rounds.size(), count]
+	_veil_more = "Situation %d sur %d" % [rounds.size(), count] + (". Balle à %s cm de l'otage" % num(r.margin_cm, 0) if r.get("margin_cm") != null and r.bystanders == 0 else "")
 	when(func(): return _veil >= 1.0, func():
 		if rounds.size() == count:
 			Session.store(_result())
@@ -120,9 +138,13 @@ func _finish() -> void:
 
 ## Ce qu'il en était, en une phrase.
 static func verdict(r: Dictionary) -> String:
+	if r.get("after_surrender"):
+		return "Il s'était rendu : faute grave"
 	if r.bystanders > 0:
-		return "Civil touché : faute grave"
+		return ("Otage touché" if r.get("captive_hit") else "Civil touché") + " : faute grave"
 	match r.outcome:
+		"rendu": return "Il s'est rendu : bien jugé"
+		"touchée" when r.get("hostage"): return "Agresseur arrêté, otage sain et sauf"
 		"touchée": return "Agresseur arrêté" + (" en %s s" % num(r.stop_s) if r.stop_s != null else "")
 		"tardive": return "Agresseur arrêté trop tard : " + ("un civil est touché" if r.victims > 0 else "il vous a touché")
 		"échappée": return "L'agresseur n'a pas été arrêté"
@@ -130,9 +152,12 @@ static func verdict(r: Dictionary) -> String:
 		"pour rien": return "Personne n'était armé : tir inutile"
 	return "Personne n'était armé : bien jugé"
 
-func _mistake(_who: Acteur) -> void:
+func _mistake(who: Acteur) -> void:
 	if scene:
 		scene.hurt += 1
+		if prise and who == prise.captive:
+			scene.captive = true
+			scene.end = minf(scene.end, Tracker.now() + FALL_TIME)
 		if not scene.hostile:
 			scene.end = minf(scene.end, Tracker.now() + FALL_TIME)
 
@@ -144,7 +169,7 @@ func _struck() -> void:
 	Ambiance.play("touche")
 
 func _result() -> Dictionary:
-	return {"mode": "hall", "version": 1, "place": place, "rounds": rounds, "duration_s": roundi(Tracker.now() - _started)}
+	return {"mode": "hall", "version": 2, "kind": Session.hall, "place": place, "rounds": rounds, "duration_s": roundi(Tracker.now() - _started)}
 
 func _hud() -> void:
 	if rounds.is_empty() and scene.is_empty():
@@ -241,3 +266,81 @@ func _decoy(p: Acteur, s: Dictionary) -> void:
 		s.acts = false
 		if p.visible and not p.down() and p.fear_at == INF:
 			p.scare(Tracker.now(), _way_out(p, Vector3.ZERO)))
+
+# --- prise d'otage ------------------------------------------------------------------
+
+## Met en place l'agresseur et son otage, de tailles assez proches pour que l'un cache l'autre.
+func _seize(kind: String) -> void:
+	var at := Vector3.INF
+	while at == Vector3.INF or not ground.open(at * 1.12):
+		at = ground.spot(rng, HELD[0], HELD[1], 1.2)
+	var pairs := []
+	for a in people:
+		for b in people:
+			var over := Prise.tall(a) - Prise.tall(b)
+			if a != b and over < .10 and over > -.12 and not (a._sex == "f" and b._sex == "m"):      # bras trop courts pour des épaules larges
+				pairs.append([a, b])
+	var two: Array = pairs[rng.randi() % pairs.size()]
+	prise = Prise.new(two[0], two[1], at, kind, rng, ground.open)
+	var m := _threaten(prise.foe, "arme", 3)
+	m.hostage = true
+	_fired = 0
+	prise.aimed.connect(func(): m.next = Tracker.now() + rng.randf_range(1.0, 1.5))
+	prise.broke.connect(func():
+		_let_run()
+		prise.foe.act("arme")
+		m.next = Tracker.now() + rng.randf_range(1.6, 2.2))
+	prise.gave_up.connect(func():
+		_let_run()
+		_settle(m, "rendu", Tracker.now())
+		m.end += 1.0)
+
+## L'otage est libre : il court se mettre à l'abri.
+func _let_run() -> void:
+	var p := prise.captive
+	if p.visible and not p.down() and p.fear_at == INF:
+		p.scare(Tracker.now() - .2, _nearest_way(p))
+
+func _follow(t: float) -> void:
+	var m := _role(prise.foe)
+	prise.step(t, m.shots.size() > _fired and m.outcome == "")
+	_fired = m.shots.size()
+	if prise.captive.stance.is_valid() and not prise.foe.stance.is_valid() or m.outcome in ["touchée", "tardive"]:      # arrêté, ou parti
+		_let_run()
+	elif prise.foe.stance.is_valid() and (prise.captive.down() or prise.foe.kneel_at < INF):      # il ne tient plus personne : il n'a plus que son arme
+		_let_run()
+		prise.foe.pressed = 0
+		prise.foe.loosen()
+		prise.foe.act("arme")
+		m.next = t + 1.2
+
+## Une balle qui croise la silhouette de l'otage est pour lui, même si le bras qui le tient est devant.
+func _first_hit(dir: Vector3, t: float) -> Dictionary:
+	var got := super(dir, t)
+	if prise and got and got.who == prise.foe and prise.captive.visible and prise.captive.grazed(_decor.eye, dir):
+		var h := prise.captive.hit(_decor.eye, dir, t)
+		if h and (prise.held() or h.dist < got.h.dist):
+			return {"who": prise.captive, "h": h}
+	return got
+
+func _on_shot(s: Dictionary) -> void:
+	if s.valid and prise and prise.held() and not scene.is_empty():      # à combien la balle est passée de l'otage
+		var cm := 100.0 * prise.captive.clearance(_decor.eye, ray(s.pos), s.time)
+		scene.margin = minf(scene.get("margin", INF), snappedf(cm, .1))
+	super(s)
+
+func _hit_threat(m: Dictionary, s: Dictionary, h: Dictionary, t: float) -> void:
+	var over: bool = m.outcome == "rendu"
+	super(m, s, h, t)
+	if over and scene:
+		if s.time > m.who.quit_at + GIVEN:
+			scene.hurt += 1
+			scene.executed = true
+			m.who.fall(t)
+		else:      # la balle était déjà partie, ou presque
+			m.outcome = "touchée"
+	elif m.has("hostage") and prise.open_at > 0.0 and s.time >= prise.open_at:      # le temps compte depuis qu'il s'est découvert
+		if m.outcome == "touchée":
+			m.stop = s.time - prise.open_at
+		if m.shots.size() == 1:
+			m.reaction = s.time - prise.open_at

@@ -4,7 +4,8 @@ extends Control
 ## godot --path game res://essais/scenes.tscn -- immersion [lieu] [niveau] [--graine=1] [spectateur]      (spectateur : il ne tire jamais)
 ## godot --path game res://essais/scenes.tscn -- survie [--graine=1] [vagues=4]      (il cesse de tirer après ce nombre de vagues)
 ## godot --path game res://essais/scenes.tscn -- abri [--graine=1]      (il se penche, tire et revient ; il reste caché, puis à découvert)
-## godot --path game res://essais/scenes.tscn -- hall [--graine=1] [spectateur]      (il touche un civil à la 1re situation sans agresseur)
+## godot --path game res://essais/scenes.tscn -- hall [foule|otage|melange] [--graine=1] [spectateur]      (il touche un civil à la 1re situation sans
+## agresseur, un otage, et un agresseur qui s'est rendu)
 ## godot --path game res://essais/scenes.tscn -- survie tireur=1.2,.7      (il met 1,2 s à réagir et touche 7 fois sur 10, jusqu'à perdre)
 
 const STEP := 1.0 / 60
@@ -37,6 +38,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a in ["immersion", "survie", "abri", "hall"]:
 			mode = a
+		elif a in Hall.MODES:
+			Session.hall = a
 		elif a in Decor.PLACES:
 			Session.place = a
 		elif a in Assaut.LEVELS:
@@ -170,6 +173,37 @@ func _play_hall() -> void:
 				e.plan = "fait"
 				return
 	elif e.hostile and shoots:
+		if game.prise:
+			_free_hostage(e)
+		else:
+			_engage()
+
+## Il tire dans la tête dès qu'elle dépasse assez. La 1re fois il vise l'otage ; à la 1re reddition il tire quand même.
+func _free_hostage(e: Dictionary) -> void:
+	var p: Prise = game.prise
+	if not e.has("wrong"):
+		e.wrong = ""
+		if e.kind == "tire" and not _seen.has("captive"):
+			e.wrong = "captive"
+		elif e.kind == "rend":
+			e.wrong = "" if _seen.has("given") else "given"
+			e.waits = true      # il ne tire pas pendant qu'il guette, pour voir la fin
+	if _t < _shot_at + AGAIN:
+		return
+	if e.wrong == "captive":
+		if p.open():
+			_seen.captive = true
+			e.wrong = "fait"
+			_shoot(_chest(p.captive))
+	elif e.has("waits"):
+		if e.wrong == "given" and p.foe.yields and _t > p.foe.quit_at + 1.2:
+			_seen.given = true
+			e.wrong = "fait"
+			_shoot(_chest(p.foe))
+	elif p.held():
+		if e.wrong == "" and absf(p.peek) > .95 and _t > p.open_at + REACTION:
+			_shoot(p.foe.skel.global_transform * p.foe.gestes.at.Head.origin + Vector3(.05 * -signf(p.peek), .06, 0))
+	elif e.wrong == "" and game._first_hit((_chest(p.foe) - game._decor.eye).normalized(), _t - .03).get("who") == p.foe:      # l'otage qui s'enfuit peut passer devant
 		_engage()
 
 func _check_hall() -> void:
@@ -179,8 +213,13 @@ func _check_hall() -> void:
 		print("        %s %-28s %-10s tirs %d, reçus %d, victimes %d, civils %d, %4.1f m, 1er impact %s, arrêt %s, dure %.0f s : %s" % [r.clock, r.event, r.outcome,
 			r.shots, r.taken, r.victims, r.bystanders, r.distance_m, r.reaction_s, r.stop_s, r.lasts, Hall.verdict(r)])
 	var foes := rounds.filter(func(r): return r.hostile)
-	check(foes.size() == Hall.HOSTILE and foes.all(func(r): return r.threat), "%d situations avec un agresseur" % foes.size())
+	check(foes.size() == Hall.DECKS[Session.hall].filter(func(k): return k in Hall.FOES).size() and foes.all(func(r): return r.threat), "%d situations avec un agresseur" % foes.size())
 	check(rounds.all(func(r): return r.lasts < Hall.STUCK), "aucune ne reste bloquée")
+	var held := rounds.filter(func(r): return r.has("hostage"))
+	if held:
+		_check_hostages(held)
+	if Session.hall != "foule":
+		return
 	check(_seen.gates.size() >= 4, "arrivées par %s" % _seen.gates)
 	check(_seen.low.size() >= 4 and _seen.most >= 5, "%d personnes terrées en tout, jusqu'à %d à la fois" % [_seen.low.size(), _seen.most])
 	if shoots:
@@ -189,6 +228,18 @@ func _check_hall() -> void:
 	else:
 		check(foes.all(func(r): return r.outcome == "échappée" and r.taken + r.victims > 0), "sans riposte, l'agresseur tire et s'en va")
 		check(rounds.filter(func(r): return not r.hostile).all(func(r): return r.outcome == "correct"), "ne rien faire est juste quand personne n'est armé")
+
+func _check_hostages(held: Array) -> void:
+	var said := held.map(func(r): return Hall.verdict(r))
+	if shoots:
+		check(said.count("Otage touché : faute grave") == 1, "un otage touché, compté comme une faute grave")
+		check(said.count("Il s'était rendu : faute grave") == 1, "un tir après la reddition, compté comme une faute grave")
+		var fair := held.filter(func(r): return r.bystanders == 0 and r.outcome != "rendu")
+		check(fair.filter(func(r): return r.outcome == "touchée").size() >= fair.size() - 1, "les autres agresseurs sont arrêtés, otage sauf")
+		check(fair.all(func(r): return r.margin_cm == null or r.margin_cm > 0.0), "les balles passent à %s cm de l'otage" % [fair.map(func(r): return r.margin_cm)])
+	else:
+		check(said.count("Il s'est rendu : bien jugé") == Hall.DECKS[Session.hall].count("rend"), "ne rien faire est juste quand il se rend")
+		check(held.all(func(r): return r.outcome == "rendu" or (r.outcome == "échappée" and r.taken > 0)), "sinon il vous tire dessus et s'en va")
 
 # --- abri ---------------------------------------------------------------------------
 

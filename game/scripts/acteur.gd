@@ -61,6 +61,11 @@ func act(what: String, hesitate := false, delay := 0.0, who: Acteur = null) -> v
 	if _clip not in IDLES and _clip not in GAITS:
 		_play(IDLES[0], .4)
 
+## Instant à partir duquel il peut commencer son geste.
+func act_from_now_on(at: float) -> void:
+	act_at = INF
+	_act_from = at
+
 ## Cesse son geste et s'en va par ce chemin ; then : attitude à l'arrivée, vide s'il quitte la scène.
 func go(path: Array[Vector3], then := "", gait := "walk_neutral_01", factor := 1.0) -> void:
 	_let_go()
@@ -130,6 +135,8 @@ func argue() -> void:
 func _let_go() -> void:
 	if not acting:
 		return
+	loosen()
+	pressed = 0
 	acting = false
 	act_at = INF
 	skel.set_process_internal(false)
@@ -143,7 +150,9 @@ func scare(at: float, path: Array[Vector3]) -> void:
 	super(at, path)
 
 func _process(delta: float) -> void:
-	if acting and not down():
+	if stance.is_valid():
+		eye = you
+	elif acting and not down():
 		_face(delta)
 	elif facing != Vector3.INF and settled() and fear_at == INF and not down():
 		rotation.y += clampf(angle_difference(rotation.y, atan2(facing.x - position.x, facing.z - position.z)) * 3.0, -2.5, 2.5) * delta

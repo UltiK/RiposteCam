@@ -11,7 +11,7 @@ const AGAIN := .95         # s, entre deux coups de couteau
 const STABS := 3           # coups de couteau portés au tireur, puis il s'enfuit
 const FALL_TIME := 2.6     # s, le temps de voir quelqu'un tomber
 const SALVOS := 3          # à genoux, un tireur recommence, puis il n'a plus de balles
-const RANK := ["touchée", "anticipé", "tardive", "échappée"]      # de la meilleure issue à la pire
+const RANK := ["rendu", "touchée", "anticipé", "tardive", "échappée"]      # de la meilleure issue à la pire
 const PLAIN := 14.0        # m : au-delà, une arme est trop petite à l'écran pour qu'on compte le temps de réaction
 
 var people: Array[Acteur] = []           # tous, à vue ou non
@@ -243,7 +243,7 @@ func _go_on(t: float) -> void:
 
 ## Personne ne se traverse : ceux qui se croisent s'écartent un peu.
 func _spread(delta: float) -> void:
-	var here := people.filter(func(p): return p.visible and not p.down())
+	var here := people.filter(func(p): return p.visible and not p.down() and not p.stance.is_valid())
 	for i in here.size():
 		for k in i:
 			var gap: Vector3 = here[i].position - here[k].position
@@ -258,7 +258,7 @@ func _spread(delta: float) -> void:
 func alarm(danger: Vector3) -> void:
 	calm = false
 	for p in people:
-		if p.visible and not p.down() and _role(p).is_empty():
+		if p.visible and not p.down() and _role(p).is_empty() and not p.stance.is_valid():
 			p.scare(Tracker.now() + rng.randf_range(.2, .8), _way_out(p, danger))
 
 ## Chemin de fuite ; vide pour ceux qui s'accroupiront.
