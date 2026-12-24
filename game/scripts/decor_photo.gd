@@ -15,7 +15,7 @@ const LIGHTS := {
 	"ruelle": {"expo": .42, "night": true, "ambient": .20, "sky": 1.0, "lamps": [
 		{"at": Vector3(-1.7, 3.6, -7.5), "size": .2, "power": 6.0, "energy": 1.9, "color": Color(1, .82, .58)},
 		{"at": Vector3(-2.6, 3.4, 1.0), "size": .4, "power": 1.5, "energy": 2.4, "color": Color(1, .86, .68)}]},
-	"parking": {"expo": 1.5, "night": true, "ambient": .0018, "sky": 1.0, "lamps": [
+	"parking": {"expo": 1.5, "night": true, "ambient": .0018, "sky": 3.5, "lamps": [
 		{"at": Vector3(.65, 2.5, -13), "size": .6, "power": .42, "energy": 2.2, "color": Color(.96, 1, .8)},
 		{"at": Vector3(.05, 2.4, -.75), "size": .6, "power": .25, "energy": 1.3, "color": Color(.96, 1, .8)},
 		{"at": Vector3(-4, 2.5, -12.5), "size": .6, "power": .12, "energy": .6, "color": Color(.96, 1, .8)}]},

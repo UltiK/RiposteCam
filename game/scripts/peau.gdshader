@@ -94,8 +94,8 @@ void light() {
 	if (key.w > 0.0) {
 		colour_in *= mix(1.0, sunny, step(0.9998, dot(to_key, LIGHT)));      // les autres lampes n'ont pas d'ombre
 	}
-	// Sous la peau, la lumière diffuse : elle déborde dans l'ombre, surtout le rouge.
-	vec3 wrap = mix(vec3(0.06), vec3(0.32, 0.17, 0.12), skin);
+	// Sous la peau, la lumière diffuse : elle déborde dans l'ombre, le rouge un peu plus ; davantage, cela ressemblerait à du sang.
+	vec3 wrap = mix(vec3(0.06), vec3(0.18, 0.165, 0.155), skin);
 	vec3 lit = clamp((nl + wrap) / ((1.0 + wrap) * (1.0 + wrap)), 0.0, 1.0);
 	DIFFUSE_LIGHT += lit * colour_in;
 	float up = clamp(nl, 0.0, 1.0);
