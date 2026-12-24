@@ -29,6 +29,7 @@ PLACES = {
     "parking": dict(rt=(2.4, 1.9, .9), rise=.05, first=((9, 8), (16, -7), (31, 7), (47, -6), (71, 5), (96, 4)), wet=1.25, length=2.8),
     "ruelle": dict(rt=(.95, .75, .4), rise=.02, first=((11, 10), (23, -9), (36, 7), (58, 6), (141, 7), (233, -4)), wet=.75, length=1.6),
     "gare": dict(rt=(3.6, 2.9, 1.2), rise=.16, first=((14, 7), (62, 4), (118, 5), (171, -5), (246, 4)), wet=.95, length=3.6),
+    "boite": dict(rt=(1.2, .95, .5), rise=.03, first=((17, 9), (39, -8), (64, 7), (97, 6), (188, 6), (305, -4)), wet=.65, length=1.8),
 }
 
 
@@ -138,12 +139,12 @@ def case(folder, name, t, length):
     return np.stack((.38 * late, x), 1) / np.abs(x).max()
 
 
-def save(x, path):
+def save(x, path, quality=5):
     path.parent.mkdir(parents=True, exist_ok=True)
     data = (np.clip(x, -1, 1) * 32767).astype("<i2").tobytes()
     if path.suffix == ".ogg":
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", str(RATE), "-ac", "2", "-i", "-", "-c:a", "libvorbis",
-                        "-q:a", "5", "-map_metadata", "-1", str(path)], input=data, check=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", str(RATE), "-ac", str(x.ndim), "-i", "-", "-c:a", "libvorbis",
+                        "-q:a", str(quality), "-map_metadata", "-1", str(path)], input=data, check=True)
         return
     with wave.open(str(path), "wb") as w:
         w.setnchannels(2)

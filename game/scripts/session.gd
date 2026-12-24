@@ -6,6 +6,7 @@ var screen_w_cm := 60.0
 var distance_cm := 150.0
 var mode := "auto"
 var volume := 60.0          # % du niveau maximal, pour les détonations
+var ambience := 45.0        # % du niveau maximal, pour l'ambiance, les événements et la musique ; 0 : rien
 var headphones := false     # au casque, le micro n'entend pas le jeu
 var sensitivity := "normale"        # du micro : basse, normale ou haute
 var laser := false          # point laser à l'endroit visé (touche L)
@@ -25,6 +26,7 @@ func _ready() -> void:
 			distance_cm = d.get("distance_cm", distance_cm)
 			mode = d.get("mode", mode)
 			volume = d.get("volume", volume)
+			ambience = d.get("ambience", ambience)
 			laser = d.get("laser", laser)
 			headphones = d.get("headphones", headphones)
 			sensitivity = d.get("sensitivity", sensitivity)
@@ -38,8 +40,8 @@ func _ready() -> void:
 func save_settings() -> void:
 	if keep_files:
 		FileAccess.open(PATH, FileAccess.WRITE).store_string(JSON.stringify(
-			{"screen_w_cm": screen_w_cm, "distance_cm": distance_cm, "mode": mode, "volume": volume, "laser": laser, "headphones": headphones,
-				"torch": torch, "blood": blood, "place": place, "level": level, "sensitivity": sensitivity}))
+			{"screen_w_cm": screen_w_cm, "distance_cm": distance_cm, "mode": mode, "volume": volume, "ambience": ambience, "laser": laser,
+				"headphones": headphones, "torch": torch, "blood": blood, "place": place, "level": level, "sensitivity": sensitivity}))
 	send_screen()
 
 func screen_h_cm() -> float:
