@@ -25,6 +25,8 @@ var _tan := 0.3
 var _checked := -10.0
 var _flash := OmniLight3D.new()      # lueur du tir sur la scène
 var _flash_at := -10.0
+var _his := OmniLight3D.new()        # lueur du tir adverse
+var _his_at := -10.0
 var _torch := Torche.new()
 var _crowd: Passants                 # nul si le lieu n'en a pas
 var _beam := Vector2(.5, .5)         # point éclairé par la torche, à l'écran
@@ -49,6 +51,25 @@ func _open(fov: float, back: float, focus: Vector2) -> void:
 	_cam.rotation.x = -atan((_decor.eye.y - focus.x) / focus.y)
 	add_child(_cam)
 	_cam.make_current()
+	_fill(back)
+	Nuage.warm(self, _decor.eye + _cam.basis * Vector3(0, 0, -2),
+		[Decor.hole(.035, Color.BLACK), Accessoires.pistol(), Accessoires.phone(), Accessoires.knife()])
+	next_at = Tracker.now() + 2.5
+	_flash.light_color = Color("ffca8a")
+	_flash.omni_range = 9.0
+	_flash.position = _decor.eye + Vector3(0.12, -0.12, -0.7)
+	_flash.visible = false
+	add_child(_flash)
+	_his.light_color = Color("ffd9a0")
+	_his.omni_range = 6.0
+	_his.visible = false
+	add_child(_his)
+	add_child(_torch)
+	Tracker.bang.connect(func(): _flash_at = Tracker.now())
+	Tracker.shot.connect(_on_shot)
+
+## Charge les personnages.
+func _fill(back: float) -> void:
 	for id in PEOPLE:
 		var p := Personnage.new()
 		add_child(p)
@@ -61,17 +82,6 @@ func _open(fov: float, back: float, focus: Vector2) -> void:
 		add_child(_crowd)
 		_crowd.stage(back - 3.5)
 		Tracker.bang.connect(_crowd.alarm)
-	Nuage.warm(self, _decor.eye + _cam.basis * Vector3(0, 0, -2),
-		[Decor.hole(.035, Color.BLACK), Accessoires.pistol(), Accessoires.phone(), Accessoires.knife()])
-	next_at = Tracker.now() + 2.5
-	_flash.light_color = Color("ffca8a")
-	_flash.omni_range = 9.0
-	_flash.position = _decor.eye + Vector3(0.12, -0.12, -0.7)
-	_flash.visible = false
-	add_child(_flash)
-	add_child(_torch)
-	Tracker.bang.connect(func(): _flash_at = Tracker.now())
-	Tracker.shot.connect(_on_shot)
 
 ## Champ vertical réel de l'écran vu par le tireur, en degrés.
 static func real_fov() -> float:
@@ -118,18 +128,37 @@ func _enter(item: String, hesitates: bool, x: float, dist: float, t: float) -> v
 	person.visible = true
 	person.eye = _decor.eye
 	person.begin(item, hesitates, rng)
-	cur = {"item": item, "hesitates": hesitates, "threat": item in ["arme", "couteau"], "dist": dist, "start": t, "seen": -1.0,
-		"struck_at": -1.0, "outcome": "", "end": INF, "stopped_at": -1.0, "shots": [], "zone": null, "reaction": null, "stop": null}
+	cur = _part(item, hesitates, dist, t)
 	if cur.threat:
 		person.resist = _resistance()
+
+## Ce que fait une personne à juger, et ce qui lui arrive. Temps à l'horloge du jeu ; négatif : pas encore.
+static func _part(item: String, hesitates: bool, dist: float, t: float) -> Dictionary:
+	return {"item": item, "hesitates": hesitates, "threat": item in ["arme", "couteau"], "dist": dist, "start": t, "seen": -1.0,
+		"struck_at": -1.0, "outcome": "", "end": INF, "stopped_at": -1.0, "shots": [], "zone": null, "reaction": null, "stop": null}
+
+## Lueurs, ombres et torche, à chaque image.
+func _light(delta: float) -> void:
+	var t := Tracker.now()
+	_flash.visible = t - _flash_at < 0.04
+	_decor.glow(0, _flash.position, 7.0 if _flash.visible else 0.0)
+	_his.visible = t - _his_at < 0.05
+	_decor.glow(1, _his.position, 5.0 if _his.visible else 0.0)
+	_decor.shade(_present())
+	_aim_torch(delta)
+
+## « who » tire vers un point : flamme, fumée, recul et détonation.
+func _fire(who: Personnage, toward: Vector3) -> void:
+	_his_at = Tracker.now()
+	_his.position = who.muzzle()
+	Nuage.shot(self, _his.position, (toward - _his.position).normalized())
+	who.recoil(_his_at)
+	Sons.enemy_shot()
 
 func _process(delta: float) -> void:
 	super(delta)
 	var t := Tracker.now()
-	_flash.visible = t - _flash_at < 0.04
-	_decor.glow(0, _flash.position, 7.0 if _flash.visible else 0.0)
-	_decor.shade(_present())
-	_aim_torch(delta)
+	_light(delta)
 	if cur.is_empty():
 		if t >= next_at and rounds.size() < count:
 			_spawn(t)
@@ -175,10 +204,7 @@ func _close() -> void:
 	var hurt := _crowd.clear() if _crowd else 0
 	if hurt > 0:
 		cur.outcome = "erreur"
-	var r := {"threat": cur.threat, "item": cur.item, "hesitation": cur.hesitates, "outcome": cur.outcome, "zone": cur.zone,
-		"how": person.how if cur.outcome == "touchée" else "",
-		"reaction_s": cur.reaction, "stop_s": cur.stop, "needed": person.resist if cur.threat else null, "shots": cur.shots.size(),
-		"shot_list": cur.shots, "distance_m": snappedf(cur.dist, .1)}
+	var r := _record(cur, person)
 	if _crowd:
 		r.bystanders = hurt
 	r.merge(_extra())
@@ -190,6 +216,13 @@ func _close() -> void:
 	if rounds.size() == count:
 		Session.store(_result())
 		get_tree().create_timer(1.0).timeout.connect(func(): goto.emit("debrief", {}))
+
+## Ce que le bilan garde d'une manche ou d'un événement.
+static func _record(c: Dictionary, who: Personnage) -> Dictionary:
+	return {"threat": c.threat, "item": c.item, "hesitation": c.hesitates, "outcome": c.outcome, "zone": c.zone,
+		"how": who.how if c.outcome == "touchée" else "",
+		"reaction_s": c.reaction, "stop_s": c.stop, "needed": who.resist if c.threat else null, "shots": c.shots.size(),
+		"shot_list": c.shots, "distance_m": snappedf(c.dist, .1)}
 
 func _say(s: String, ok: bool, pos: Vector2) -> void:
 	feedback = {"t": Tracker.now(), "text": s, "ok": ok, "pos": pos}
@@ -284,6 +317,26 @@ func banner(s: String, y: float) -> void:
 	draw_rect(Rect2(0, y - 62, size.x, 90), Color(0, 0, 0, .55))
 	centered(s, y, 40)
 
+## Voile rouge : le tireur vient d'être touché.
+func _redden(since: float) -> void:
+	var a := clampf(1.0 - (Tracker.now() - since) / 0.8, 0.0, 1.0)
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.75, 0.05, 0.05, 0.4 * a))
+
+## Dernier message, près de l'impact.
+func _speak() -> void:
+	if Tracker.now() - feedback.t > 1.6:
+		return
+	var p := to_px(feedback.pos) + Vector2(24, -24)
+	var w := ThemeDB.fallback_font.get_string_size(feedback.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 38).x
+	p = Vector2(clampf(p.x, 30, maxf(size.x - w - 30, 30)), clampf(p.y, 60, maxf(size.y - 60, 60)))
+	draw_rect(Rect2(p + Vector2(-14, -40), Vector2(w + 28, 54)), Color(0, 0, 0, .55))
+	text(feedback.text, p, 38, GOOD if feedback.ok else BAD)
+
+## Consigne affichée avant le début.
+func _brief() -> void:
+	banner(intro, size.y * .12)
+	centered("L : laser" + ("     T : lampe torche" if _decor.night else ""), size.y * .12 + 70, 28)
+
 func _draw() -> void:
 	var t := Tracker.now()
 	var dark := 0.0
@@ -294,17 +347,10 @@ func _draw() -> void:
 	if dark > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.025, 0.03, clampf(dark, 0.0, 1.0)))
 	if not cur.is_empty() and cur.struck_at > 0 and cur.outcome != "touchée":
-		var a := clampf(1.0 - (t - cur.struck_at) / 0.8, 0.0, 1.0)
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.75, 0.05, 0.05, 0.4 * a))
-	if t - feedback.t < 1.6:
-		var p := to_px(feedback.pos) + Vector2(24, -24)
-		var w := ThemeDB.fallback_font.get_string_size(feedback.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 38).x
-		p = Vector2(clampf(p.x, 30, maxf(size.x - w - 30, 30)), clampf(p.y, 60, maxf(size.y - 60, 60)))
-		draw_rect(Rect2(p + Vector2(-14, -40), Vector2(w + 28, 54)), Color(0, 0, 0, .55))
-		text(feedback.text, p, 38, GOOD if feedback.ok else BAD)
+		_redden(cur.struck_at)
+	_speak()
 	text("%d / %d" % [mini(rounds.size() + int(not cur.is_empty()), count), count], Vector2(50, 70), 34, Color(1, 1, 1, .7))
 	if rounds.is_empty() and cur.is_empty():
-		banner(intro, size.y * .12)
-		centered("L : laser" + ("     T : lampe torche" if _decor.night else ""), size.y * .12 + 70, 28)
+		_brief()
 	_hud()
 	tracking_banner()

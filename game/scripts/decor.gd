@@ -8,6 +8,7 @@ var least_fov := 0.0       # champ vertical minimal : au-dessous, la photo manqu
 var most_width := 110.0    # champ horizontal maximal
 var night := false         # assez sombre pour une lampe torche
 var crowd := {}            # réglages des passants (voir Passants) ; vide s'il n'y en a pas
+var ways: Array = []       # allées, du tireur vers le fond, finissant hors de vue : points (x, demi-largeur, z)
 
 static func create(place: String) -> Decor:
 	return SousSol.new() if place == "sous_sol" else DecorPhoto.new(place)
@@ -33,6 +34,10 @@ func glow(_place: int, _at: Vector3, _energy: float) -> void:
 	pass
 
 func light_up(_torch: Torche) -> void:
+	pass
+
+## Éclairage du lieu : 1 normal, 0 en panne ; il ne reste alors qu'une lueur.
+func dim(_u: float) -> void:
 	pass
 
 ## Trou et poussière là où une balle perdue frappe le décor.

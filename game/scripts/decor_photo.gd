@@ -33,7 +33,15 @@ const CROWDS := {
 		[Vector3(-.9, 1.7, -7), Vector3(-.9, 1.7, -15), Vector3(.2, 1.8, -20), Vector3(1.2, 2.0, -30), Vector3(.9, 1.3, -35), Vector3(4.6, .4, -40)],
 		[Vector3(4.6, 1.0, -7), Vector3(4.4, 1.2, -11), Vector3(4.9, .8, -15), Vector3(5.5, .3, -20), Vector3(8.8, .3, -37)]]},
 }
+## Allées des lieux sans passants : elles finissent derrière un pilier.
+const WAYS := {"parking": [[Vector3(-1.2, 1.4, -6), Vector3(-1.2, 1.4, -14), Vector3(-3.4, .2, -17), Vector3(-5.0, .1, -17)],
+	[Vector3(1.2, 1.4, -6), Vector3(1.2, 1.4, -14), Vector3(3.5, .2, -17), Vector3(5.05, .1, -17)]]}
+const DARK := .06          # part de lumière qui reste pendant une panne
 var _mat := ShaderMaterial.new()
+var _env := Environment.new()
+var _lamps: Array[Light3D] = []
+var _bright := 1.0         # voir dim()
+var _sky := 1.0
 var _relief: Image
 var _normals: Image
 var _light: Image
@@ -56,6 +64,7 @@ func _init(place: String) -> void:
 	_left = l.get("left", -INF)
 	_right = l.get("right", INF)
 	crowd = CROWDS.get(place, {})
+	ways = crowd.get("ways", WAYS.get(place, []))
 	_tint = Vector3(info.tint[0], info.tint[1], info.tint[2])
 	var maps := {"photo": "photo.jpg", "light_map": "lumiere.exr", "relief": "relief.exr", "normals": "normales.png"}
 	for k in maps:
@@ -96,7 +105,8 @@ func _init(place: String) -> void:
 	_light_people(l, load(dir + "ciel.exr"))
 
 func _light_people(l: Dictionary, sky_map: Texture2D) -> void:
-	var env := Environment.new()
+	var env := _env
+	_sky = l.sky
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color.BLACK
 	env.sky = Sky.new()
@@ -127,6 +137,8 @@ func _light_people(l: Dictionary, sky_map: Texture2D) -> void:
 		o.light_energy = q.energy
 		o.shadow_enabled = q == l.lamps[0]
 		add_child(o)
+		o.set_meta("energy", q.energy)
+		_lamps.append(o)
 
 # --- relief -----------------------------------------------------------------------
 
@@ -214,6 +226,13 @@ func glow(place: int, at: Vector3, energy: float) -> void:
 	if _flash[place] != f:
 		_flash[place] = f
 		_mat.set_shader_parameter("flash", _flash)
+
+func dim(u: float) -> void:
+	_bright = lerpf(DARK, 1.0, u)
+	_mat.set_shader_parameter("expo", _expo * _bright)
+	_env.background_energy_multiplier = _sky * _bright
+	for o in _lamps:
+		o.light_energy = o.get_meta("energy") * (u if u > 0.0 else 0.0)
 
 func light_up(torch: Torche) -> void:
 	var at := torch.global_position

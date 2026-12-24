@@ -4,8 +4,6 @@ extends Stand3D
 ## La salle est vue à l'échelle réelle depuis la position du tireur (largeur d'écran et distance du menu).
 
 var _deck: Array = []
-var _his := OmniLight3D.new()      # éclair de son arme
-var _his_at := -10.0
 var _near := 5.0           # distance à laquelle une personne tient juste dans l'image
 
 func _ready() -> void:
@@ -13,10 +11,6 @@ func _ready() -> void:
 	var fov := _fit(clampf(real_fov(), 5.0, 60.0))
 	_near = maxf(2.15 / (2.0 * tan(deg_to_rad(fov / 2.0))), 3.0)
 	_open(fov, _near * 1.45 + 3.5, Vector2(1.0, _near * 1.15))
-	_his.light_color = Color("ffd9a0")
-	_his.omni_range = 6.0
-	_his.visible = false
-	add_child(_his)
 	# Moitié de menaces, un tiers d'hésitations, dans un ordre imprévisible.
 	for i in count:
 		_deck.append({"item": "arme" if i < count / 2 else ("telephone" if i % 2 == 0 else "mains"), "hesitates": rng.randf() < 0.35})
@@ -29,11 +23,6 @@ func _spawn(t: float) -> void:
 	person.act_at = t + rng.randf_range(1.2, 3.8)
 	cur.fires_in = rng.randf_range(1.5, 2.2)
 
-func _process(delta: float) -> void:
-	super(delta)
-	_his.visible = Tracker.now() - _his_at < 0.05
-	_decor.glow(1, _his.position, 5.0 if _his.visible else 0.0)
-
 func _advance(t: float) -> void:
 	if not cur.threat:
 		if t > person.done_at() + 2.2:
@@ -41,11 +30,7 @@ func _advance(t: float) -> void:
 		return
 	if cur.seen > 0 and cur.struck_at < 0 and t - cur.seen > cur.fires_in:
 		cur.struck_at = t
-		_his_at = t
-		_his.position = person.muzzle()
-		Nuage.shot(self, _his.position, (_decor.eye - _his.position).normalized())
-		person.recoil(t)
-		Sons.enemy_shot()
+		_fire(person, _decor.eye)
 	# Votre tir a pu partir juste avant le sien : on laisse le temps au suivi de l'annoncer.
 	if cur.struck_at > 0 and t - cur.struck_at > LATE:
 		_conclude("manquée", t, 1.0)

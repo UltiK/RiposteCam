@@ -29,6 +29,7 @@ var kneel_at := INF        # il tombe à genoux
 var quit_at := INF         # il renonce : désarmé, ou à genoux au couteau
 var how := ""              # « arrêté » ou « désarmé », vide tant qu'il est une menace
 var pause := 0.0
+var drawn := false         # l'objet est déjà en main : il n'a plus qu'à le lever
 var speed := 1.0
 var pace := 1.0            # allure de la course, 1 = vitesse réelle
 var hold := 0.0            # s, couteau montré avant de courir
@@ -37,6 +38,7 @@ var resist := 1            # impacts au thorax nécessaires pour l'arrêter
 var taken := 0.0
 var velocity := 0.0        # m/s vers le tireur
 var eye := Vector3(0, 1.6, 0)      # œil du tireur, qu'il regarde
+var goal := Vector3.ZERO           # point au sol vers lequel il court : le tireur, sauf s'il s'en prend à quelqu'un d'autre
 var _hurts: Array = []     # impacts encaissés, tels que rendus par hit(), avec leur instant « t »
 var _legs := 0             # impacts aux jambes
 var _loose := false        # touché au haut du bras armé, il lâchera son arme
@@ -112,6 +114,8 @@ func begin(what: String, hesitate: bool, rng: RandomNumberGenerator) -> void:
 	quit_at = INF
 	how = ""
 	pause = rng.randf_range(0.9, 2.0) if hesitate else 0.0
+	drawn = false
+	goal = Vector3.ZERO
 	speed = rng.randf_range(0.85, 1.2)
 	pace = 1.0
 	hold = 0.0
@@ -150,9 +154,13 @@ func fall(t: float, way := "") -> void:
 func down() -> bool:
 	return fall_at < INF
 
+## Temps avant que l'objet, ou les mains, se montrent.
+func _lead() -> float:
+	return 0.0 if drawn else (0.0 if item == "mains" and not hesitates else REACH) + pause
+
 ## Instant où l'objet, ou les mains, sont en position ; tient compte de la vitesse propre à chacun.
 func done_at() -> float:
-	return act_at + ((0.0 if item == "mains" and not hesitates else REACH) + pause + 0.6) / speed
+	return act_at + (_lead() + 0.6) / speed
 
 ## Encaisse un impact rendu par hit(). Renvoie vrai si la menace est arrêtée ; « how » dit comment.
 func hurt(h: Dictionary, t: float) -> bool:
@@ -242,10 +250,10 @@ func _keys() -> Array:
 	var r := []
 	var l := []
 	var t := 0.0
-	if item != "mains" or hesitates:
+	if not drawn and (item != "mains" or hesitates):
 		t = REACH
 		r.append([t] + hip)
-	if hesitates:
+	if hesitates and not drawn:
 		t += pause
 		r.append([t] + hip)
 	match item:
@@ -296,7 +304,7 @@ func _pose(keys: Array, t: float, from := 0.0) -> Dictionary:
 
 ## Le buste accompagne la main : l'épaule droite recule pour saisir, puis le corps se place derrière l'arme.
 func _posture(t: float) -> void:
-	var start := (0.0 if item == "mains" and not hesitates else REACH) + pause
+	var start := _lead()
 	var grab := smoothstep(0.0, REACH, t) * (1.0 - smoothstep(start, start + 0.45, t)) if start > 0.0 else 0.0
 	var set_ := smoothstep(start + 0.05, start + 0.6, t)
 	gestes.bend = Vector3(0.05, -0.24, 0.07) * grab
@@ -331,20 +339,19 @@ func _process(delta: float) -> void:
 	elif t > 0.0:
 		var keys := _keys()
 		# La main gauche ne part qu'une fois l'objet saisi : avant, elle trahirait l'arme.
-		var free := 0.0 if item == "mains" and not hesitates else REACH + pause
-		gestes.hands = {"R": _pose(keys[0], t), "L": _pose(keys[1], t, free)}
+		var lead := _lead()
+		gestes.hands = {"R": _pose(keys[0], t), "L": _pose(keys[1], t, lead)}
 		_posture(t)
-		var drawn := REACH + pause
 		gestes.look_w = smoothstep(0.0, 0.3, t)
 		gestes.look = to_local(eye)
-		if hesitates and t < drawn:      # regard fuyant pendant l'hésitation
+		if hesitates and t < lead:       # regard fuyant pendant l'hésitation
 			gestes.look = Vector3(2.2 * sin(t * 1.9), 1.3, 3)
 		elif item == "telephone":        # il regarde son écran, plus le tireur
-			gestes.look = gestes.look.lerp(Vector3(-.08, 1.25, .5) * _k, smoothstep(drawn + 0.2, drawn + 0.6, t))
+			gestes.look = gestes.look.lerp(Vector3(-.08, 1.25, .5) * _k, smoothstep(lead + 0.2, lead + 0.6, t))
 		if held.has(item):
-			held[item].visible = t >= drawn
-		if item == "couteau" and t > drawn + hold * speed:
-			_rush(t - drawn - hold * speed, now, delta)
+			held[item].visible = t >= lead
+		if item == "couteau" and t > lead + hold * speed:
+			_rush(t - lead - hold * speed, now, delta)
 	if kneel_at < INF:
 		var u := clampf((now - kneel_at) / DOWN, 0.0, 1.0)
 		gestes.kneel = u * u * (3.0 - 2.0 * u)
@@ -363,9 +370,10 @@ func _rush(t: float, now: float, delta: float) -> void:
 	var top: float = RUN_SPEED[RUN][_sex] * clampf(speed, 0.9, 1.1) * pace
 	if _legs > 0:          # il boite
 		top *= RUN_SPEED[LIMP][_sex] / RUN_SPEED[RUN][_sex]
-	var dist := Vector2(position.x, position.z).length()
+	var to := Vector3(goal.x - position.x, 0, goal.z - position.z)
+	var dist := to.length()
 	velocity = move_toward(velocity, top * clampf(slow, 0.2, 1.0), 13.0 * delta) if dist > CONTACT else 0.0
-	var dir := Vector3(-position.x, 0, -position.z).normalized()
+	var dir := to.normalized()
 	position += dir * minf(velocity * delta, maxf(dist - CONTACT, 0.0))
 	rotation.y = atan2(dir.x, dir.z)
 	anim.speed_scale = clampf(velocity / own, 0.25, 1.4) if dist > CONTACT else 0.0
@@ -390,14 +398,20 @@ func _rush(t: float, now: float, delta: float) -> void:
 	arm.curl = 1.0
 	arm.index = 1.0
 
+## Après un coup de couteau, il recule d'un pas pour frapper de nouveau.
+func step_back() -> void:
+	position -= Vector3(goal.x - position.x, 0, goal.z - position.z).normalized() * 0.03
+	velocity = -3.0
+
 ## Il a renoncé : son élan s'éteint, puis il recule de quelques pas s'il tient debout. t : secondes depuis.
 func _quit_step(t: float, delta: float) -> void:
 	var stands := kneel_at == INF and _legs == 0
-	var goal := -0.65 if stands and t > 0.3 and t < 1.9 else 0.0
-	var dist := Vector2(position.x, position.z).length()
+	var want := -0.65 if stands and t > 0.3 and t < 1.9 else 0.0
+	var to := Vector3(goal.x - position.x, 0, goal.z - position.z)
+	var dist := to.length()
 	var brake := maxf(8.0, velocity * velocity / (2.0 * maxf(dist - NEAR, 0.1))) if velocity > 0.0 else 2.5
-	velocity = move_toward(velocity, goal, brake * delta)
-	position += Vector3(-position.x, 0, -position.z).normalized() * velocity * delta
+	velocity = move_toward(velocity, want, brake * delta)
+	position += to.normalized() * velocity * delta
 	var clip := anim.current_animation
 	if velocity > 1.0:
 		clip = clip if clip in RUN_SPEED else JOG

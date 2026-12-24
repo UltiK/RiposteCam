@@ -52,6 +52,10 @@ var _stain: ImageTexture
 var _bump: ImageTexture
 var back := 20.0       # distance du mur du fond
 var side := 6.0        # demi-largeur de la salle
+var pillar := 5.0      # écart des deux piliers du fond
+var _env := Environment.new()
+var _lamps: Array[Light3D] = []
+var _tubes: Array[StandardMaterial3D] = []
 
 ## half : demi-largeur visible au niveau du mur du fond.
 func build(back_: float, half: float) -> void:
@@ -99,8 +103,9 @@ func build(back_: float, half: float) -> void:
 		p.material_override = _plain(Color("8a3b2e") if y > 2.8 else Color("9aa0a4"), .5, .2)
 		add_child(p)
 	var n := 0
+	pillar = half * .86
 	for s in [-1.0, 1.0]:
-		var x: float = s * half * .86
+		var x: float = s * pillar
 		_box(Vector3(x, 1.6, -back + 1.3), Vector3(.42, 3.3, .42), wall)
 		_box(Vector3(x, .75, -back + 1.3), Vector3(.43, .9, .43), _plain(Color("a8882c"), .8))
 		var l := Label3D.new()
@@ -119,7 +124,7 @@ func build(back_: float, half: float) -> void:
 	_light()
 
 func _light() -> void:
-	var env := Environment.new()
+	var env := _env
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("101315")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -140,6 +145,7 @@ func _light() -> void:
 	key.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	key.directional_shadow_max_distance = back + 2.0
 	add_child(key)
+	_lamps.append(key)
 	for c in get_children():      # la salle ne doit pas masquer cette lumière
 		if c is MeshInstance3D and (c.position.y > 3.0 or absf(c.position.x) > side):
 			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -150,6 +156,7 @@ func _light() -> void:
 		m.emission_enabled = true
 		m.emission = Color("fff6e6")
 		m.emission_energy_multiplier = 2.0
+		_tubes.append(m)
 		tube.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if z < -back * .45:
 			var o := OmniLight3D.new()
@@ -158,7 +165,21 @@ func _light() -> void:
 			o.light_energy = .5
 			o.light_color = Color("fff0d8")
 			add_child(o)
+			_lamps.append(o)
 		z += 4.5
+	for o in _lamps:
+		o.set_meta("energy", o.light_energy)
+
+func dim(u: float) -> void:
+	_env.ambient_light_energy = .42 * lerpf(.10, 1.0, u)
+	for o in _lamps:
+		o.light_energy = o.get_meta("energy") * lerpf(.04, 1.0, u)
+	for m in _tubes:
+		m.emission_energy_multiplier = 2.0 * u
+		m.albedo_color = Color.WHITE * lerpf(.12, 1.0, u)
+
+func is_free(p: Vector3) -> bool:
+	return absf(p.x) < side - .5 and p.z > -back + .6 and (absf(absf(p.x) - pillar) > .6 or absf(p.z + back - 1.3) > .6)
 
 func impact(origin: Vector3, dir: Vector3) -> void:
 	var best := INF
