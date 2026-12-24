@@ -72,11 +72,9 @@ func _ready() -> void:
 	_apply()
 	if magazine:
 		magazine.idle = true
+		magazine.may = func(): return magazine.left == 0 or _must_reload()
 		magazine.loaded.connect(func(): run.loads.append(run.shots.size()); run.up = false)
 	_go("", 1.5)
-
-func _may_reload() -> bool:
-	return magazine.left == 0 or _must_reload()
 
 ## Vrai quand la consigne demande de recharger maintenant.
 func _must_reload() -> bool:

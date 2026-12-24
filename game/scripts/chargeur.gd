@@ -1,31 +1,42 @@
 class_name Chargeur
 extends Node
-## Chargeur de quinze cartouches, comme celui du M9. Vide, la détente claque sans effet. On recharge en sortant l'arme de l'écran une
-## demi-seconde ; à la souris, d'un clic droit ou de la touche R.
+## Chargeur de quinze cartouches, comme celui du M9. Vide, la détente claque sans effet. On recharge à tout moment en changeant de chargeur,
+## arme penchée : la caméra reconnaît le geste. Secours, si elle l'a manqué et que le chargeur est vide : sortir l'arme de l'écran une
+## demi-seconde. À la souris, clic droit ou touche R.
 
 signal loaded              # rechargement terminé
 
 const FULL := 15
-const TIME := 1.15         # s, durée du rechargement
+const TIME := 1.15         # s, durée du rechargement quand le geste n'est pas vu
 const OUT_FOR := .5        # s hors de l'écran avant de recharger
-const LOW := 5             # coups : au-dessus, sortir l'arme ne recharge que si rien ne presse, au cas où la caméra la perdrait
+const LOW := 5             # coups : il est temps de recharger
+const TOLD := 1.2          # s, « Rechargé » à l'écran
 var left := FULL
 var fired := 0
 var idle := false          # vrai quand l'exercice est suspendu : rien n'est compté ni rechargé
-var may := func() -> bool: return left <= LOW      # vrai si sortir l'arme de l'écran recharge
+var may := func() -> bool: return left == 0      # vrai si sortir l'arme de l'écran recharge
 var _ready_at := INF       # fin du rechargement en cours
 var _out_at := INF         # depuis quand l'arme est hors de l'écran
 var _asked := false        # rechargement demandé à la souris ou au clavier
+var _seen_at := -10.0      # dernier changement de chargeur vu par la caméra
 
 func _ready() -> void:
 	Tracker.bang.connect(_spend)
 	Tracker.click.connect(func(): Ambiance.play("vide"))
+	Tracker.reload.connect(_changed)
 	tree_exiting.connect(func(): Tracker.dry = false)
 
 func _spend() -> void:
 	if not idle:
 		fired += 1
 		fill(left - 1)
+
+## Chargeur changé sous l'œil de la caméra : le geste a pris son temps, rien à attendre de plus.
+func _changed() -> void:
+	if not idle and (left < FULL or busy()):
+		_seen_at = Tracker.now()
+		fill()
+		loaded.emit()
 
 ## Le dernier coup n'en était pas un : la cartouche est rendue.
 func unfire() -> void:
@@ -52,7 +63,7 @@ func _process(_d: float) -> void:
 			fill()
 			loaded.emit()
 		return
-	if not Tracker.connected or (Tracker.valid and Rect2(-.03, -.03, 1.06, 1.06).has_point(Tracker.aim)):
+	if not Tracker.connected or Tracker.leaning or (Tracker.valid and Rect2(-.03, -.03, 1.06, 1.06).has_point(Tracker.aim)):
 		_out_at = INF
 	elif _out_at == INF:
 		_out_at = t
@@ -76,4 +87,10 @@ func show_on(s: Stand3D) -> void:
 	if busy():
 		s.draw_rect(Rect2(at + Vector2(18, 12), Vector2(249.0 * (1.0 - (_ready_at - Tracker.now()) / TIME), 36)), Color(ScreenBase.ACCENT, .8))
 	elif left == 0:
-		s.banner("Chargeur vide : " + ("sortez l'arme de l'écran" if Tracker.connected else "clic droit ou R"), s.size.y * .82)
+		var how := "clic droit ou R"
+		if Tracker.connected:
+			how = "sortez l'arme de l'écran" if Tracker.status.get("mode") == "photo" else "changez de chargeur, arme penchée"
+		s.banner("Chargeur vide : " + how, s.size.y * .82)
+	elif Tracker.now() - _seen_at < TOLD:
+		s.draw_rect(Rect2(at + Vector2(0, -56), Vector2(164, 48)), Color(0, 0, 0, .5))
+		s.text("Rechargé", at + Vector2(18, -21), 30, ScreenBase.GOOD)

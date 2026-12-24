@@ -6,7 +6,7 @@ const STEP := 1.0 / 60
 const SPOTS := {"tête A": Vector2(360, 96), "tête C": Vector2(330, 200), "torse A": Vector2(372, 520), "torse C": Vector2(180, 600),
 	"torse D": Vector2(60, 620), "à côté": Vector2(790, 420)}
 ## shots : instant après le bip, endroit ; « bruit » : son entendu l'arme à l'étui ; « non vu » : tir, l'arme perdue par la caméra.
-## away : l'arme sort de l'écran à cet instant, pour cette durée. early : ce qui se passe avant le bip. left, then : cartouches avant, après.
+## away : l'arme sort de l'écran à cet instant, pour cette durée ; swap : la caméra voit alors changer de chargeur, à cet instant. early : ce qui se passe avant le bip. left, then : cartouches avant, après.
 const PLANS := [
 	{"name": "sans faute", "order": "tetes_torses", "shots": [[1.40, "tête A"], [1.75, "tête C"], [2.20, "torse A"], [2.45, "torse C"]], "points": 16},
 	{"name": "tir de trop", "order": "cinq_torses", "shots": [[1.5, "torse A"], [1.7, "torse A"], [1.9, "torse C"], [2.1, "torse D"], [2.3, "torse A"], [2.5, "torse A"]],
@@ -18,6 +18,14 @@ const PLANS := [
 	{"name": "bruit avant le bip", "order": "deux_tirs", "early": "bruit", "shots": [[1.3, "torse A"], [1.5, "torse A"]], "points": 10},
 	{"name": "rechargement", "order": "rechargement", "shots": [[1.4, "torse A"], [1.7, "torse A"], [2.6, "bruit"], [4.2, "torse A"], [4.4, "torse A"]],
 		"away": [1.9, 2.0], "points": 20, "reload": 2.5},
+	{"name": "chargeur changé devant la caméra", "order": "rechargement", "left": 9, "shots": [[1.4, "torse A"], [1.7, "torse A"], [3.1, "torse A"], [3.3, "torse A"]],
+		"away": [1.9, 1.0], "swap": 2.8, "points": 20, "reload": 1.4, "then": 13},
+	{"name": "arme penchée sans changer de chargeur", "order": "rechargement", "shots": [[1.4, "torse A"], [1.7, "torse A"], [4.4, "torse A"], [4.6, "torse A"]],
+		"away": [1.9, 2.3], "swap": 99.0, "points": 10, "faults": ["rechargement oublié"], "then": 11},
+	{"name": "chargeur vide, changé devant la caméra", "order": "cinq_torses", "left": 3, "shots": [[1.4, "torse A"], [1.7, "torse A"], [2.0, "torse A"], [3.4, "torse A"], [3.6, "torse A"]],
+		"away": [2.2, 1.0], "swap": 3.1, "points": 25, "reload": 1.4, "then": 13},
+	{"name": "arme baissée entre deux tirs", "order": "torses_tete", "left": 10, "shots": [[1.4, "torse A"], [1.7, "torse A"], [4.6, "tête A"]], "away": [1.9, 2.4],
+		"points": 15, "then": 7},
 	{"name": "rechargement oublié", "order": "rechargement", "shots": [[1.4, "torse A"], [1.7, "torse A"], [2.0, "torse A"], [2.3, "torse A"]], "points": 10,
 		"faults": ["rechargement oublié"]},
 	{"name": "tir non vu", "order": "deux_tirs", "shots": [[1.4, "torse A"], [1.7, "non vu"]], "points": 5},
@@ -31,6 +39,7 @@ var images := OS.get_environment("IMAGES")
 var _t := 1000.0
 var _over := false
 var _next := 0             # prochain tir du plan
+var _swapped := false      # chargeur déjà changé
 var _early := 0            # avant le bip : pas encore, en cours, fait
 var _at := 0.0
 var _beeps := []           # attente entre « Attention » et chaque bip
@@ -112,6 +121,7 @@ func _play() -> void:
 		if game.phase == "consigne" and _was in ["", "retour"]:
 			_next = 0
 			_early = 0
+			_swapped = false
 			if game.rounds.size() < PLANS.size() - 1:      # la consigne du passage d'après
 				Session.order = PLANS[game.rounds.size() + 1].order
 			var left: int = PLANS[game.rounds.size()].get("left", 0)
@@ -144,6 +154,10 @@ func _play() -> void:
 			var out: Array = plan.get("away", [99.0, 0.0])
 			var first: float = plan.shots.filter(func(s): return s[1] != "bruit").map(func(s): return s[0]).min() if plan.shots else 99.0
 			Tracker.valid = since > first - .3 and (since < out[0] or since > out[0] + out[1])
+			Tracker.leaning = plan.has("swap") and since > out[0] and since < out[0] + out[1]
+			if not _swapped and since >= plan.get("swap", INF):
+				_swapped = true
+				Tracker._handle({"type": "reload", "age": .04}, _t)
 			if _next < plan.shots.size() and since >= plan.shots[_next][0]:
 				_pull(plan.shots[_next][1])
 				_next += 1

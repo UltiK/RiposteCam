@@ -81,6 +81,7 @@ class MarkerTracker:
         q.errorCorrectionRate = 1.0
         q.maxErroneousBitsInBorderRate = 0.5
         self._det = cv2.aruco.ArucoDetector(DICT, q)
+        self.found = {}          # coins lus sur la dernière image, {identifiant: 4 points}
         self._roi = None
         self._last = None
 
@@ -103,6 +104,7 @@ class MarkerTracker:
         if len(found) < len(self.tags):
             full = self._detect(gray, (0, 0, w, h))
             found = full if len(full) > len(found) else found
+        self.found = found
         if not found:
             self._roi = self._last = None
             return None

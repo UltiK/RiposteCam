@@ -19,6 +19,8 @@ func _ready() -> void:
 	Tracker.message.connect(func(m):
 		if m.get("type") == "noise":
 			_log("Bruit écarté : %s (%+d dB par rapport à vos tirs)" % [m.why, m.gap], MUTED)
+		elif m.get("type") == "reload":
+			_log("Changement de chargeur reconnu", GOOD)
 		elif m.get("type") == "aim" and m.valid and m.source != was_source:
 			was_source = m.source
 			_log("Suivi par %s" % m.source, INK))

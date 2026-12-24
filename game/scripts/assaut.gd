@@ -43,10 +43,6 @@ func _ready() -> void:
 func _resistance() -> int:
 	return mini(super(), level.hits)
 
-## L'arme sort de l'écran à chaque manche : la ranger ne suffit pas à recharger.
-func _may_reload() -> bool:
-	return magazine.left <= Chargeur.LOW
-
 func _spawn(t: float) -> void:
 	var item: String = _deck[rounds.size()]
 	_enter(item, false, _spot(start_m, .18 * start_m, start_m - 1.8), start_m, t)

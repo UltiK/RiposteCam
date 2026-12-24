@@ -4,12 +4,14 @@ extends Node
 
 signal bang                        # le coup part : éclair, sans attendre de savoir où il va
 signal shot(info: Dictionary)      # 30 à 50 ms plus tard : pos (0..1), valid, time (s, horloge du jeu), trace [[dt, x, y]]
+signal reload                      # chargeur changé, vu par la caméra
 signal click                       # détente pressée, chargeur vide : ni bang ni shot
 signal message(m: Dictionary)
 
 const SMOOTH := 0.012              # s, fond les corrections de la visée affichée
 var aim := Vector2(0.5, 0.5)
 var valid := false
+var leaning := false               # arme penchée : changement de chargeur probable
 var dry := false                   # chargeur vide, ou rechargement en cours
 var status := {}
 var connected := false
@@ -73,6 +75,7 @@ func _process(d: float) -> void:
 			_handle(m, p[1])
 	if connected and now() - _last_packet > 2.0:
 		connected = false
+		leaning = false
 		status = {}
 	if connected and valid:
 		aim = aim.lerp(_target, 1.0 - exp(-d / SMOOTH))
@@ -92,6 +95,9 @@ func _handle(m: Dictionary, at: float) -> void:
 				if not valid:
 					aim = _target
 			valid = m.valid
+			leaning = m.get("leaning", false)
+		"reload":
+			reload.emit()
 		"bang":
 			_pull()
 		"shot":

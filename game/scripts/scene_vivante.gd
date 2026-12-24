@@ -46,9 +46,6 @@ func _fill(_back: float) -> void:
 		people.append(p)
 	Tracker.bang.connect(func(): alarm(Vector3.ZERO))
 
-func _may_reload() -> bool:
-	return magazine.left <= Chargeur.LOW or active().is_empty()
-
 func _present() -> Array:
 	var r := people.filter(func(p): return p.visible)
 	r.sort_custom(func(a, b): return a.position.length_squared() < b.position.length_squared())      # les ombres vont aux plus proches

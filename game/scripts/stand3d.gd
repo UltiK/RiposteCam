@@ -67,7 +67,6 @@ func _open(fov: float, back: float, focus: Vector2) -> void:
 	next_at = Tracker.now() + 2.5
 	if _counted():
 		magazine = Chargeur.new()
-		magazine.may = _may_reload
 		add_child(magazine)
 	_flash.light_color = Color("ffca8a")
 	_flash.omni_range = 16.0
@@ -100,10 +99,6 @@ func _fill(back: float) -> void:
 ## Vrai si les cartouches sont comptées, et s'il faut donc recharger.
 func _counted() -> bool:
 	return Session.reload
-
-## Vrai si sortir l'arme de l'écran recharge : quand il en reste peu, ou que rien ne presse.
-func _may_reload() -> bool:
-	return magazine.left <= Chargeur.LOW or cur.is_empty()
 
 ## Arme rangée ou canon hors de l'écran. À la souris, rien à vérifier.
 func stowed() -> bool:

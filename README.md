@@ -136,9 +136,14 @@ numéroté, puis les trous sont bouchés.
 « Cartouches », dans Paramètres et avant le tir chronométré, fait compter celles du chargeur de 15 du M9 dans tous les exercices en 3D ;
 Survie les compte toujours. Chargeur vide, la détente claque sans effet.
 
-- Pour recharger, sortez l'arme de l'écran : après une demi-seconde, le rechargement dure un peu plus d'une seconde. À la souris, clic
+- Pour recharger, quand vous voulez, changez vraiment de chargeur, arme penchée sur le côté d'au moins 30° et marqueurs face à la caméra.
+  Le chargeur du jeu est plein dès que le vôtre claque en place, ou, s'il n'a pas claqué, quand l'arme se redresse. À la souris, clic
   droit ou R.
-- Au-dessus de 5 cartouches, cela n'agit que si rien ne presse, ou si la consigne le demande : la caméra peut perdre l'arme un instant.
+- Arme penchée, aucun bruit ne compte comme un tir : ni le retrait du chargeur, ni l'insertion, ni un tir que vous feriez ainsi.
+- Baisser l'arme, la ranger ou viser à côté ne recharge pas. Seul secours, si la caméra a manqué le geste : chargeur vide, ou quand la
+  consigne demande de recharger, sortez l'arme de l'écran une demi-seconde ; le rechargement dure alors un peu plus d'une seconde.
+- Le geste passe inaperçu si les marqueurs sortent de l'image, ou si le canon est tourné de profil sans que l'arme soit penchée.
+- En mode photo, sans marqueurs, il n'est pas reconnu : reste le secours.
 - Au tir chronométré, le chargeur sert d'un passage à l'autre et peut se vider en plein exercice. Le temps entre le dernier tir d'avant et
   le premier d'après est donné à part.
 

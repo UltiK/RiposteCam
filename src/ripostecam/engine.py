@@ -11,6 +11,7 @@ from .calibration import MIN_SHOTS, Calibration, default_calibration, solve
 from .geometry import Camera
 from .marker import MarkerTracker
 from .photo import MODEL, PhotoTracker
+from .reload import ReloadWatch
 from .trigger import ClickModel, pick_shots
 
 LEARN_SHOTS = 5       # les 9 tirs sur cibles complètent ensuite l'apprentissage
@@ -40,6 +41,7 @@ class Engine:
         self._bang = self._bang_end = self._case = -1e9       # sons joués par les haut-parleurs du stand
         self._aimed = -1e9           # dernière image où l'arme vise l'écran, ou presque
         self._seen_until = -1e9      # heure de la dernière image traitée, arme visible ou non
+        self.magazine = ReloadWatch()
         self.aim = AimHistory()
         self.poses = {n: deque(maxlen=90) for n in self.trackers}
         self.seen = {n: False for n in self.trackers}
@@ -60,6 +62,8 @@ class Engine:
                 continue
             pose = tr.track(gray) if name == "marqueurs" else tr.track(bgr, hint)
             self.seen[name] = pose is not None
+            if name == "marqueurs" and self.magazine.image(t, tr.found):
+                self._reloaded(t)
             if pose is not None:
                 self.poses[name].append((t, pose))
         src = next((n for n in ("marqueurs", "photo") if self.seen.get(n) and self._allowed(n)), None)
@@ -107,16 +111,22 @@ class Engine:
 
     def listening(self, t):
         """Ce que le micro doit prendre pour un tir à l'instant t (voir ClickDetector). Appelé depuis le fil audio."""
-        if self._bang - BANG_LATE <= t < self._bang_end:
+        if self._stand_heard(t):
             return "rien"
         if self._learning is not None:
             return "tout"
+        if self.magazine.leaning(t):
+            return "rien"
         if self._samples is None:
             if self.cfg.sensitivity == "basse" or self._case - BANG_LATE <= t < self._case + CASE_GUARD:
                 return "net"
             if self.cfg.sensitivity == "haute":
                 return "large"
         return "tout" if t - self._aimed < AIMED[0] else "strict"
+
+    def _stand_heard(self, t):
+        """Détonation du stand dans les haut-parleurs à l'instant t."""
+        return self._bang - BANG_LATE <= t < self._bang_end
 
     def shot(self, t):
         """Tir reconnu. Appelé depuis le fil audio : le stand tonne aussitôt, l'impact suit dès que la visée est connue."""
@@ -142,8 +152,16 @@ class Engine:
         if self._samples is not None and c.verdict in ("tir", "trop fort"):      # les tirs sur cibles complètent l'apprentissage
             self._lesson.append(c)
             self.set_click(ClickModel.learn(self._lesson))
+        if self.magazine.leaning(c.t) and not self._stand_heard(c.t):
+            if self.click.shape and self.magazine.sound(c.t, c.level - self.click.level):
+                self._reloaded(c.t)
+            if c.verdict == "son du stand":
+                c.verdict = "arme penchée"
         if c.verdict != "tir" and self.click.shape and c.level > self.click.level - 20:      # plus faible : armement ou retour de détente
             self.send({"type": "noise", "why": c.verdict, "gap": round(c.level - self.click.level)})
+
+    def _reloaded(self, t):
+        self.send({"type": "reload", "age": round(time.monotonic() - t, 4)})
 
     def set_click(self, model):
         self.click = model
@@ -172,7 +190,7 @@ class Engine:
 
     def aim_message(self, now):
         xy = self.aim.predict(now, self.cfg.display_delay_ms / 1000)
-        m = {"type": "aim", "valid": xy is not None, "source": self.source or ""}
+        m = {"type": "aim", "valid": xy is not None, "source": self.source or "", "leaning": self.magazine.leaning(now)}
         if xy is not None:
             m["x"], m["y"] = self.norm(xy)
         return m

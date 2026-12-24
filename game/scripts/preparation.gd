@@ -28,7 +28,7 @@ func _explain() -> void:
 	_picture("boite", Rect2(120, 230, 693, 390))
 	_rules([["Vagues", "Des agresseurs surgissent parmi les fêtards, de plus en plus nombreux."],
 		["Vies", "%d au départ, une regagnée toutes les deux vagues." % Survie.LIVES],
-		["Chargeur", "%d coups. Pour recharger, sortez l'arme de l'écran ; à la souris, clic droit ou R." % Chargeur.FULL],
+		["Chargeur", "%d coups. Pour recharger, changez de chargeur, arme penchée, face à la caméra ; à la souris, clic droit ou R." % Chargeur.FULL],
 		["Points", "%d par agresseur arrêté, plus pour la tête et la vitesse. Civil touché : %d." % [Survie.STOPPED, Survie.CIVILIAN]],
 		["Série", "Tous les %d arrêts d'affilée, le multiplicateur monte, jusqu'à × %d. Un coup reçu l'annule." % [Survie.CHAIN, Survie.TOP]],
 		["Son", "Le mieux est un casque filaire. Sur haut-parleurs, la musique est étouffée, et un tir parti pendant une détonation adverse peut se perdre."]],
@@ -41,7 +41,7 @@ func _set_up() -> void:
 	_rules([["Départ", "Arme à l'étui, ou canon baissé si les marqueurs gênent. Le bip vient 1 à 4 s après « Attention »."],
 		["Points", "A : 5, C : 3, D : 1. Impact manquant, tir de trop ou rechargement oublié : -%d." % Cible.PENALTY],
 		["Facteur", "Points divisés par le temps du dernier tir."],
-		["Recharger", "Sortez l'arme de l'écran, le temps de changer de chargeur ; à la souris, clic droit ou R."],
+		["Recharger", "Changez de chargeur, arme penchée sur le côté, face à la caméra ; à la souris, clic droit ou R."],
 		["Son", "Deux tirs à moins de 0,2 s n'en font qu'un ; 0,15 s au casque filaire."]],
 		Vector2(1200, 566), 436, 24)
 	var orders := {}
