@@ -10,7 +10,7 @@ from .devices import clean
 from .geometry import Pose
 
 DEFAULT = Path("config.json")
-PER_CAMERA = "width", "height", "hfov_deg", "camera_delay_ms", "rotation", "calibrations"      # chaque caméra garde les siens
+PER_CAMERA = "width", "height", "hfov_deg", "camera_delay_ms", "rotation", "calibrations", "screen", "screens"      # chaque caméra garde les siens
 
 
 @dataclass
@@ -35,12 +35,15 @@ class Config:
     mode: str = "auto"                  # marqueurs, photo ou auto
     render: str = "simple"              # rendu du jeu : simple ou avance
     calibrations: dict = field(default_factory=dict)
+    screen: str = ""                    # écran auquel elles appartiennent, nommé par le jeu
+    screens: dict = field(default_factory=dict)     # celles des autres écrans
     clicks: dict = field(default_factory=dict)      # son de vos tirs, par nom de micro
 
     # Donnés sur la ligne de commande ; sans type, ce ne sont pas des champs et ils ne sont pas enregistrés.
     asked = {}              # réglages de caméra
     asked_camera = None     # numéro
     asked_size = None       # largeur, hauteur
+    shown_on = ""           # écran où est le jeu
 
     def settings_of(self, name, index):
         """Réglages PER_CAMERA de cette caméra ; ceux d'origine si elle est nouvelle."""
@@ -61,6 +64,24 @@ class Config:
                 setattr(self, k, v)
             self.cameras.pop(name, None) or self.cameras.pop(f"n° {index}", None)
         self.camera_name = name
+        self.use_screen(self.shown_on)
+
+    def use_screen(self, name, first=""):
+        """Range les calibrations de l'écran précédent et reprend celles de celui-ci. Vrai si elles ont changé.
+        Une calibration d'avant les noms d'écran revient à « first », sinon à celui-ci."""
+        self.shown_on = name
+        if not name:
+            return False
+        if not self.screen:
+            self.screen = first or name
+            for c in self.cameras.values():
+                c["screen"] = c.get("screen") or self.screen
+        if name == self.screen:
+            return False
+        self.screens[self.screen] = self.calibrations
+        self.calibrations = self.screens.pop(name, {})
+        self.screen = name
+        return True
 
     def fit(self, width, height):
         """Taille réelle de l'image. Entre portrait et paysage, la focale reste la même : le champ horizontal, non."""
@@ -74,7 +95,7 @@ class Config:
         self.rotation = degrees
         if by % 180:
             self.fit(self.height, self.width)
-        for c in self.calibrations.values():
+        for c in (c for of in (self.calibrations, *self.screens.values()) for c in of.values()):
             pose = Pose.from_rvec(c["rvec"], c["t"]) @ Pose.from_rvec([0, 0, -math.radians(by)], np.zeros(3))
             c["rvec"] = pose.rvec.tolist()
 

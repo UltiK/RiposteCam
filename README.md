@@ -318,8 +318,12 @@ Le volume des voix suit celui de l'ambiance ; à zéro, les paroles s'écrivent 
 
 - Branchez-la en HDMI, en mode jeu si elle en a un. Avec deux écrans, « Afficher le jeu sur », dans Paramètres, choisit la télé.
 - Posez l'ordinateur ouvert au milieu, juste sous la télé, la caméra tournée vers vous, sans qu'il cache le bas de l'image.
-- Saisissez dans Paramètres la largeur de l'image de la télé et votre distance, puis refaites la calibration : elle ne vaut que pour cet écran.
-- Restez entre 1,5 et 2,5 m. En simulation, sur 1,22 m de large, l'erreur est de 5 mm à 1,5 m, 8 mm à 2 m et 13 mm à 2,5 m.
+- Saisissez dans Paramètres la largeur de l'image de la télé et votre distance, puis faites la calibration. Le jeu les garde pour chaque
+  écran et les reprend tout seul quand vous passez de l'un à l'autre. Refaites la calibration si la caméra a bougé par rapport à l'écran.
+- Un écran est reconnu à sa définition : réglez le Mac pour étendre l'affichage, pas pour le recopier. Si vous changez la définition,
+  l'écran passe pour nouveau.
+- Tenez l'arme entre 1 et 2 m de la télé. En simulation, sur 0,96 m comme sur 1,22 m de large, l'erreur est de 5 mm à 1,5 m, 8 mm à 2 m et
+  13 mm à 2,5 m. Plus près que 1 m, la caméra posée sous la télé perd les marqueurs.
 - Le son peut sortir en retard par la télé : gardez les haut-parleurs de l'ordinateur ou un casque filaire.
 
 ## Impacts et réactions

@@ -174,3 +174,57 @@ def test_mode_rapide_qui_ne_repond_pas(plugged, monkeypatch):
     monkeypatch.setattr(camera.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
     monkeypatch.setattr(camera.time, "monotonic", lambda: clock[0])
     assert camera.Source(1, "iPhone", (1920, 1080), 60).size == (1920, 1080) and len(opened) == 2
+
+
+def test_chaque_ecran_garde_sa_calibration(plugged, tmp_path):
+    """Mac puis télé, avec deux caméras : chaque couple a la sienne ; celles d'avant les noms d'écran restent au Mac."""
+    def cal(x):
+        return {"marqueurs": Calibration(camera_in_screen((x, -0.2, 0), 5), (0, 0), 0.01, 0.01).to_dict()}
+
+    cfg = Config(camera_name="Webcam", calibrations=cal(0.0), cameras={"iPhone": {"calibrations": cal(0.1)}})
+    eng = Engine(cfg, photo=False)
+    where = lambda: round(float(eng.cal["marqueurs"].camera_in_screen.t[0]), 3) if cfg.calibrations else None
+    show = lambda name, w: eng.command({"cmd": "screen", "w": w, "h": w * 0.6, "name": name})
+
+    def film(name):
+        camera.adopt(cfg, camera.connect(cfg, FOUND, name))
+        eng.use_camera()
+
+    show("Mac", 0.316)
+    assert where() == 0.0
+    eng.command({"cmd": "calib_start"})
+    show("Télé", 0.96)
+    assert where() is None and eng.cal["marqueurs"].camera_in_screen.t[1] == pytest.approx(-0.96 * 0.3 - 0.03)
+    eng.command({"cmd": "calib_target", "x": 0.5, "y": 0.5})
+    eng._calibration_shot(1.0)      # calibration interrompue par le changement d'écran : sans effet
+    cfg.calibrations.update(cal(0.5))
+    film("iPhone")
+    assert where() is None      # la sienne a été faite sur le Mac
+    show("Mac", 0.316)
+    assert where() == 0.1
+    cfg.save(tmp_path / "c.json")
+    cfg = Config.load(tmp_path / "c.json")
+    eng = Engine(cfg, photo=False)
+    film("Webcam")
+    show("Mac", 0.316)
+    assert where() == 0.0
+    tele = cfg.screens["Télé"]["marqueurs"]["rvec"]
+    cfg.turn(90)
+    assert cfg.screens["Télé"]["marqueurs"]["rvec"] != tele      # l'image tournée vaut pour les deux
+    cfg.turn(0)
+    eng.use_camera()
+    show("Télé", 0.96)
+    assert where() == 0.5 and cfg.screen_w_m == 0.96
+    show("Télé", 0.97)
+    assert where() == 0.5
+
+
+def test_ancienne_calibration_rendue_a_son_ecran():
+    """Premier lancement directement sur la télé : la calibration d'avant reste au Mac, pour les deux caméras."""
+    cfg = Config(camera_name="Webcam", calibrations={"marqueurs": 1}, cameras={"iPhone": {"calibrations": {"marqueurs": 2}}})
+    assert cfg.use_screen("Télé", "Mac") and cfg.calibrations == {} and cfg.screens == {"Mac": {"marqueurs": 1}}
+    cfg.use_camera("iPhone", 1)
+    assert cfg.calibrations == {} and cfg.screens == {"Mac": {"marqueurs": 2}}
+    assert cfg.use_screen("Mac", "Mac") and cfg.calibrations == {"marqueurs": 2}
+    cfg.use_camera("Nouvelle", 2)
+    assert cfg.calibrations == {} and cfg.screen == "Mac"

@@ -47,6 +47,7 @@ func _ready() -> void:
 	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	var args: Dictionary = get_meta("args", {})
 	exercise = args.get("exercise", exercise)
+	Session.screen_changed.connect(func(): if tab == "parametres" and section == "ecran": _set_section(section))
 	_show(args.get("tab", tab))
 
 ## Échap : revient à l'accueil. Faux si l'on y est déjà.
@@ -140,7 +141,7 @@ func _build_calibration() -> void:
 		if e[1] == "calibration":
 			b.grab_focus.call_deferred()
 	for s in ["Calibrez à votre place de tir, au calme : cinq tirs à sec pour le son, puis neuf sur des cibles, droit, et six penché (trois à gauche, trois à droite).",
-			"À refaire si vous changez de place ou d'écran, si la caméra bouge, ou si vous touchez aux marqueurs. Chaque caméra garde la sienne."]:
+			"À refaire si vous changez de place ou d'écran, si la caméra bouge, ou si vous touchez aux marqueurs. Chaque caméra et chaque écran gardent la leur."]:
 		var l := _label(s, 25, MUTED)
 		l.custom_minimum_size.x = 544
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -170,8 +171,8 @@ func _set_section(k: String) -> void:
 
 func _set_ecran() -> void:
 	var g := _column()
-	_spin(g, "Largeur visible de l'écran (cm)", Session.screen_w_cm, 20, 500, func(v): Session.screen_w_cm = v)
-	_spin(g, "Distance du tireur (cm)", Session.distance_cm, 40, 600, func(v): Session.distance_cm = v)
+	_spin(g, "Largeur visible de l'écran (cm)", Session.screen_w_cm, 20, 500, func(v): Session.measured(v, Session.distance_cm))
+	_spin(g, "Distance du tireur (cm)", Session.distance_cm, 40, 600, func(v): Session.measured(Session.screen_w_cm, v))
 	var n := DisplayServer.get_screen_count()
 	if n > 1:      # une télé est branchée
 		var screens := {}
@@ -182,7 +183,7 @@ func _set_ecran() -> void:
 			Session.show_on_monitor())
 	_choice(g, "Rendu des images", {"simple": "Simple", "avance": "Avancé (à essayer)"}, "avance" if Decor.advanced() else "simple",
 		Session.use_render)
-	_advice("Mesurez l'image elle-même, sans le bord de l'écran, et la distance entre l'écran et vos yeux. La taille des personnages et des cibles en dépend. Après un changement, refaites la calibration. Changer le rendu ferme puis rouvre le jeu ; gardez le simple si vos tirs vous semblent en retard.")
+	_advice("Mesurez l'image elle-même, sans le bord de l'écran, et la distance entre l'écran et vos yeux. La taille des personnages et des cibles en dépend. Après un changement, refaites la calibration. Chaque écran garde ses mesures et sa calibration. Changer le rendu ferme puis rouvre le jeu ; gardez le simple si vos tirs vous semblent en retard.")
 
 func _set_suivi() -> void:
 	var g := _column()
@@ -401,10 +402,15 @@ func _states() -> Array:
 		mic if not st.get("wireless", false) else mic + ", sans fil : voir Paramètres, Périphériques", false])
 	for s in _output_trouble():
 		r.append(["Sortie son", false, s, false])
+	if _new_screen():
+		r.append(["Écran", false, "nouveau, largeur à donner : Paramètres, Écran et place", false])
 	r.append(["Son de vos tirs", st.get("learned", false), "appris" if st.get("learned", false) else "à apprendre avec ce micro : Calibrer", false])
 	var done: Array = st.get("calibrated", [])
 	r.append(["Calibration", not done.is_empty(), ", ".join(PackedStringArray(done)) if done else "à faire", false])
 	return r
+
+func _new_screen() -> bool:
+	return Session.screen != "" and Session.screen not in Session.screens
 
 ## Ce qui empêche de jouer normalement. L'arme n'est pas forcément devant la caméra quand on lit le menu.
 func _trouble() -> Array:
@@ -449,6 +455,8 @@ func _draw() -> void:
 			title(SECTIONS[section][0], FRAME.position + Vector2(50, 64), 38)
 			if section == "peripheriques":
 				_draw_peripheriques()
+			elif section == "ecran" and _new_screen():
+				text("Écran nouveau : donnez sa largeur, puis calibrez.", FRAME.position + Vector2(400, 62), 26, ACCENT)
 	text("Aucune bille ni gaz pendant les séances. Pendant un exercice, L : laser, B : débogage. Échap : %s." % ("quitter" if tab == "accueil" else "accueil"),
 		Vector2(120, size.y - 44), 23, Color(MUTED, .85))
 

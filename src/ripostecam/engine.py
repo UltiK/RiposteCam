@@ -243,7 +243,7 @@ class Engine:
 
     # --- calibration ------------------------------------------------------------
     def _calibration_shot(self, t):
-        if self._target is None or t - self._validated < NEXT_TARGET:
+        if self._target is None or self._samples is None or t - self._validated < NEXT_TARGET:
             return
         used, straight = [], False
         for name, poses in self.poses.items():
@@ -267,6 +267,8 @@ class Engine:
         cmd = m.get("cmd")
         if cmd == "screen":
             self.cfg.screen_w_m, self.cfg.screen_h_m = float(m["w"]), float(m["h"])
+            if self.cfg.use_screen(m.get("name", ""), m.get("first", "")):
+                self.use_camera(self.camera)
             for n in self.trackers:
                 if n not in self.cfg.calibrations:
                     self.cal[n] = default_calibration(self.cfg.screen_h_m)

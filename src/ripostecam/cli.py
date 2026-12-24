@@ -342,8 +342,8 @@ def support(cfg, path, video=None, seconds=20):
     print(f"Pli {fold:.1f}°, marge {margin:.1f} mm, champ {fov:.1f}°, écart {err:.2f} px sur {n} images")
     if err > 1.5:
         raise SystemExit("Écart trop grand, rien n'est enregistré : vérifiez que la planche est rigide et imprimée à 100 %.")
-    if cfg.calibrations and abs(fov - cfg.hfov_deg) > 0.5:
-        cfg.calibrations = {}
+    if (cfg.calibrations or cfg.screens) and abs(fov - cfg.hfov_deg) > 0.5:
+        cfg.calibrations, cfg.screens = {}, {}
         print("La calibration de l'écran dépendait de l'ancien champ : refaites-la dans le stand.")
     cfg.fold_deg, cfg.fold_margin_mm, cfg.hfov_deg = fold, margin, fov
     cfg.save(path)
