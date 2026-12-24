@@ -1,8 +1,8 @@
 class_name Menu_
 extends ScreenBase
-## Accueil en trois onglets : les exercices, l'état du suivi et sa calibration, les réglages.
+## Accueil en quatre onglets : les exercices, l'état du suivi et sa calibration, le choix de la caméra et du son, les réglages.
 
-const TABS := {"entrainement": "Entraînement", "calibration": "Calibration", "parametres": "Paramètres"}
+const TABS := {"entrainement": "Entraînement", "calibration": "Calibration", "peripheriques": "Périphériques", "parametres": "Paramètres"}
 const EXERCISES := {
 	"chrono": ["Tir chronométré", "Cible IPSC, au bip"],
 	"precision": ["Précision", "Dix tirs, groupement et bougé"],
@@ -14,13 +14,20 @@ const EXERCISES := {
 	"hall": ["Hall", "Un agresseur dans la foule"],
 }
 const CARD := Vector2(400, 300)
-const WIDE := 542          # largeur d'un onglet
+const WIDE := 542          # largeur de la colonne de droite, onglet Calibration
+const TURNS := {0: "Droite", 90: "Tournée d'un quart de tour à droite", 180: "Retournée", 270: "Tournée d'un quart de tour à gauche"}
+const VIEW := Rect2(1000, 300, 798, 449)      # image de la caméra
+const LOOK := 3.0          # s entre deux recherches de périphériques
 var tab := "entrainement"
 var _buttons := {}
 var _page: Control
+var _lists := {}           # onglet Périphériques : genre -> [liste, noms, choix montré]
+var _looked := -10.0
+var _loud := -60.0         # dB, niveau du micro montré
 var _fine := _dot(GOOD)
 var _wrong := _dot(BAD)
 var _worn := RegEx.create_from_string("(?i)casque|[ée]couteur|head(phone|set)|earphone|airpods|buds")
+var _radio := RegEx.create_from_string("(?i)airpods|buds|beats|bluetooth|sans fil|wireless|bose|jabra|shokz|openrun|\\bw[hf]-")
 var _aloud := RegEx.create_from_string("(?i)haut-parleur|speaker|hdmi|display")
 
 func _ready() -> void:
@@ -32,8 +39,8 @@ func _ready() -> void:
 		b.button_group = group
 		b.button_pressed = k == tab
 		b.text = TABS[k]
-		b.position = Vector2(120 + 568 * _buttons.size(), 178)
-		b.size = Vector2(WIDE, 76)
+		b.position = Vector2(120 + 426 * _buttons.size(), 178)
+		b.size = Vector2(CARD.x, 76)
 		b.add_theme_font_size_override("font_size", 34)
 		dress(b)
 		b.toggled.connect(func(on): if on: _show(k))
@@ -43,6 +50,7 @@ func _ready() -> void:
 
 func _show(k: String) -> void:
 	tab = k
+	_lists = {}
 	if _page:
 		_page.queue_free()
 	_page = Control.new()
@@ -87,7 +95,7 @@ func _build_calibration() -> void:
 	box.position = Vector2(1256, 312)
 	box.add_theme_constant_override("separation", 26)
 	_page.add_child(box)
-	for e in [["Calibrer", "calibration"], ["Vue 2D (test du suivi)", "vue2d"]]:
+	for e in [["Calibrer", "calibration"], ["Débogage du suivi", "vue2d"]]:
 		var b := Button.new()
 		b.text = e[0]
 		b.custom_minimum_size = Vector2(WIDE, 110)
@@ -96,11 +104,121 @@ func _build_calibration() -> void:
 		b.pressed.connect(func(): goto.emit(e[1], {}))
 		box.add_child(b)
 	for s in ["Calibrez à votre place de tir, au calme : cinq tirs à sec pour le son, puis neuf sur des cibles, droit, et six penché (trois à gauche, trois à droite).",
-			"À refaire si vous changez de place, d'écran, de caméra, ou si vous touchez aux marqueurs."]:
+			"À refaire si vous changez de place ou d'écran, si la caméra bouge, ou si vous touchez aux marqueurs. Chaque caméra garde la sienne."]:
 		var l := _label(s, 25, MUTED)
 		l.custom_minimum_size.x = WIDE
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(l)
+
+# --- périphériques ------------------------------------------------------------------
+
+func _build_peripheriques() -> void:
+	var g := _column(120)
+	for e in [["camera", "Caméra", func(v): Tracker.send({"cmd": "camera", "name": v})],
+			["turn", "Image de la caméra", func(v): Tracker.send({"cmd": "rotation", "value": v})],
+			["mic", "Micro", func(v): Tracker.send({"cmd": "mic", "name": v})],
+			["output", "Sortie son", func(v): Session.output = v; Session.save_settings(); Session.use_output()]]:
+		g.add_child(_label(e[1]))
+		var o := OptionButton.new()
+		o.custom_minimum_size = Vector2(540, 60)
+		o.clip_text = true
+		o.add_theme_font_size_override("font_size", 26)
+		o.get_popup().add_theme_font_size_override("font_size", 26)
+		o.item_selected.connect(func(i): e[2].call(_lists[e[0]][1][i]))
+		g.add_child(o)
+		_lists[e[0]] = [o, [], null]
+	var b := Button.new()
+	b.text = "Essayer le son"
+	b.position = Vector2(120, 590)
+	b.custom_minimum_size = Vector2(300, 72)
+	b.add_theme_font_size_override("font_size", 28)
+	dress(b)
+	b.pressed.connect(Sons.sample)
+	_page.add_child(b)
+	_looked = -10.0
+	_fill_lists()
+
+## Tient les listes à jour, sauf celle qui est ouverte.
+func _fill_lists() -> void:
+	var st: Dictionary = Tracker.status
+	var plugged := func(names: Array, now: String) -> Dictionary:
+		var d := {}
+		for n in names:
+			d[n] = n
+		if now and not now in d:
+			d[now] = now + (" (débranché)" if names else "")
+		return d
+	_fill("camera", plugged.call(Tracker.devices.cameras, st.get("camera", "")), st.get("camera", ""), Tracker.connected and not st.get("opening", false))
+	_fill("turn", TURNS, int(st.get("rotation", 0)), Tracker.connected and st.get("camera", "") != "")
+	var wanted: String = st.get("mic_wanted", "")
+	_fill("mic", {"": "Automatique"}.merged(plugged.call(Tracker.devices.mics, wanted)), wanted, Tracker.connected)
+	_fill("output", {"": "Celle du système"}.merged(plugged.call(Session.outputs(), Session.output)), Session.output, true)
+
+func _fill(kind: String, names: Dictionary, value: Variant, on: bool) -> void:
+	var l: Array = _lists[kind]
+	var o: OptionButton = l[0]
+	o.disabled = not on
+	if o.get_popup().visible or (l[1] == names.keys() and is_same(l[2], value) and o.item_count and o.get_item_text(0) == names.values()[0]):
+		return
+	if l[1] != names.keys() or not o.item_count or range(o.item_count).any(func(i): return o.get_item_text(i) != names.values()[i]):
+		o.clear()
+		for k in names:
+			o.add_item(names[k])
+		l[1] = names.keys()
+	l[2] = value
+	o.selected = l[1].find(value)
+
+func _draw_peripheriques() -> void:
+	var st: Dictionary = Tracker.status
+	Regard.paint(self, VIEW)
+	var notes := []
+	if not Tracker.connected:
+		notes.append(["Suivi non lancé : seule la sortie son se règle ici.", ACCENT])
+	elif st:
+		if st.get("problem", ""):
+			notes.append([st.problem, BAD])
+		if st.get("camera", ""):
+			var s: Array = st.get("size", [0, 0])
+			notes.append(["%s : %d × %d, %d images/s" % [st.camera, s[0], s[1], st.get("fps", 0)], INK])
+			if s[1] > s[0]:
+				notes.append(["Image en hauteur : couchez plutôt le téléphone.", ACCENT])
+			notes.append(["La tête doit être en haut. Sinon, changez « Image de la caméra ».", MUTED])
+			if not st.get("calibrated", []):
+				notes.append(["Calibration à faire avec cette caméra.", ACCENT])
+	var y := VIEW.end.y + 44
+	for n in notes:
+		text(n[0], Vector2(VIEW.position.x, y), 24, n[1])
+		y += 36
+	# Micro et sortie son, sous les listes.
+	y = 730.0
+	if Tracker.connected:
+		var mic: String = st.get("mic", "")
+		text("Micro : %s" % (mic if mic else "indisponible"), Vector2(120, y), 24, INK if mic else BAD)
+		draw_rect(Rect2(120, y + 18, 784, 14), Color(1, 1, 1, .10))
+		draw_rect(Rect2(120, y + 18, 784 * clampf((_loud + 60) / 60, 0, 1), 14), GOOD if _loud < -1 else BAD)
+		y += 76
+		if st.get("wireless", false):
+			text("Micro sans fil : tirs en retard et étouffés. Préférez celui de l'ordinateur.", Vector2(120, y), 24, BAD)
+			y += 36
+		elif mic and not st.get("learned", false):
+			text("Son de vos tirs à apprendre avec ce micro : Calibrer.", Vector2(120, y), 24, ACCENT)
+			y += 36
+	for s in _output_trouble():
+		text("Sortie son " + s, Vector2(120, y), 24, BAD)
+
+## Ce qui cloche avec la sortie son, s'il y a lieu.
+func _output_trouble() -> Array:
+	var out = Tracker.status.get("speaker")
+	var name: String = Session.output if Session.output in Session.outputs() else (out.name if out is Dictionary else "")
+	if name == "":
+		return []
+	if _radio.search(name) or (out is Dictionary and out.name == name and out.wireless):
+		return ["sans fil, en retard : préférez un casque filaire"]
+	if not Session.headphones and _worn.search(name):
+		return ["au casque : mettez « Son du jeu » sur Casque, dans Paramètres"]
+	if Session.headphones and _aloud.search(name):
+		return ["sur haut-parleurs : changez « Son du jeu », dans Paramètres"]
+	return []
 
 # --- paramètres ---------------------------------------------------------------------
 
@@ -192,21 +310,18 @@ func _states() -> Array:
 		return [["Suivi", false, "non lancé : la souris remplace l'arme", false]]
 	var seen: Dictionary = st.get("seen", {})
 	var r := [["Suivi", true, "%d images/s, %s ms de calcul" % [st.get("fps", 0), num(st.get("compute_ms", 0.0), 1)], false]]
+	var cam: String = st.get("camera", "")
+	if st.has("camera"):
+		r.append(["Caméra", cam != "" and st.get("problem", "") == "", st.problem if st.get("problem", "") else (cam if cam else "ouverture en cours"), st.get("opening", false)])
 	for m in ["marqueurs", "photo"]:
 		var off := Session.mode not in ["auto", m]
 		var spare: bool = m == "photo" and seen.get("marqueurs", false)
 		r.append(["Arme (%s)" % m, seen.get(m, false), "non utilisé" if off else ("en réserve" if spare else ""), off or spare])
 	var mic: String = st.get("mic", "")
 	r.append(["Micro", mic != "" and not st.get("wireless", false), "indisponible" if mic == "" else
-		mic if not st.get("wireless", false) else mic + ", sans fil : choisissez celui de l'ordinateur", false])
-	var out = st.get("speaker")
-	if out is Dictionary:      # telle qu'elle était au lancement du suivi
-		if out.wireless:
-			r.append(["Sortie son", false, "sans fil, en retard : préférez un casque filaire", false])
-		elif not Session.headphones and _worn.search(out.name):
-			r.append(["Sortie son", false, "casque branché : mettez « Son du jeu » sur Casque", false])
-		elif Session.headphones and _aloud.search(out.name):
-			r.append(["Sortie son", false, "haut-parleurs : changez « Son du jeu », ou branchez le casque", false])
+		mic if not st.get("wireless", false) else mic + ", sans fil : changez dans Périphériques", false])
+	for s in _output_trouble():
+		r.append(["Sortie son", false, s, false])
 	r.append(["Son de vos tirs", st.get("learned", false), "appris" if st.get("learned", false) else "à apprendre avec ce micro : Calibrer", false])
 	var done: Array = st.get("calibrated", [])
 	r.append(["Calibration", not done.is_empty(), ", ".join(PackedStringArray(done)) if done else "à faire", false])
@@ -230,16 +345,25 @@ func _draw() -> void:
 			y += 60
 		text("Écran de %s cm de large, tireur à %d cm : corrigez dans Paramètres si ce n'est pas le cas." % [num(Session.screen_w_cm, 1), roundi(Session.distance_cm)],
 			Vector2(120, 940), 26, MUTED)
+	elif tab == "peripheriques":
+		_draw_peripheriques()
 	elif tab == "entrainement" and trouble:
 		draw_circle(Vector2(132, 958), 10, BAD)
 		text(trouble[0][0], Vector2(156, 967), 26)
 		var w := ThemeDB.fallback_font.get_string_size(trouble[0][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
 		text(trouble[0][2], Vector2(180 + w, 967), 26, MUTED)
-	text("Aucune bille ni gaz pendant les séances. L : laser pendant un exercice. Échap : quitter ou revenir au menu.", Vector2(120, size.y - 44), 24, MUTED)
+	text("Aucune bille ni gaz pendant les séances. Pendant un exercice, L : laser, B : débogage. Échap : quitter ou revenir au menu.", Vector2(120, size.y - 44), 24, MUTED)
 
 ## Pastille sur l'onglet Calibration, par-dessus le bouton : verte si tout va bien.
 func _process(d: float) -> void:
 	super(d)
+	if tab == "peripheriques":
+		Tracker.watch()
+		if Tracker.now() - _looked > LOOK:
+			_looked = Tracker.now()
+			Tracker.look()
+		_loud = maxf(float(Tracker.view.get("level", -60.0)), _loud - 40 * d)
+		_fill_lists()
 	_buttons.calibration.icon = _fine if _trouble().is_empty() else _wrong
 
 static func _dot(c: Color) -> Texture2D:

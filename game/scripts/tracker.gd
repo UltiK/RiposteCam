@@ -14,6 +14,9 @@ var valid := false
 var leaning := false               # arme penchée : changement de chargeur probable
 var dry := false                   # chargeur vide, ou rechargement en cours
 var status := {}
+var devices := {"cameras": [], "mics": []}      # branchés, d'après la dernière réponse à look()
+var view := {}                     # débogage : ce que le suivi tire de l'image ; vide si aucun écran n'appelle watch()
+var view_image: ImageTexture       # et l'image de la caméra
 var connected := false
 var simulated := -1.0              # horloge imposée par les essais image par image
 var _rx := PacketPeerUDP.new()
@@ -27,6 +30,12 @@ var _blank := false                # la dernière pression était à vide
 var _last_packet := -10.0
 var _target := Vector2(0.5, 0.5)
 var _mouse_trace: Array = []
+var _eye: PacketPeerUDP            # images de la caméra, ouvert à la première demande
+var _parts := {}                   # morceaux de l'image en cours d'arrivée
+var _part_of := -1
+var _asked := -10.0
+var _watched := -10.0
+var _viewed := -10.0
 
 func _ready() -> void:
 	process_priority = -100
@@ -77,6 +86,10 @@ func _process(d: float) -> void:
 		connected = false
 		leaning = false
 		status = {}
+		devices = {"cameras": [], "mics": []}
+	if view_image and (_ticks() - _watched > .5 or _ticks() - _viewed > 1.5):
+		view = {}
+		view_image = null
 	if connected and valid:
 		aim = aim.lerp(_target, 1.0 - exp(-d / SMOOTH))
 	if not connected:
@@ -111,7 +124,58 @@ func _handle(m: Dictionary, at: float) -> void:
 			shot.emit(info)
 		"status":
 			status = m
+		"devices":
+			devices = m
 	message.emit(m)
+
+# --- débogage et périphériques --------------------------------------------------------
+
+static func _ticks() -> float:
+	return Time.get_ticks_usec() / 1e6
+
+## À appeler à chaque image tant qu'on veut voir la caméra : view et view_image suivent.
+func watch() -> void:
+	if _eye == null:
+		_eye = PacketPeerUDP.new()
+		if _eye.bind(5007, "127.0.0.1", 1 << 20) != OK:
+			push_warning("Port 5007 occupé : pas d'image de la caméra")
+	_watched = _ticks()
+	if _watched - _asked > .5:
+		_asked = _watched
+		send({"cmd": "watch"})
+	var whole := PackedByteArray()
+	while _eye.is_bound() and _eye.get_available_packet_count() > 0:
+		var p := _eye.get_packet()
+		if p.size() < 5:
+			continue
+		if p.decode_u16(0) != _part_of:
+			_part_of = p.decode_u16(0)
+			_parts = {}
+		_parts[p[2]] = p.slice(4)
+		if _parts.size() == p[3]:
+			whole = PackedByteArray()
+			for i in p[3]:
+				whole.append_array(_parts[i])
+			_parts = {}
+	if whole.size() > 4:      # la dernière complète seulement
+		_show(whole)
+
+func _show(whole: PackedByteArray) -> void:
+	var n := whole.decode_u32(0)
+	var info = JSON.parse_string(whole.slice(4, 4 + n).get_string_from_utf8())
+	var img := Image.new()
+	if not info is Dictionary or img.load_jpg_from_buffer(whole.slice(4 + n)) != OK:
+		return
+	view = info
+	_viewed = _ticks()
+	if view_image and Vector2i(view_image.get_size()) == img.get_size():
+		view_image.update(img)
+	else:
+		view_image = ImageTexture.create_from_image(img)
+
+## Demande la liste des caméras et des micros branchés ; elle arrive dans devices.
+func look() -> void:
+	send({"cmd": "devices"})
 
 func _go_off() -> void:
 	if not dry:

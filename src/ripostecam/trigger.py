@@ -15,6 +15,8 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.signal import butter, sosfilt
 
+from .devices import clean, microphones
+
 RATE = 48000
 HOP = 96                  # 2 ms
 BODY = 3 * HOP            # 6 ms : durée du choc lui-même
@@ -216,7 +218,7 @@ class ClickDetector:
         self.on_shot(c.t)
 
 
-WIRELESS = re.compile(r"airpods|buds|beats|bluetooth|sans fil|wireless|bose|jabra|\bw[hf]-", re.I)
+WIRELESS = re.compile(r"airpods|buds|beats|bluetooth|sans fil|wireless|bose|jabra|shokz|openrun|\bw[hf]-", re.I)
 BUILT_IN = re.compile(r"macbook|imac|built.?in|int[ée]gr[ée]|interne|realtek|microphone array", re.I)
 
 
@@ -239,14 +241,23 @@ def current_devices():
 
 
 def choose(cfg):
-    """Micro et sortie son du stand. Le micro choisi dans config.json l'emporte."""
+    """Micro et sortie son du stand. Le micro choisi, par son nom ou son numéro, l'emporte s'il est branché."""
     import sounddevice as sd
     mic, speaker = current_devices()
-    if cfg.microphone is not None:
+    if isinstance(cfg.microphone, str):
+        mic = next((m for m in microphones() if m["name"] == cfg.microphone), mic)
+    elif cfg.microphone is not None:
         mic = dict(sd.query_devices(cfg.microphone), index=cfg.microphone)
     if mic is None:
         raise OSError("aucun micro branché")
-    return mic, speaker
+    return dict(mic, name=clean(mic["name"])), speaker and dict(speaker, name=clean(speaker["name"]))
+
+
+def refresh():
+    """Relit la liste des appareils de son : elle est figée au premier appel. Aucun flux ne doit être ouvert."""
+    import sounddevice as sd
+    sd._terminate()
+    sd._initialize()
 
 
 TAPE_MAX = 5 * 60 * RATE // 128      # 5 minutes
@@ -260,6 +271,7 @@ class Microphone:
         self.detector, self.on_click = detector, on_click
         self.lost = 0             # morceaux de son perdus, faute de temps de calcul
         self.tape = None          # liste de blocs, pendant la calibration
+        self.peak = 0.0           # niveau le plus fort depuis la dernière lecture, 1 au plus
         self._lock = threading.Lock()
         self.stream = sd.InputStream(samplerate=RATE, channels=1, blocksize=128, device=device,
                                      latency="low", callback=self._cb)
@@ -271,6 +283,7 @@ class Microphone:
             age = self.stream.latency
         if status and status.input_overflow:
             self.lost += 1
+        self.peak = max(self.peak, float(np.abs(data).max()))
         if self.tape is not None and len(self.tape) < TAPE_MAX:
             self.tape.append(data[:, 0].copy())
         with self._lock:

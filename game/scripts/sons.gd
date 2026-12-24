@@ -53,6 +53,10 @@ func shot() -> void:
 	if live:
 		_bang(_me, "tir", _mine, 0.0)
 
+## Un coup de feu, pour entendre la sortie choisie.
+func sample() -> void:
+	_bang(_others, "tir", _mine, 0.0)
+
 func enemy_shot() -> void:
 	Ambiance.stun()
 	_bang(_others, "adverse", _theirs, -2.0)

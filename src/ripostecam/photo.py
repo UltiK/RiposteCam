@@ -33,6 +33,12 @@ class PhotoTracker:
         self._grid = 0
         self._hits = 0
 
+    def use(self, camera):
+        """Change de caméra sans recharger le réseau."""
+        self.camera = camera
+        self._crop = self._last = None
+        self._grid = self._hits = 0
+
     def track(self, bgr, hint=None):
         """Pose de l'arme (repère caméra) ou None. hint : pixel proche des poignets, s'il est connu."""
         before = self._last

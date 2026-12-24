@@ -128,6 +128,6 @@ func _microphone() -> void:
 		centered("Micro indisponible : regardez le message du Terminal", size.y * .75, 28, BAD)
 	elif st.get("wireless", false):
 		centered("Micro sans fil : %s" % mic, size.y * .75, 28, BAD)
-		centered("Choisissez celui de l'ordinateur dans les réglages du son, puis relancez RiposteCam", size.y * .79, 26, MUTED)
+		centered("Choisissez celui de l'ordinateur dans l'onglet Périphériques du menu", size.y * .79, 26, MUTED)
 	else:
 		centered("Micro : %s" % mic, size.y * .75, 26, MUTED)

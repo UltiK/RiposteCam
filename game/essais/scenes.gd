@@ -164,7 +164,7 @@ func _play_hall() -> void:
 		e["told " + g] = true
 	if e.plan == "à tort" and _t > e.t + 3.0:
 		for p in game._present():
-			if not p.down() and game._shows(_chest(p)) and game._first_hit((_chest(p) - game._decor.eye).normalized(), _t).get("who") == p:
+			if p.settled() and not p.down() and game._shows(_chest(p)) and game._first_hit((_chest(p) - game._decor.eye).normalized(), _t).get("who") == p:
 				_shoot(_chest(p))
 				_seen.wrong = true
 				e.plan = "fait"

@@ -33,6 +33,7 @@ class BodyTracker:
             running_mode=vision.RunningMode.VIDEO))
         self._ts = 0
         self.points = {}        # nom -> (x, y, visibilité), coordonnées normalisées
+        self.count = 0          # images analysées
         self._seen = seen
         self._frame, self._new, self._stop = None, threading.Event(), False
         self._thread = None
@@ -69,6 +70,7 @@ class BodyTracker:
                     self._new.clear()
                     img, t = self._frame
                     self.process(img)
+                    self.count += 1
                     if self._seen:
                         self._seen(t, self.stance((img.shape[1], img.shape[0])))
         self._thread = threading.Thread(target=loop, daemon=True)

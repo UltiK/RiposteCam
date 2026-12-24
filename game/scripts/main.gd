@@ -1,5 +1,5 @@
 extends Control
-## Enchaîne les écrans. Échap revient au menu, dans l'onglet d'où l'on vient. L allume ou éteint le laser pendant un exercice.
+## Enchaîne les écrans. Échap revient au menu, dans l'onglet d'où l'on vient. Pendant un exercice, L allume ou éteint le laser, B la fenêtre de débogage.
 
 const SCREENS := {
 	"menu": preload("res://scripts/menu.gd"),
@@ -21,10 +21,11 @@ const TABS := {"calibration": {"tab": "calibration"}, "vue2d": {"tab": "calibrat
 var current: Control
 var shown := ""
 var laser := Laser.new()
+var debogage := Debogage.new()
 var depart := Depart.new()
 
 func _ready() -> void:
-	for overlay: Control in [depart, laser]:
+	for overlay: Control in [depart, debogage, laser]:
 		overlay.set_anchors_preset(PRESET_FULL_RECT)
 		add_child(overlay)
 	Session.show_on_monitor()
@@ -36,6 +37,7 @@ func _ready() -> void:
 			"--ecran": first = value
 			"--exercice": args.exercise = value
 			"--onglet": args.tab = value
+			"--debogage": debogage.open = value == "oui"
 			"--lieu": Session.place = value
 			"--niveau": Session.level = value
 			"--seance": Session.last = JSON.parse_string(FileAccess.get_file_as_string(value))
@@ -53,6 +55,7 @@ func go(screen: String, args := {}) -> void:
 	current.set_meta("args", args)
 	current.connect("goto", go)
 	laser.start(screen in EXERCISES)
+	debogage.start(screen in EXERCISES, current)
 	depart.start(current.place if current is Stand3D else screen, screen in EXERCISES)
 	Sons.live = screen in EXERCISES
 	if not Sons.live:
@@ -62,6 +65,8 @@ func go(screen: String, args := {}) -> void:
 func _input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_L and laser.active:
 		laser.toggle()
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_B and debogage.active:
+		debogage.toggle()
 	if e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE:
 		if current is Menu_:
 			get_tree().quit()

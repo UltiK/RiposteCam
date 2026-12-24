@@ -12,16 +12,18 @@ import numpy as np
 
 from .config import DEFAULT, Config
 
-TO_GAME, FROM_GAME = ("127.0.0.1", 5005), ("127.0.0.1", 5006)
+TO_GAME, FROM_GAME, TO_VIEW = ("127.0.0.1", 5005), ("127.0.0.1", 5006), ("127.0.0.1", 5007)
 CALIBRATION_SOUND = Path("data/calibration/son.wav")
 STAND = Path(__file__).parents[2] / "game"
 
 
 def run(cfg, path, photo=True, body=True, godot=None):
     """Suivi en direct, envoyé au stand par UDP local. Avec godot, ouvre aussi le stand et s'arrête quand on le quitte."""
-    from . import trigger
+    from . import devices, trigger
+    from .camera import Eye, adopt
     from .engine import Engine
     from .live import open_camera, save_sound
+    from .preview import Preview
     tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
@@ -33,22 +35,13 @@ def run(cfg, path, photo=True, body=True, godot=None):
         raise SystemExit("RiposteCam est déjà ouvert. Quittez le jeu et fermez les autres fenêtres du Terminal, puis relancez.")
     rx.settimeout(0.2)
     send = lambda m: tx.sendto(json.dumps(m).encode(), TO_GAME)
-    cap = open_camera(cfg)
+    source = open_camera(cfg)
     eng = Engine(cfg, send, photo=photo)
     # « wake » : une image, un tir ou un ordre du stand vient d'arriver. Le fil audio passe devant les calculs au bout de 1 ms au plus.
-    lock, sounds, orders, latest, wake = threading.Lock(), [], [], [None, 0.0], threading.Event()
-    stop = threading.Event()
+    sounds, orders, wake, stop = [], [], threading.Event(), threading.Event()
     sys.setswitchinterval(0.001)
-
-    def grab():  # ne garde que la dernière image : aucune file d'attente, donc aucun retard accumulé
-        while not stop.is_set():
-            ok, img = cap.read()
-            if not ok:
-                stop.set()
-                break
-            with lock:
-                latest[:] = [img, time.monotonic() - cfg.camera_delay_ms / 1000]
-            wake.set()
+    eye = Eye(cfg, source, wake)
+    preview = Preview(lambda part: tx.sendto(part, TO_VIEW))
 
     def listen():
         while not stop.is_set():
@@ -58,6 +51,8 @@ def run(cfg, path, photo=True, body=True, godot=None):
                 continue
             if m.get("cmd") in ("bang", "case"):      # son joué par le stand : le micro doit le savoir tout de suite
                 eng.command(m)
+            elif m.get("cmd") == "watch":
+                preview.ask()
             else:
                 orders.append(m)
                 wake.set()
@@ -66,24 +61,35 @@ def run(cfg, path, photo=True, body=True, godot=None):
         eng.shot(t)
         wake.set()
 
-    threads = [threading.Thread(target=f, daemon=True) for f in (grab, listen)]
-    for th in threads:
-        th.start()
+    listener = threading.Thread(target=listen, daemon=True)
+    listener.start()
     mic = speaker = None
-    try:
-        found, speaker = trigger.choose(cfg)
-        eng.use_mic(found["name"])
-        mic = trigger.Microphone(trigger.ClickDetector(eng.click, shot, eng.listening), sounds.append, found["index"])
-        eng.on_click_model = mic.set_model
-        mic.start()
+
+    def open_mic(fresh=False):
+        """fresh : relit d'abord la liste des micros branchés."""
+        nonlocal mic, speaker
+        if mic:
+            mic.stop()
+            mic = None
+        try:
+            if fresh:
+                trigger.refresh()
+            found, speaker = trigger.choose(cfg)
+            eng.use_mic(found["name"])
+            new = trigger.Microphone(trigger.ClickDetector(eng.click, shot, eng.listening), sounds.append, found["index"])
+            eng.on_click_model = new.set_model
+            new.start()
+            mic = new
+        except Exception as e:
+            print("Micro indisponible, aucun tir ne sera détecté :", e)
+            return
         print("Micro :", found["name"])
         if trigger.WIRELESS.search(found["name"]):
-            print("Micro sans fil : tirs en retard et son étouffé. Choisissez celui de l'ordinateur dans les réglages du son du système.")
+            print("Micro sans fil : tirs en retard et son étouffé. Choisissez celui de l'ordinateur dans « Périphériques ».")
         elif not eng.click.shape:
             print("Le son de vos tirs n'est pas encore appris avec ce micro : faites la calibration dans le stand.")
-    except Exception as e:
-        mic = None
-        print("Micro indisponible, aucun tir ne sera détecté :", e)
+
+    open_mic()
     if speaker and speaker["wireless"]:
         print(f"Sortie son sans fil ({speaker['name']}) : la détonation arrivera en retard. Préférez un casque filaire.")
     bt = None
@@ -94,26 +100,88 @@ def run(cfg, path, photo=True, body=True, godot=None):
             bt.start()
         except Exception as e:
             print("Suivi du corps désactivé :", e)
+    scanning = threading.Lock()
+
+    def scan():
+        """Liste des périphériques, demandée par le menu ; hors du fil principal, elle prend jusqu'à une seconde."""
+        if not scanning.acquire(blocking=False):
+            return
+
+        def work():
+            try:
+                found = devices.scan()
+                if found:
+                    send({"type": "devices"} | found)
+            except OSError:      # fermeture en cours
+                pass
+            finally:
+                scanning.release()
+        threading.Thread(target=work, daemon=True).start()
+
+    def settle(m):
+        """Choix d'un périphérique dans le menu. Vrai si l'ordre en était un."""
+        cmd = m.get("cmd")
+        if cmd == "devices":
+            scan()
+            return True
+        if cmd == "camera":
+            if not eye.opening and (eye.source is None or m["name"] != eye.source.name):
+                cfg.camera_wanted = m["name"]
+                eye.change(m["name"], devices.cameras())
+        elif cmd == "rotation" and m["value"] in (0, 90, 180, 270):
+            if eye.source and m["value"] != cfg.rotation:
+                cfg.turn(int(m["value"]))
+                eye.turn(cfg.rotation)
+                eng.use_camera()
+        elif cmd == "mic":
+            cfg.microphone = m["name"] or None
+            open_mic(fresh=True)
+        else:
+            return False
+        cfg.save(path)
+        return True
+
     print(f"Suivi actif ({cfg.width}x{cfg.height}, mode {cfg.mode}).",
           "Quittez le jeu pour tout arrêter." if godot else "Lancez le stand. Ctrl+C pour arrêter.", flush=True)
-    game, n, t_status, spent = None, 0, time.monotonic(), []
+    game, n, t_status, spent, bodies, t_retry = None, 0, time.monotonic(), [], 0, 0.0
     try:
         if godot:
             game = subprocess.Popen([godot, "--path", str(STAND)])
         while not stop.is_set() and (game is None or game.poll() is None):
             wake.wait(0.004)
             wake.clear()
-            with lock:
-                img, t = latest
-                latest[0] = None
-            got = img is not None
+            now = time.monotonic()
+            if (source := eye.ready()):
+                adopt(cfg, source)
+                eng.use_camera()
+                eye.start(source)
+                cfg.save(path)
+            elif eye.lost and not game:
+                break
+            elif eye.lost and not eye.opening and now - t_retry > 3:      # débranchée, ou iPhone emporté : on attend son retour
+                t_retry = now
+                name = eye.source.name if eye.source else cfg.camera_name or cfg.camera_wanted
+                eye.problem = f"{name} ne répond plus"
+                found = devices.cameras()
+                if any(c["name"] == name for c in found):
+                    eye.change(name, found)
+            got = eye.take()
             if got:
+                img, t = got
+                if (img.shape[1], img.shape[0]) != (cfg.width, cfg.height):      # iPhone tourné en cours de route
+                    cfg.fit(img.shape[1], img.shape[0])
+                    eng.use_camera()
                 a = time.perf_counter()
                 eng.frame(img, t, bt.hint((cfg.width, cfg.height)) if bt else None)
                 spent.append(time.perf_counter() - a)
                 n += 1
-                if bt and (eng.leaning_out or n % 3 == 0):
+                if bt and (eng.leaning_out or preview.wanted or n % 3 == 0):
                     bt.submit(img, t)
+                if preview.due():
+                    peak = getattr(mic, "peak", 0.0)
+                    if mic:
+                        mic.peak = 0.0
+                    preview.submit(img, eng.view() | {"body": rounded(bt), "level": round(20 * float(np.log10(max(peak, 1e-5))), 1)})
             while sounds:
                 eng.sound(sounds.pop(0))
             now = time.monotonic()
@@ -121,6 +189,8 @@ def run(cfg, path, photo=True, body=True, godot=None):
             send(eng.aim_message(now))      # à chaque tour, pas seulement à chaque image : la visée affichée reste fluide
             while orders:
                 m = orders.pop(0)
+                if settle(m):
+                    continue
                 eng.command(m)
                 if m.get("cmd") in ("calib_finish", "mode", "screen", "sensitivity"):
                     cfg.save(path)
@@ -131,14 +201,18 @@ def run(cfg, path, photo=True, body=True, godot=None):
                     tape, mic.tape = np.concatenate(mic.tape), None
                     threading.Thread(target=save_sound, args=(CALIBRATION_SOUND, tape)).start()
             if now - t_status > 0.5:
+                seen = bt.count if bt else 0
                 send({"type": "status", "mode": cfg.mode, "seen": eng.seen, "mic": eng.mic if mic else "", "speaker": speaker,
+                      "mic_wanted": cfg.microphone if isinstance(cfg.microphone, str) else "",
+                      "camera": getattr(eye.source, "name", ""), "opening": eye.opening, "problem": eye.problem,
+                      "size": [cfg.width, cfg.height], "rotation": cfg.rotation,
                       "wireless": bool(trigger.WIRELESS.search(eng.mic)), "sound_lost": mic.lost if mic else 0,
                       "learned": bool(eng.click.shape), "calibrated": list(cfg.calibrations),
                       "leant": any(c.get("leant") for c in cfg.calibrations.values()),
                       "fps": round(n / (now - t_status)), "compute_ms": round(1000 * sum(spent) / max(len(spent), 1), 1),
-                      "body": {k: [round(c, 3) for c in v] for k, v in bt.points.items()} if bt else {}})
-                n, t_status, spent = 0, now, []
-        if stop.is_set():
+                      "body_fps": round((seen - bodies) / (now - t_status)), "body": rounded(bt)})
+                n, t_status, spent, bodies = 0, now, [], seen
+        if eye.lost and not game:
             print("La caméra ne répond plus : le suivi est arrêté. Vérifiez-la, puis relancez.", flush=True)
     except KeyboardInterrupt:
         if game:
@@ -150,13 +224,18 @@ def run(cfg, path, photo=True, body=True, godot=None):
             mic.stop()
         if bt:
             bt.stop()
-        for th in threads:
-            th.join(1)
+        preview.stop()
+        listener.join(1)
         rx.close()
+        eye.close()
         tx.close()
-        cap.release()
     if game:
         game.wait()
+
+
+def rounded(bt):
+    """Points du corps, abrégés pour l'envoi."""
+    return {k: [round(c, 3) for c in v] for k, v in bt.points.items()} if bt else {}
 
 
 def check(cfg):
@@ -257,9 +336,11 @@ def main(argv=None):
     p.add_argument("--stand", metavar="GODOT", help="jouer : ouvre aussi le stand avec ce programme Godot, et s'arrête quand on le quitte")
     a = p.parse_args(argv)
     cfg = Config.load(a.config)
+    cfg.asked_camera = a.camera
+    cfg.asked = {"hfov_deg": a.champ} if a.champ else {}
     if a.taille:
-        cfg.width, cfg.height = map(int, a.taille.split("x"))
-    for k, v in (("camera", a.camera), ("fps", a.fps), ("hfov_deg", a.champ), ("mode", a.mode)):
+        cfg.asked_size = tuple(map(int, a.taille.split("x")))
+    for k, v in (("fps", a.fps), ("mode", a.mode)):
         if v is not None:
             setattr(cfg, k, v)
     if a.commande == "verifier":
