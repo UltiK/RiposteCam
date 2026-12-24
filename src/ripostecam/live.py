@@ -15,6 +15,8 @@ import numpy as np
 from . import trigger
 from .body import BodyTracker
 from .calibration import default_calibration
+from .camera import adopt, connect
+from .devices import cameras
 from .engine import AIMED, Engine
 from .geometry import Camera
 from .trigger import RATE, ClickDetector, ClickModel, pick_shots
@@ -37,16 +39,14 @@ SCRIPT = [
 
 
 def open_camera(cfg):
-    cap = cv2.VideoCapture(cfg.camera)
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, cfg.width)
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, cfg.height)
-    cap.set(cv2.CAP_PROP_FPS, cfg.fps)
-    ok, img = cap.read()
-    if not ok:
+    """La caméra choisie, à défaut une autre qui répond ; cfg prend ses réglages."""
+    try:
+        source = connect(cfg, cameras())
+    except OSError:
         raise SystemExit("Caméra inaccessible : autorisez la caméra pour votre terminal dans "
                          "Réglages > Confidentialité et sécurité > Caméra, puis relancez.")
-    cfg.width, cfg.height = img.shape[1], img.shape[0]
-    return cap
+    adopt(cfg, source)
+    return source
 
 
 def record(cfg, root="data/seances", script=SCRIPT):

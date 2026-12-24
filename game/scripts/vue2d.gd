@@ -1,15 +1,18 @@
 extends ScreenBase
-## Vue de test : uniquement le point visé par le canon, sa trace et le journal des actions.
+## Débogage du suivi. Tout l'écran : le point visé par le canon, sa trace et les tirs. À droite : ce que voit la caméra, les mesures de
+## l'arme et du tireur, droit ou penché. À gauche : le journal.
 
 var trail: Array = []
 var shots: Array = []
 var journal: Array = []
 var was_valid := true
 var was_source := ""
-const BONES := [["epaule_g", "epaule_d"], ["epaule_g", "coude_g"], ["coude_g", "poignet_g"], ["epaule_d", "coude_d"], ["coude_d", "poignet_d"],
-	["epaule_g", "hanche_g"], ["epaule_d", "hanche_d"], ["hanche_g", "hanche_d"], ["hanche_g", "genou_g"], ["hanche_d", "genou_d"], ["genou_g", "cheville_g"], ["genou_d", "cheville_d"]]
+const PANEL := 720.0
+const VIEW := 405.0
+var lean := Penche.new()
 
 func _ready() -> void:
+	tree_exiting.connect(lean.done)
 	Tracker.shot.connect(func(s):
 		if s.valid:
 			shots.append(s)
@@ -33,9 +36,12 @@ func _log(s: String, c: Color) -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and e.keycode == KEY_SPACE:
 		shots.clear()
+		lean.rest()
 
 func _process(d: float) -> void:
 	super(d)
+	Tracker.watch()
+	lean.step(d)
 	var t := Tracker.now()
 	if Tracker.valid:
 		trail.append([t, Tracker.aim])
@@ -51,6 +57,26 @@ func _draw() -> void:
 		var c := Color(1, 1, 1, .16 if i == 5 else .05)
 		draw_line(Vector2(size.x * i / 10, 0), Vector2(size.x * i / 10, size.y), c, 1)
 		draw_line(Vector2(0, size.y * i / 10), Vector2(size.x, size.y * i / 10), c, 1)
+	var y := 60.0
+	for e in journal:
+		text(e[0] + "  " + e[1], Vector2(40, y), 22, e[2])
+		y += 30
+	var st: Dictionary = Tracker.status
+	var info := "Souris (suivi non lancé)" if not Tracker.connected else "%d images/s   calcul %s ms" % [st.get("fps", 0), num(st.get("compute_ms", 0.0), 1)] \
+		+ ("   coupures du son %d" % st.sound_lost if st.get("sound_lost", 0) else "")
+	text(info, Vector2(40, size.y - 40), 24, MUTED)
+	centered("Espace : effacer les tirs et reprendre la posture droite.   Échap : menu.", size.y - 40, 24, MUTED)
+	var x := size.x - PANEL - 40
+	Regard.paint(self, Rect2(x, 40, PANEL, VIEW))
+	y = 40 + VIEW + 40
+	for part in [["Arme", Regard.weapon()], ["Tireur", Regard.player(lean)]]:
+		text(part[0], Vector2(x, y), 28, ACCENT)
+		y += Regard.rows(self, part[1], Vector2(x, y + 4), 24, 170) + 48
+	if Tracker.connected:
+		Regard.gauge(self, lean, Rect2(x, y - 22, PANEL, 14))
+		text("60 cm à gauche", Vector2(x, y + 22), 20, MUTED)
+		text("60 cm à droite", Vector2(x, y + 22), 20, MUTED, HORIZONTAL_ALIGNMENT_RIGHT, PANEL)
+	# Par-dessus le panneau : on peut viser partout.
 	for i in range(1, trail.size()):
 		var a: float = 1.0 - (Tracker.now() - trail[i][0]) / 1.5
 		if trail[i][0] - trail[i - 1][0] < .1:
@@ -66,24 +92,4 @@ func _draw() -> void:
 		draw_circle(p, 9, GOOD)
 		draw_arc(p, 24, 0, TAU, 48, GOOD, 2, true)
 	else:
-		centered("Arme non suivie", size.y * .5, 48, BAD)
-	var y := 60.0
-	for e in journal:
-		text(e[0] + "  " + e[1], Vector2(40, y), 22, e[2])
-		y += 30
-	var st: Dictionary = Tracker.status
-	var info := "Souris (suivi non lancé)" if not Tracker.connected else "%d images/s   calcul %s ms" % [st.get("fps", 0), num(st.get("compute_ms", 0.0), 1)] \
-		+ ("   coupures du son %d" % st.sound_lost if st.get("sound_lost", 0) else "")
-	text(info, Vector2(40, size.y - 40), 24, MUTED)
-	text("Espace : effacer", Vector2(size.x - 260, size.y - 40), 24, MUTED)
-	_skeleton(st.get("body", {}), Rect2(size.x - 380, 40, 340, 191))
-
-func _skeleton(b: Dictionary, r: Rect2) -> void:
-	if b.is_empty():
-		return
-	draw_rect(r, Color(1, 1, 1, .06))
-	# Image miroir : la droite du tireur est à droite.
-	var at := func(n): return r.position + Vector2(1.0 - b[n][0], b[n][1]) * r.size
-	for k in BONES:
-		if b.has(k[0]) and b.has(k[1]) and b[k[0]][2] > .4 and b[k[1]][2] > .4:
-			draw_line(at.call(k[0]), at.call(k[1]), Color("4aa3ff"), 3, true)
+		text("Arme non suivie", Vector2(0, size.y * .55), 48, BAD, HORIZONTAL_ALIGNMENT_CENTER, x)

@@ -9,6 +9,8 @@ import time
 
 import numpy as np
 
+from ripostecam.preview import Preview
+
 duration = float(sys.argv[1]) if len(sys.argv) > 1 else 60
 every = float(sys.argv[2]) if len(sys.argv) > 2 else 1.5
 tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -17,6 +19,11 @@ rx.bind(("127.0.0.1", 5006))
 rx.setblocking(False)
 send = lambda m: tx.sendto(json.dumps(m).encode(), ("127.0.0.1", 5005))
 rng = np.random.default_rng(4)
+BODY = {"nez": [.5, .2, 1], "oreille_g": [.53, .2, 1], "oreille_d": [.47, .2, 1],
+        "epaule_g": [.6, .35, 1], "epaule_d": [.4, .35, 1], "coude_g": [.64, .5, 1], "coude_d": [.36, .5, 1],
+        "poignet_g": [.51, .47, 1], "poignet_d": [.49, .47, 1], "hanche_g": [.56, .72, 1], "hanche_d": [.44, .72, 1]}
+preview = Preview(lambda part: tx.sendto(part, ("127.0.0.1", 5007)))
+camera, micro, turned = "Webcam", "", 0
 t0 = last = time.monotonic()
 pos, hist, learn, calib, lean, n = np.array([0.5, 0.5]), [], None, False, None, 0
 while time.monotonic() - t0 < duration:
@@ -46,12 +53,22 @@ while time.monotonic() - t0 < duration:
     if n % 30 == 0:
         send({"type": "status", "mode": "auto", "seen": {"marqueurs": True, "photo": False}, "mic": "Micro MacBook Pro",
               "wireless": False, "sound_lost": 0, "speaker": None, "learned": True,
-              "calibrated": ["marqueurs"], "leant": True, "fps": 60, "compute_ms": 7.2, "body": {
-                  "epaule_g": [.6, .35, 1], "epaule_d": [.4, .35, 1], "coude_g": [.64, .5, 1], "coude_d": [.36, .5, 1],
-                  "poignet_g": [.51, .47, 1], "poignet_d": [.49, .47, 1], "hanche_g": [.56, .72, 1], "hanche_d": [.44, .72, 1]}})
+              "calibrated": ["marqueurs"], "leant": True, "fps": 60, "compute_ms": 7.2, "body": BODY, "body_fps": 30,
+              "camera": camera, "opening": False, "problem": "", "size": [1920, 1080], "rotation": turned, "mic_wanted": micro})
+    if preview.due():
+        preview.submit(np.full((360, 640, 3), 70, np.uint8), {
+            "tags": {"0": [[.44, .42], [.49, .42], [.49, .5], [.44, .5]], "1": [[.5, .42], [.55, .42], [.55, .5], [.5, .5]]},
+            "barrel": [[.5, .4], [.5, .44]], "source": "marqueurs", "place": [2, -4, 75], "roll": 3, "shoulders": 1, "body": BODY, "level": -30})
     try:
         m = json.loads(rx.recv(65536))
         learn = 0 if m["cmd"] == "learn" else learn
+        if m["cmd"] == "watch":
+            preview.ask()
+        elif m["cmd"] == "devices":
+            send({"type": "devices", "cameras": ["Webcam", "iPhone"], "mics": ["Micro MacBook Pro", "Micro iPhone"]})
+        elif m["cmd"] in ("camera", "mic", "rotation"):
+            camera, micro, turned = m.get("name", camera) if m["cmd"] == "camera" else camera, \
+                m["name"] if m["cmd"] == "mic" else micro, m.get("value", turned)
         if m["cmd"] == "lean":
             lean = now if m["on"] else None
         calib = {"calib_start": True, "calib_cancel": False, "calib_finish": False}.get(m["cmd"], calib)

@@ -37,11 +37,12 @@ Lancez ensuite le suivi (`ripostecam jouer`, une fois `.venv` activé), puis le 
 /Applications/Godot.app/Contents/MacOS/Godot --path game
 ```
 
-Le menu a trois onglets :
+Le menu a quatre onglets :
 
 - **Entraînement** : les sept exercices.
-- **Calibration** : l'état de la caméra, du micro et du suivi, la calibration et la vue 2D. Une pastille rouge sur l'onglet signale
+- **Calibration** : l'état de la caméra, du micro et du suivi, la calibration et le débogage du suivi. Une pastille rouge sur l'onglet signale
   un problème.
+- **Périphériques** : la caméra, le micro et la sortie son, voir plus bas.
 - **Paramètres** : renseignez d'abord la largeur visible de l'écran et votre distance, puis faites la calibration.
 
 Sans suivi lancé, la souris remplace l'arme.
@@ -59,7 +60,7 @@ Sans suivi lancé, la souris remplace l'arme.
 Options utiles : `--camera 1`, `--taille 1920x1080`, `--fps 60`, `--champ 78` (champ horizontal de la webcam),
 `--mode marqueurs|photo|auto`, `--stand <programme Godot>` (`jouer` ouvre aussi le stand et s'arrête avec lui).
 
-Pendant un exercice, la touche **L** allume ou éteint un point laser à l'endroit visé. Le réglage est conservé, et le bilan
+Pendant un exercice, la touche **B** ouvre la fenêtre de débogage, et la touche **L** allume ou éteint un point laser à l'endroit visé. Le réglage est conservé, et le bilan
 indique les séances faites avec le laser.
 
 ## Deux modes de suivi
@@ -78,11 +79,32 @@ refusé si l'arme ne s'est pas décalée d'au moins 15 cm. L'écran indique si l
 la caméra voit l'arme : vous pouvez la prendre en main sans rien fausser.
 
 - Le programme prend le micro de l'ordinateur, même si un casque sans fil est connecté : loin de l'arme, son micro étouffe le
-  claquement et le transmet en retard. Pour en choisir un autre, mettez son numéro dans `microphone`, dans `config.json`.
+  claquement et le transmet en retard. Pour en choisir un autre, ouvrez l'onglet Périphériques.
 - Chaque micro garde son propre apprentissage.
 - Des tirs ne passent pas : mettez « Sensibilité du micro », dans Paramètres, sur Haute. Des bruits passent pour des tirs : sur Basse.
-- « Vue 2D », dans l'onglet Calibration, montre chaque tir reconnu et chaque bruit écarté, avec la raison.
+- « Débogage du suivi », dans l'onglet Calibration, montre chaque tir reconnu et chaque bruit écarté, avec la raison.
 - Le son de la dernière calibration reste sur l'ordinateur, dans `data/calibration/son.wav`.
+
+## Périphériques
+
+L'onglet Périphériques montre ce que voit la caméra et liste les appareils branchés ; la liste se met à jour seule toutes les 3 s. Un changement
+prend effet aussitôt, sans relancer, et le choix est gardé. Un appareil absent au lancement est remplacé par un autre. Une caméra débranchée en
+jouant reprend à son retour, ou choisissez-en une autre ; un micro débranché est à choisir de nouveau.
+
+- **Un iPhone comme caméra** (Mac) : couchez-le, bien calé, branché en USB. En 1080p, il donne jusqu'à 60 images/s, la webcam d'un MacBook 30.
+  Coupez « Cadre centré », dans le menu Vidéo de macOS : il recadre l'image et fausse la visée.
+- **Image de la caméra** : si la tête n'est pas en haut, tournez l'image. La calibration tourne avec elle.
+- **Chaque caméra garde** son champ, son sens et sa calibration. Pour une nouvelle caméra, choisissez-la, quittez, lancez
+  `ripostecam support`, puis calibrez.
+- **Micro** : la barre montre son niveau. Chaque micro garde l'apprentissage du son de vos tirs.
+
+## Débogage
+
+- **Débogage du suivi**, dans l'onglet Calibration : l'image de la caméra avec les marqueurs lus (vert), le canon (rouge) et le corps (bleu) ;
+  pour l'arme, le point visé, la distance, la place et l'inclinaison ; pour le tireur, s'il est droit ou penché, de combien, et l'inclinaison des
+  épaules. Tenez-vous droit une seconde pour fixer le zéro ; Espace le reprend et efface les tirs.
+- **Touche B**, pendant un exercice : les mêmes mesures dans une petite fenêtre. Dans Abri, c'est la mesure dont se sert l'exercice.
+- Ces images passent du suivi au jeu sans quitter l'ordinateur, et seulement quand un de ces écrans est ouvert.
 
 ## Du clic à la détonation
 

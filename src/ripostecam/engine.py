@@ -29,14 +29,10 @@ AHEAD = 0.020        # s, une image prise si peu avant le tir suffit (1,3 mm d'�
 class Engine:
     def __init__(self, cfg, send=lambda m: None, camera=None, photo=True):
         self.cfg, self.send = cfg, send
-        self.camera = camera or Camera.from_fov(cfg.width, cfg.height, cfg.hfov_deg)
-        self.trackers = {"marqueurs": MarkerTracker(self.camera, cfg.fold_deg, cfg.fold_margin_mm)}
+        self.trackers = {"marqueurs": None}
         if photo and MODEL.exists():
-            self.trackers["photo"] = PhotoTracker(self.camera)
-        self.cal = {}
-        for name in self.trackers:
-            d = cfg.calibrations.get(name)
-            self.cal[name] = Calibration.from_dict(d) if d else default_calibration(cfg.screen_h_m)
+            self.trackers["photo"] = None
+        self.use_camera(camera)
         self.on_click_model = lambda model: None
         self.use_mic("")
         self._bang = self._bang_end = self._case = -1e9       # sons joués par les haut-parleurs du stand
@@ -45,10 +41,6 @@ class Engine:
         self.magazine = ReloadWatch()
         self.shoulders = 0.0         # inclinaison des épaules, en degrés ; voir BodyTracker
         self.leaning_out = False     # le jeu suit la tête du tireur : chaque image compte
-        self.aim = AimHistory()
-        self.poses = {n: deque(maxlen=90) for n in self.trackers}
-        self.seen = {n: False for n in self.trackers}
-        self.source = None
         self._shots = deque()
         self._target = None          # cible de calibration en cours
         self._leant = False          # au moins une cible demandée penché
@@ -58,6 +50,27 @@ class Engine:
         self._validated = -1e9       # heure du dernier tir retenu pour la calibration
         self._learning = None        # bruits entendus pendant l'apprentissage
         self._lesson = []            # les mêmes, puis les tirs sur cibles
+
+    def use_camera(self, camera=None):
+        """Repart sur la caméra que décrit cfg, avec ses calibrations. La forme mesurée de la planche reste."""
+        cfg = self.cfg
+        self.camera = camera or Camera.from_fov(cfg.width, cfg.height, cfg.hfov_deg)
+        old = self.trackers["marqueurs"]
+        self.trackers["marqueurs"] = MarkerTracker(self.camera, *(old.shape if old else (cfg.fold_deg, cfg.fold_margin_mm)))
+        if "photo" in self.trackers:
+            if self.trackers["photo"]:
+                self.trackers["photo"].use(self.camera)
+            else:
+                self.trackers["photo"] = PhotoTracker(self.camera)
+        self.cal = {}
+        for name in self.trackers:
+            d = cfg.calibrations.get(name)
+            self.cal[name] = Calibration.from_dict(d) if d else default_calibration(cfg.screen_h_m)
+        self.aim = AimHistory()
+        self.poses = {n: deque(maxlen=90) for n in self.trackers}
+        self.seen = {n: False for n in self.trackers}
+        self.source = None
+        self._samples = self._target = None
 
     # --- images -----------------------------------------------------------------
     def frame(self, bgr, t, hint=None):
@@ -108,6 +121,24 @@ class Engine:
         if self.cfg.mode == "photo" or not poses and "marqueurs" not in self.cfg.calibrations:
             poses = self.poses.get("photo", ())
         return bool(poses) and poses[-1][0] > t - AIMED[0]
+
+    def view(self):
+        """Ce que le suivi tire de la dernière image, pour l'écran de débogage ; points en parts de l'image."""
+        size = np.array(self.camera.size, float)
+        part = lambda pts: np.round(np.asarray(pts) / size, 4).tolist()
+        found = self.trackers["marqueurs"].found if self._needed("marqueurs") else {}
+        m = {"tags": {str(i): part(q) for i, q in found.items()}, "seen": self.seen, "source": "", "shoulders": round(self.shoulders, 1)}
+        src = self.source
+        if src and self.seen[src]:
+            pose, cal = self.poses[src][-1][1], self.cal[src]
+            m["source"] = src
+            ends = pose.apply([[0, 0, 0], [0.25 * np.tan(cal.bore[0]), 0.25 * np.tan(cal.bore[1]), 0.25]])
+            if ends[:, 2].min() > 0.05:
+                m["barrel"] = part(self.camera.project(ends))
+            w = cal.camera_in_screen @ pose
+            m["place"] = [round(100 * float(v), 1) for v in (w.t[0], -w.t[1], -w.t[2])]      # cm : à droite, au-dessus du centre, recul
+            m["roll"] = round(float(np.degrees(np.arctan2(w.R[1, 0], w.R[0, 0]))), 1)        # degrés, positif vers la droite
+        return m
 
     # --- tir --------------------------------------------------------------------
     def use_mic(self, name):

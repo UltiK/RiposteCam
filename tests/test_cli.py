@@ -1,6 +1,7 @@
 """`ripostecam jouer` et `live` de bout en bout, avec fausse caméra et faux micro, en temps réel."""
 import json
 import socket
+import struct
 import sys
 import threading
 import time
@@ -10,7 +11,8 @@ import cv2
 import numpy as np
 import pytest
 
-from ripostecam import cli, live, trigger
+from ripostecam import camera, cli, devices, live, trigger
+from ripostecam.calibration import Calibration
 from ripostecam.config import Config
 from ripostecam.geometry import Camera, aim_pose, camera_in_screen
 from ripostecam.trigger import N_BANDS, RATE
@@ -24,6 +26,8 @@ IMG = cv2.cvtColor(render(Camera.from_fov(1280, 720, 70), POSE, chevron(), RNG),
 
 
 class FakeCap:
+    name = "Webcam"
+
     def __init__(self, seconds):
         self.end = time.monotonic() + seconds
 
@@ -109,6 +113,110 @@ def test_jouer_de_bout_en_bout(tmp_path, monkeypatch):
     assert kinds["status"][-1]["seen"] and kinds["status"][-1]["fps"] > 15
     assert kinds["status"][-1]["mic"] == "Micro" and kinds["status"][-1]["learned"]
     assert len(json.loads((tmp_path / "c.json").read_text())["clicks"]["Micro"]["shape"]) == N_BANDS
+
+
+def test_changer_de_peripheriques_en_jouant(tmp_path, monkeypatch):
+    """Le jeu demande la liste, change de caméra et de micro, tourne l'image, et reçoit la vue de débogage."""
+    class Cam(FakeCap):
+        unnamed, rotation = False, 0
+
+        def __init__(self, name, index):
+            super().__init__(20)
+            self.name, self.index, self.size = name, index, (1280, 720)
+
+        def read(self):
+            ok, img = super().read()
+            return ok, cv2.rotate(img, camera.TURNS[self.rotation]) if self.rotation else img
+
+    def connect(cfg, found, wanted=None):
+        opened.append(wanted)
+        if wanted == "Panne":
+            raise OSError
+        time.sleep(0.3)
+        return Cam(wanted, found[0]["index"])
+
+    opened, refreshed = [], []
+    first = Cam("Webcam", 0)
+    monkeypatch.setattr(live, "open_camera", lambda cfg: camera.adopt(cfg, first) or first)
+    monkeypatch.setattr(camera, "connect", connect)
+    monkeypatch.setattr(devices, "cameras", lambda: [{"index": 1, "name": "iPhone"}])
+    monkeypatch.setattr(devices, "scan", lambda: {"cameras": ["Webcam", "iPhone"], "mics": ["Micro", "Autre"]})
+    monkeypatch.setattr(trigger, "Microphone", FakeMic)
+    monkeypatch.setattr(trigger, "refresh", lambda: refreshed.append(1))
+    monkeypatch.setattr(trigger, "choose", lambda cfg: ({"name": cfg.microphone or "Micro", "index": 0}, None))
+    sock = lambda at: (s := socket.socket(socket.AF_INET, socket.SOCK_DGRAM), s.bind(at), s.settimeout(0.05))[0]
+    game, eye = sock(cli.TO_GAME), sock(cli.TO_VIEW)
+    tell = lambda **m: game.sendto(json.dumps(m).encode(), cli.FROM_GAME)
+    status, got, failed = {}, {}, []
+
+    def until(what, ok, seconds=4):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            try:
+                m = json.loads(game.recv(65536))
+                got[m["type"]] = m
+                if m["type"] == "status":
+                    status.clear()
+                    status.update(m)
+            except socket.timeout:
+                pass
+            if ok():
+                return
+        failed.append((what, dict(status)))
+
+    def play():
+        until("départ", lambda: status.get("camera") == "Webcam" and status["seen"]["marqueurs"])
+        tell(cmd="devices")
+        until("liste", lambda: got.get("devices", {}).get("cameras") == ["Webcam", "iPhone"])
+        tell(cmd="camera", name="iPhone")
+        until("iPhone", lambda: status["camera"] == "iPhone" and status["seen"]["marqueurs"])
+        tell(cmd="rotation", value=90)
+        until("tournée", lambda: status["size"] == [720, 1280] and status["seen"]["marqueurs"])
+        tell(cmd="mic", name="Autre")
+        until("micro", lambda: status["mic"] == "Autre" and status["mic_wanted"] == "Autre")
+        tell(cmd="camera", name="Panne")
+        until("panne", lambda: "Panne" in status["problem"] and status["camera"] == "iPhone" and not status["opening"])
+        tell(cmd="watch")
+        blobs = {}
+        try:
+            while not any(len(b) == b[0][1] for b in blobs.values()):
+                p = eye.recv(65536)
+                n, i, total = struct.unpack("<HBB", p[:4])
+                blobs.setdefault(n, {0: (b"", total)})[i] = (p[4:], total)
+            b = next(b for b in blobs.values() if len(b) == b[0][1])
+            whole = b"".join(b[i][0] for i in sorted(b))
+            size, = struct.unpack("<I", whole[:4])
+            got["view"] = json.loads(whole[4:4 + size]), cv2.imdecode(np.frombuffer(whole[4 + size:], np.uint8), 1).shape
+        except socket.timeout:
+            failed.append("vue")
+        first.end = 0
+        done.set()
+
+    done = threading.Event()
+    cfg = Config(width=1280, height=720, mode="marqueurs", calibrations={"marqueurs": Calibration(camera_in_screen((0, -.2, 0), 8), (0, 0), .01, .01).to_dict()})
+    monkeypatch.setattr(camera.Eye, "ready", stopping(camera.Eye.ready, done))
+    th = threading.Thread(target=play)
+    th.start()
+    cli.run(cfg, tmp_path / "c.json", photo=False, body=False)
+    th.join()
+    game.close()
+    eye.close()
+    assert not failed, failed
+    view, shape = got["view"]
+    assert shape == (640, 360, 3) and len(view["tags"]) == 2 and view["source"] == "marqueurs" and view["level"] < 0
+    assert opened == ["iPhone", "Panne", "iPhone"] and refreshed
+    saved = Config.load(tmp_path / "c.json")
+    assert saved.camera_name == "iPhone" and saved.rotation == 90 and saved.microphone == "Autre" and not saved.calibrations
+    assert saved.cameras["Webcam"]["calibrations"]["marqueurs"] and saved.cameras["Webcam"]["rotation"] == 0
+
+
+def stopping(ready, done):
+    """Fait croire à une caméra perdue, seule façon d'arrêter le suivi sans le jeu."""
+    def f(self):
+        if done.is_set():
+            self.lost = True
+        return ready(self)
+    return f
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="le faux jeu est un script Unix")

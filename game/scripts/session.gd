@@ -8,6 +8,7 @@ var mode := "auto"
 var volume := 60.0          # % du niveau maximal, pour les détonations
 var ambience := 45.0        # % du niveau maximal, pour l'ambiance, les événements et la musique ; 0 : rien
 var headphones := false     # au casque, le micro n'entend pas le jeu
+var output := ""            # sortie son choisie ; vide : celle du système
 var sensitivity := "normale"        # du micro : basse, normale ou haute
 var laser := false          # point laser à l'endroit visé (touche L)
 var laser_used := false     # allumé à un moment de l'exercice en cours
@@ -37,6 +38,7 @@ func _ready() -> void:
 			laser = d.get("laser", laser)
 			headphones = d.get("headphones", headphones)
 			sensitivity = d.get("sensitivity", sensitivity)
+			output = d.get("output", output)
 			torch = d.get("torch", torch)
 			blood = d.get("blood", blood)
 			reload = d.get("reload", reload)
@@ -51,11 +53,35 @@ func _ready() -> void:
 			if d.get("level") in Assaut.LEVELS:
 				level = d.level
 
+	use_output()
+	var again := Timer.new()
+	again.timeout.connect(use_output)
+	add_child(again)
+	again.start(2.0)
+
+## Joue sur la sortie choisie, dès qu'elle est branchée ; sinon sur celle du système.
+func use_output() -> void:
+	var name := "Default"
+	for d in AudioServer.get_output_device_list():
+		if output and plain(d) == output:
+			name = d
+	if AudioServer.output_device != name:
+		AudioServer.output_device = name
+
+## Sorties branchées, celle du système à part.
+func outputs() -> Array:
+	return Array(AudioServer.get_output_device_list()).filter(func(d): return d != "Default").map(plain)
+
+## Nom sans les espaces insécables de macOS.
+static func plain(name: String) -> String:
+	return " ".join(name.replace("\u00a0", " ").split(" ", false))
+
 func save_settings() -> void:
 	if keep_files:
 		FileAccess.open(PATH, FileAccess.WRITE).store_string(JSON.stringify(
 			{"screen_w_cm": screen_w_cm, "distance_cm": distance_cm, "mode": mode, "volume": volume, "ambience": ambience, "laser": laser,
 				"headphones": headphones, "torch": torch, "blood": blood, "reload": reload, "place": place, "level": level, "sensitivity": sensitivity,
+				"output": output,
 				"record": record, "voice": voice, "order": order, "range_m": range_m, "passes": passes, "bests": bests}))
 	send_screen()
 
