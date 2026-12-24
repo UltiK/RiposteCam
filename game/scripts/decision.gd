@@ -43,6 +43,7 @@ func _advance(t: float) -> void:
 		cur.struck_at = t
 		_his_at = t
 		_his.position = person.muzzle()
+		Nuage.shot(self, _his.position, (_decor.eye - _his.position).normalized())
 		person.recoil(t)
 		Sons.enemy_shot()
 	# Votre tir a pu partir juste avant le sien : on laisse le temps au suivi de l'annoncer.

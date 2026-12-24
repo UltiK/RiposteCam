@@ -44,7 +44,7 @@ func pierce(at: Vector3, normal: Vector3, dark: Color, dust: Color) -> void:
 	var h := hole(.035, dark)
 	h.look_at_from_position(p, p - normal, Vector3.FORWARD if absf(normal.y) > .9 else Vector3.UP)
 	add_child(h)
-	puff(p, normal, dust)
+	puff(p + normal * .05, dust)
 	get_tree().create_timer(20.0).timeout.connect(h.queue_free)
 
 static func hole(radius: float, color: Color) -> MeshInstance3D:
@@ -70,27 +70,6 @@ static func hole(radius: float, color: Color) -> MeshInstance3D:
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return n
 
-func puff(p: Vector3, normal: Vector3, color: Color) -> void:
-	var c := CPUParticles3D.new()
-	c.one_shot = true
-	c.explosiveness = 1.0
-	c.amount = 14
-	c.lifetime = .45
-	c.direction = normal
-	c.spread = 45
-	c.gravity = Vector3(0, -2, 0)
-	c.initial_velocity_min = .4
-	c.initial_velocity_max = 1.6
-	c.scale_amount_min = .5
-	c.scale_amount_max = 1.4
-	var q := hole(.03, color)
-	var m: StandardMaterial3D = q.material_override
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	(m.albedo_texture as GradientTexture2D).gradient.colors = PackedColorArray([Color(color, .7), Color(color, .5), Color(color, .25), Color(color, 0)])
-	c.mesh = q.mesh
-	c.material_override = m
-	q.free()
-	c.position = p
-	add_child(c)
-	c.emitting = true
-	c.finished.connect(c.queue_free)
+## Bouffée de poussière, brève.
+func puff(at: Vector3, color: Color) -> void:
+	add_child(Nuage.new(at, Color(color, .75), .22, .7))

@@ -82,7 +82,7 @@ Une pression s'entend en deux temps : le déclic de la gâchette, puis le chien,
 attaque et à son timbre.
 
 1. Environ 5 ms après un claquement net, le suivi annonce le tir ; le stand joue la détonation aussitôt, sans attendre l'image
-   suivante. Si le claquement est seulement plausible (vous avez reculé, l'arme est tournée), il attend 34 ms de vérifier que le
+   suivante, puis affiche une flamme et un peu de fumée là où l'arme vise. Si le claquement est seulement plausible (vous avez reculé, l'arme est tournée), il attend 34 ms de vérifier que le
    son s'éteint comme un choc. Quand l'arme ne vise pas l'écran, seul un claquement net compte.
 2. L'impact suit 30 à 60 ms plus tard, dès qu'une image de la caméra montre où l'arme pointait à l'instant du tir. Une caméra à
    60 images/s réduit ce délai.
@@ -152,8 +152,8 @@ La réaction dépend de l'endroit touché, dans les deux exercices en 3D :
 - Un tir qui traverse un bras devant le tronc ou la tête compte pour ce qui est derrière.
 - À genoux avec une arme à feu, la personne peut encore tirer.
 - La chute est calculée : elle dépend de la posture, de l'élan et de l'endroit touché.
-- « Traces de sang », dans le menu : une tache discrète sur le vêtement et une brève brume à l'impact. Sur Non, un simple point sombre et
-  de la poussière.
+- « Traces de sang », dans le menu : une brume brève à l'impact, puis une tache qui s'étend sur le vêtement et déborde de la main portée à
+  la blessure. Si la balle traverse un bras, les deux endroits sont marqués. Sur Non, un simple point sombre et de la poussière.
 
 ## Développement
 

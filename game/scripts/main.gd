@@ -14,10 +14,12 @@ const SCREENS := {
 const EXERCISES := ["precision", "decision", "assaut"]
 var current: Control
 var laser := Laser.new()
+var depart := Depart.new()
 
 func _ready() -> void:
-	laser.set_anchors_preset(PRESET_FULL_RECT)
-	add_child(laser)
+	for overlay: Control in [depart, laser]:
+		overlay.set_anchors_preset(PRESET_FULL_RECT)
+		add_child(overlay)
 	var first := "menu"
 	var args := {}
 	for a in OS.get_cmdline_user_args():
@@ -39,6 +41,7 @@ func go(screen: String, args := {}) -> void:
 	current.set_meta("args", args)
 	current.connect("goto", go)
 	laser.start(screen in EXERCISES)
+	depart.start(screen, screen in EXERCISES)
 	Sons.live = screen in EXERCISES
 	add_child(current)
 

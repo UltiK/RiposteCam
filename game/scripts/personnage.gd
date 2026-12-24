@@ -746,6 +746,7 @@ func hit(origin: Vector3, dir: Vector3, t: float) -> Dictionary:
 	var d := (inv.basis * dir).normalized()
 	var skinned := _skinned(poses)
 	var best := {}
+	var first := {}      # ce que la balle touche d'abord : souvent les bras de quelqu'un qui vise
 	for k in skinned.size():
 		var out: PackedVector3Array = skinned[k]
 		var rest: PackedVector3Array = _skin.surfaces[k].rest
@@ -769,6 +770,8 @@ func hit(origin: Vector3, dir: Vector3, t: float) -> Dictionary:
 			var bone: int = _skin.binds[bones[top]][0]
 			var still := rest[idx[f]] * share.x + rest[idx[f + 1]] * share.y + rest[idx[f + 2]] * share.z
 			var h := {"zone": zone_of(bone, still.y), "bone": bone, "dist": o.distance_to(r), "rest": still, "at": r, "normal": (b - a).cross(c - a).normalized()}
+			if first.is_empty() or h.dist < first.dist:
+				first = h
 			var better: bool = best.is_empty() or (h.zone in EFFECTIVE and best.zone not in EFFECTIVE)
 			if better or ((h.zone in EFFECTIVE) == (best.zone in EFFECTIVE) and h.dist < best.dist):
 				best = h
@@ -778,6 +781,7 @@ func hit(origin: Vector3, dir: Vector3, t: float) -> Dictionary:
 	best.local = pose.affine_inverse() * (best.at as Vector3)
 	best.normal = pose.basis.orthonormalized().inverse() * (best.normal * -signf((best.normal as Vector3).dot(d)))
 	best.world = place * (best.at as Vector3)
+	best.entry = {"zone": first.zone, "rest": first.rest, "world": place * (first.at as Vector3)}
 	best.side = _side_of(best.bone, best.at)
 	best.back = d.z > 0.0      # touché de dos
 	best.part = "haut" if skel.get_bone_name(best.bone).contains("UpperArm") else "main"      # pour un bras : haut, ou main et avant-bras
@@ -786,63 +790,45 @@ func hit(origin: Vector3, dir: Vector3, t: float) -> Dictionary:
 
 # --- traces -----------------------------------------------------------------------
 
-const MARKS := 8           # au plus, les plus récentes
-const BLOOD := Color("430c09")
+const MARKS := 12          # au plus, les plus récentes
+const BLOOD := Color("7d130d")
 const PLAIN := Color("191715")      # sans traces de sang : simple point sombre
-const SPREAD := 0.55       # s, la tache s'étend aux deux tiers
+## Rayon final de la tache, en m : plus large que la main portée à la blessure, sinon on ne la verrait pas.
+const STAIN := {"tête": 0.011, "bras": 0.030, "jambe": 0.050}
 
-## Montre un impact rendu par hit() : trace sur la peau et petite brume, ou poussière neutre sans traces de sang.
+## Montre un impact rendu par hit() : trace sur la peau et brume, ou poussière neutre sans traces de sang.
 func show_hit(h: Dictionary, dir: Vector3, decor: Decor) -> void:
 	mark(h)
+	if h.entry.rest.distance_to(h.rest) > 0.05:      # la balle a traversé un bras : c'est là que le tireur regarde
+		mark(h.entry)
 	if Session.blood:
-		_mist(h.world, -dir)
+		_mist(h.entry.world - dir * .05)
 	else:
-		decor.puff(h.world, -dir, Color("8d8782"))
+		decor.puff(h.entry.world - dir * .05, Color("8d8782"))
 
 ## Trace à l'endroit touché ; elle suit la peau.
 func mark(h: Dictionary) -> void:
-	var size := 0.013
-	if Session.blood:
-		size = {"tête": 0.007, "bras": 0.022}.get(h.zone, _rng.randf_range(0.028, 0.036))
+	var size: float = STAIN.get(h.zone, _rng.randf_range(0.055, 0.070)) if Session.blood else 0.013
 	_marks.append({"rest": h.rest, "size": size, "t": Tracker.now()})
 	if _marks.size() > MARKS:
 		_marks.pop_front()
 	_stains.set_shader_parameter("tint", BLOOD if Session.blood else PLAIN)
 	_show_marks()
 
+## La tache est nette dès l'impact, puis imbibe le tissu pendant quelques secondes.
 func _show_marks() -> void:
 	var now := Tracker.now()
 	var a := PackedVector4Array()
 	for m in _marks:
-		var r: float = lerpf(minf(0.010, m.size), m.size, 1.0 - exp(-maxf(now - m.t, 0.0) / SPREAD))
+		var age := maxf(now - m.t, 0.0)
+		var r: float = lerpf(minf(0.012, m.size), m.size, 0.55 * (1.0 - exp(-age / 0.15)) + 0.45 * (1.0 - exp(-age / 1.5)))
 		a.append(Vector4(m.rest.x, m.rest.y, m.rest.z, r))
 	_stains.set_shader_parameter("count", a.size())
 	a.resize(MARKS)
 	_stains.set_shader_parameter("mark", a)
 
-## Petite brume à l'impact, brève et peu dense.
-func _mist(at: Vector3, normal: Vector3) -> void:
-	var c := CPUParticles3D.new()
-	c.one_shot = true
-	c.explosiveness = 1.0
-	c.amount = 9
-	c.lifetime = .32
-	c.direction = normal
-	c.spread = 38
-	c.gravity = Vector3(0, -1.5, 0)
-	c.initial_velocity_min = .2
-	c.initial_velocity_max = 1.0
-	c.scale_amount_min = .6
-	c.scale_amount_max = 1.5
-	var q := Decor.hole(.03, BLOOD)
-	var m: StandardMaterial3D = q.material_override
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	(m.albedo_texture as GradientTexture2D).gradient.colors = PackedColorArray([Color(BLOOD, .30), Color(BLOOD, .20), Color(BLOOD, .08), Color(BLOOD, 0)])
-	c.mesh = q.mesh
-	c.material_override = m
-	q.free()
-	c.top_level = true
-	c.position = at
-	add_child(c)
-	c.emitting = true
-	c.finished.connect(c.queue_free)
+## Brume et gouttelettes, brèves. Leur taille suit celle de l'image : visibles aussi quand la personne est loin.
+func _mist(at: Vector3) -> void:
+	var cam := get_viewport().get_camera_3d()
+	var tall := 2.6 if cam == null else 2.0 * cam.global_position.distance_to(at) * tan(deg_to_rad(cam.fov / 2.0))
+	add_child(Nuage.new(at, Color(BLOOD, .8), clampf(tall * .09, .24, .5), .45, 24))

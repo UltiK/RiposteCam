@@ -161,9 +161,8 @@ func impact(origin: Vector3, dir: Vector3) -> void:
 		return
 	var c := _pixel(_normals, dir)
 	var normal := (Vector3(c.r, c.g, c.b) * 2.0 - Vector3.ONE).normalized()
-	var l := _pixel(_light, dir).r * _expo * 1.3
-	var dust := Color(_tint.x * l, _tint.y * l, _tint.z * l).clamp(Color(0, 0, 0), Color(.8, .8, .8)).linear_to_srgb()
-	pierce(origin + dir * d, normal, Color(dust * .25, 1.0), dust)
+	var l := minf(_pixel(_light, dir).r * _expo * .33, .2)
+	pierce(origin + dir * d, normal, Color(_tint.x * l, _tint.y * l, _tint.z * l).linear_to_srgb(), Color("b9b0a2"))
 
 # --- ombres et lumières posées sur la photo ---------------------------------------
 

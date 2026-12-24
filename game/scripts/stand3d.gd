@@ -61,6 +61,8 @@ func _open(fov: float, back: float, focus: Vector2) -> void:
 		add_child(_crowd)
 		_crowd.stage(back - 3.5)
 		Tracker.bang.connect(_crowd.alarm)
+	Nuage.warm(self, _decor.eye + _cam.basis * Vector3(0, 0, -2),
+		[Decor.hole(.035, Color.BLACK), Accessoires.pistol(), Accessoires.phone(), Accessoires.knife()])
 	next_at = Tracker.now() + 2.5
 	_flash.light_color = Color("ffca8a")
 	_flash.omni_range = 9.0

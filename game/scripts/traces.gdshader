@@ -1,9 +1,9 @@
 shader_type spatial;
 // Traces d'impact posées par-dessus les matières d'un personnage. Elles se repèrent sur le corps au repos (CUSTOM0) : elles suivent
-// la peau et les vêtements. Bord irrégulier, légère coulure vers le bas.
+// la peau et les vêtements. Bord irrégulier, coulures vers le bas, centre plus sombre.
 render_mode depth_draw_never;
 
-const int MARKS = 8;
+const int MARKS = 12;
 uniform int count = 0;
 uniform vec4 mark[MARKS];           // endroit au repos, rayon en mètres
 uniform vec3 tint : source_color;
@@ -31,20 +31,22 @@ float noise(vec3 p) {
 
 void fragment() {
 	float a = 0.0;
+	float core = 0.0;
 	for (int i = 0; i < count; i++) {
 		vec3 d = rest - mark[i].xyz;
-		d.y *= d.y < 0.0 ? 0.8 : 1.1;
+		d.y *= d.y < 0.0 ? mix(0.3, 0.95, noise(vec3(rest.xz * 55.0, 0.5))) : 1.1;
 		float far = length(d) / mark[i].w;
-		if (far < 1.3) {
-			far += 0.45 * (noise(rest * 85.0) - 0.5) + 0.2 * (noise(rest * 260.0) - 0.5);
-			a = max(a, 1.0 - smoothstep(0.55, 1.0, far));
+		if (far < 1.4) {
+			far += 0.5 * (noise(rest * 60.0) - 0.5) + 0.2 * (noise(rest * 230.0) - 0.5);
+			a = max(a, 1.0 - smoothstep(0.7, 1.0, far));
+			core = max(core, 1.0 - smoothstep(0.1, 0.8, far));
 		}
 	}
 	if (a < 0.02) {
 		discard;
 	}
-	ALBEDO = tint;
+	ALBEDO = tint * mix(1.0, 0.72, core);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
-	ALPHA = 0.9 * a;
+	ALPHA = 0.92 * a;
 }
