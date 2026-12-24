@@ -244,7 +244,9 @@ def check(cfg):
     ok = True
     try:
         cap = open_camera(cfg)
-        t = [time.monotonic() for _ in range(40) if cap.read()[0]]
+        for _ in range(20):      # le temps que la cadence s'établisse
+            cap.read()
+        t = [time.monotonic() for _ in range(90) if cap.read()[0]]
         cap.release()
         print(f"[ok] caméra {cfg.width}x{cfg.height}, {(len(t) - 1) / (t[-1] - t[0]):.0f} images/s")
     except SystemExit as e:

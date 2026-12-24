@@ -91,7 +91,8 @@ L'onglet Périphériques montre ce que voit la caméra et liste les appareils br
 prend effet aussitôt, sans relancer, et le choix est gardé. Un appareil absent au lancement est remplacé par un autre. Une caméra débranchée en
 jouant reprend à son retour, ou choisissez-en une autre ; un micro débranché est à choisir de nouveau.
 
-- **Un iPhone comme caméra** (Mac) : couchez-le, bien calé, branché en USB. En 1080p, il donne jusqu'à 60 images/s, la webcam d'un MacBook 30.
+- **Un iPhone comme caméra** (Mac) : couchez-le, bien calé, branché en USB. En 1080p, il donne jusqu'à 60 images/s, la webcam d'un MacBook 30 ;
+  `ripostecam verifier` et l'onglet Périphériques affichent la cadence réelle.
   Coupez « Cadre centré », dans le menu Vidéo de macOS : il recadre l'image et fausse la visée.
 - **Image de la caméra** : si la tête n'est pas en haut, tournez l'image. La calibration tourne avec elle.
 - **Chaque caméra garde** son champ, son sens et sa calibration. Pour une nouvelle caméra, choisissez-la, quittez, lancez
