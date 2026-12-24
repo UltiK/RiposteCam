@@ -26,7 +26,7 @@ var _zero := 0.0           # en largeurs d'image
 var _high := 0.0           # hauteur au repos, de même
 var _width := 0.0          # largeur des épaules, au repos
 var _raw: Array = []       # [instant, position, largeur, hauteur], dernière seconde
-var _speed := Vector2.ZERO # largeurs d'image par seconde
+var _calm := Lissage.new() # la même mesure, en mètres, sans son tremblement
 var _asked_at := 0.0
 var _past: Array = []      # [instant, x, drop] : où était l'image, pour les tirs connus en retard
 
@@ -53,13 +53,15 @@ func _hear(m: Dictionary) -> void:
 	var t: float = Tracker.now() - float(m.age)
 	if _raw and t <= _raw[-1][0]:
 		return
-	if _raw and t - _raw[-1][0] < .2:
-		_speed = _speed.lerp(Vector2(m.x - _raw[-1][1], m.get("y", 0.0) - _raw[-1][3]) / (t - _raw[-1][0]), .5)
-	else:
-		_speed = Vector2.ZERO
 	_raw.append([t, float(m.x), float(m.width), float(m.get("y", 0.0))])
+	if _width > 0.0:
+		_calm.add(_metres(_raw[-1][1], _raw[-1][3]), t)
 	while t - _raw[0][0] > 1.0:
 		_raw.pop_front()
+
+## Vers la droite et vers le bas, à l'échelle des épaules.
+func _metres(side: float, high: float) -> Vector2:
+	return Vector2(side, -high) / _width * SHOULDERS
 
 func step(delta: float) -> void:
 	var t := Tracker.now()
@@ -69,7 +71,7 @@ func step(delta: float) -> void:
 			_settle(t)
 		if _width > 0.0:
 			var ahead := clampf(t - _raw[-1][0] + AHEAD, 0.0, .15) if seen() else 0.0
-			to = (Vector2(_raw[-1][1] - _zero, _high - _raw[-1][3]) + Vector2(_speed.x, -_speed.y) * ahead) / _width * SHOULDERS
+			to = _calm.at + _calm.speed * ahead - _metres(_zero, _high)
 		x = lerpf(x, clampf(to.x, -MOST, MOST), 1.0 - exp(-delta / SMOOTH))
 		drop = lerpf(drop, clampf(to.y, -.15, DEEP), 1.0 - exp(-delta / SMOOTH))
 	else:
@@ -112,6 +114,8 @@ func _settle(t: float) -> void:
 	_zero = mid
 	_high = mids[2]
 	_width = w
+	_calm = Lissage.new()      # l'échelle a pu changer
+	_calm.add(_metres(mid, _high), _raw[-1][0])
 	ready = true
 
 ## Où était l'image à cet instant, de côté ; puis en hauteur.

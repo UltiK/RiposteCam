@@ -54,4 +54,26 @@ func _init() -> void:
 	check(m.points == 10 and m.faults == ["autre ouverture"], "barricade : une autre ouverture coûte dix points, une fois")
 	m = T.mark({"parts": {"torse": 4}, "port": "carre_haut"}, by.call(["carre_haut", "carre_haut", "carre_haut", "bois"]), [])
 	check(m.points == 5 and m.faults == ["3 torse sur 4"], "barricade : un tir dans le bois est un impact manquant")
+	var calm = load("res://scripts/lissage.gd").new()
+	var luck := RandomNumberGenerator.new()
+	luck.seed = 2
+	var still := []
+	var late := 0.0
+	var slow := 0.0
+	for i in 300:      # immobile 5 s, puis 40 cm en une demi-seconde, puis 5 cm en une seconde ; mesures à 30 Hz, justes à 4 mm près
+		var t := i / 30.0
+		var real := .4 * clampf((t - 5.0) / .5, 0.0, 1.0) + .05 * clampf(t - 7.0, 0.0, 1.0)
+		calm.add(Vector2(real + luck.randfn(0, .004), luck.randfn(0, .004)), t)
+		if t > 1.0 and t < 5.0:
+			still.append(calm.at.x)
+		elif t >= 5.0 and t < 6.0:
+			late = maxf(late, absf(calm.at.x - real))
+		elif t >= 7.0 and t < 8.5:
+			slow = maxf(slow, absf(calm.at.x - real))
+	var hop := 0.0
+	for i in range(1, still.size()):
+		hop = maxf(hop, absf(still[i] - still[i - 1]))
+	print("        saut %.1f mm au plus, retard %.0f mm en mouvement rapide, %.0f mm en mouvement lent" % [hop * 1000, late * 1000, slow * 1000])
+	check(hop < .0025 and still.max() - still.min() < .012, "lissage : la vue ne tremble pas quand la tête est immobile")
+	check(late < .08 and slow < .03, "lissage : elle suit un mouvement, rapide ou lent")
 	quit(0)
