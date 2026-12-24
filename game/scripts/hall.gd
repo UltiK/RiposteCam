@@ -77,11 +77,13 @@ func _begin() -> void:
 	var at := rng.randf_range(.6, 1.6)
 	for i in scene.left:
 		after(at, func():
+			if scene.is_empty():      # l'agresseur a été arrêté avant que tout le monde soit entré
+				return
 			scene.left -= 1
 			if i == special:
-				_special())
-		if i != special:
-			after(at, _runner)
+				_special()
+			else:
+				_runner())
 		at += rng.randf_range(.3, 1.5)
 
 func _direct(t: float) -> void:
